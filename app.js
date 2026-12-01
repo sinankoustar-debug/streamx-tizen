@@ -95,7 +95,7 @@ document.addEventListener('keydown',function(e){
  if(e.key==='Enter'&&document.activeElement&&document.activeElement.tagName==='BUTTON'){document.activeElement.click();return;}
  if(e.keyCode===415||e.key==='MediaPlay'){video.play().catch(function(){});}
  if(e.keyCode===19||e.key==='MediaPause'){video.pause();}
- if(e.keyCode===19||e.keyCode===413||e.key==='MediaStop'){video.pause();video.currentTime=0;}
+ if(e.keyCode===413||e.key==='MediaStop'){video.pause();video.currentTime=0;}
  if(e.keyCode===403){setView('live');}
  if(e.keyCode===404){setView('movies');}
  if(e.keyCode===405){setView('series');}
