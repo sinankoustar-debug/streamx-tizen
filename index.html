@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>StreamX</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark">S</span><span>STREAM<span class="accent">X</span></span></div>
+      <nav id="main-nav" aria-label="Hauptnavigation">
+        <button class="nav-btn active" data-view="live">Live TV</button>
+        <button class="nav-btn" data-view="movies">Filme</button>
+        <button class="nav-btn" data-view="series">Serien</button>
+      </nav>
+      <button id="settings-btn" class="icon-btn" aria-label="Einstellungen">⚙</button>
+    </header>
+    <main>
+      <section id="player-panel" class="player-panel">
+        <video id="video" controls autoplay></video>
+        <div id="player-placeholder" class="player-placeholder">
+          <div class="play-symbol">▶</div><h2>Willkommen bei StreamX</h2>
+          <p>Wähle einen Sender oder lade deine M3U-Playlist.</p>
+        </div>
+        <div class="now-playing"><span id="now-title">Kein Sender ausgewählt</span><span id="now-group"></span></div>
+      </section>
+      <section class="library">
+        <div class="library-head">
+          <div><h1 id="view-title">Live TV</h1><p id="item-count">Playlist nicht geladen</p></div>
+          <input id="search" type="search" placeholder="Suchen…" autocomplete="off">
+        </div>
+        <div id="category-list" class="categories"></div>
+        <div id="items" class="items"><div class="empty">Lade eine M3U-Playlist in den Einstellungen.</div></div>
+      </section>
+    </main>
+    <div id="settings" class="modal hidden">
+      <div class="dialog">
+        <div class="dialog-head"><h2>Playlist-Einstellungen</h2><button id="close-settings" class="icon-btn">✕</button></div>
+        <label for="playlist-url">M3U / M3U-Plus URL</label>
+        <input id="playlist-url" type="url" placeholder="https://anbieter.de/playlist.m3u">
+        <div class="dialog-actions"><button id="load-playlist" class="primary">Playlist laden</button></div>
+        <p id="settings-status" class="status">Die Playlist wird lokal auf diesem Fernseher gespeichert.</p>
+      </div>
+    </div>
+    <div id="toast" class="toast"></div>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
