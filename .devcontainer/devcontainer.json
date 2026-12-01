@@ -1,0 +1,22 @@
+{
+  "name": "StreamX Tizen Development",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "22"
+    },
+    "ghcr.io/devcontainers/features/java:1": {
+      "version": "17"
+    }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "redhat.vscode-xml",
+        "ms-vscode.vscode-json"
+      ]
+    }
+  },
+  "postCreateCommand": "bash scripts/check-tizen-env.sh || true",
+  "remoteUser": "vscode"
+}
