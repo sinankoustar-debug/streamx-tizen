@@ -38,9 +38,9 @@
     <div id="settings" class="modal hidden">
       <div class="dialog">
         <div class="dialog-head"><h2>Playlist-Einstellungen</h2><button id="close-settings" class="icon-btn">✕</button></div>
-        <label for="playlist-url">M3U / M3U-Plus URL</label>
+        <div class="settings-section"><h3>M3U-Playlist</h3><label for="playlist-url">M3U / M3U-Plus URL</label>
         <input id="playlist-url" type="url" placeholder="https://anbieter.de/playlist.m3u">
-        <div class="dialog-actions"><button id="load-playlist" class="primary">Playlist laden</button></div>
+        <div class="dialog-actions"><button id="load-playlist" class="primary">M3U laden</button></div></div><div class="settings-section"><h3>Xtream Codes API</h3><label for="xtream-host">Server-URL (z. B. http://server:8080)</label><input id="xtream-host" type="url" placeholder="http://server:8080"><label for="xtream-user">Benutzername</label><input id="xtream-user" type="text" autocomplete="off"><label for="xtream-pass">Passwort</label><input id="xtream-pass" type="password" autocomplete="off"><div class="dialog-actions"><button id="load-xtream" class="primary">Mit Xtream verbinden</button></div></div>
         <p id="settings-status" class="status">Die Playlist wird lokal auf diesem Fernseher gespeichert.</p>
       </div>
     </div>
