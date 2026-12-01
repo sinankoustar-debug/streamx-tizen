@@ -1,25 +1,26 @@
 # StreamX – Samsung Tizen IPTV Player
 
-A lightweight, dependency-free Samsung Smart TV web app for M3U/M3U Plus playlists.
+A lightweight, dependency-free Samsung Smart TV web app for M3U/M3U Plus playlists and Xtream Codes-compatible APIs.
 
-## Current prototype features
-- M3U and M3U Plus EXTINF parsing, including tvg-logo, tvg-id, and group-title
+## Prototype features
+- M3U and M3U Plus parsing (`tvg-logo`, `tvg-id`, `group-title`)
 - Live TV list with category filters and search
-- Basic Movies and Series tabs (classification currently uses group-title keywords)
-- HTML5 video playback using the stream URL
-- Playlist URL stored locally in the TV browser/app storage
-- TV remote navigation through native focusable buttons
+- Xtream Codes login using `player_api.php`
+- Live streams, VOD movies, series catalogue, and series episode lookup
+- HTML5 video playback using provider stream URLs
+- M3U playlist URL saved locally; Xtream credentials are kept in memory only and are not saved
+- Samsung TV remote key registration and focusable controls
 
 ## Run / package
 1. Open this repository in Tizen Studio.
-2. Create/import a Tizen Web Application using config.xml, index.html, styles.css, and app.js.
-3. Build a Tizen package (.wgt) and test on a Samsung TV or Tizen emulator.
+2. Import/create a Tizen Web Application using `config.xml`, `index.html`, `styles.css`, and `app.js`.
+3. Build a Tizen package (`.wgt`) and test on a Samsung TV or Tizen emulator.
 4. Sign the package with a Samsung certificate before installing on a physical TV.
 
-## Known limitations in this prototype
-- The playlist server must permit cross-origin requests (CORS) for browser-side playlist loading. Some IPTV providers block this.
-- Stream playback depends on the codecs and streaming formats supported by the TV's Tizen browser. HLS playback varies by model/firmware.
-- Movies/series are currently identified by group-title naming conventions; there is no dedicated Xtream Codes API support yet.
-- No EPG, favorites, multi-playlist management, or resume history yet.
+## Known limitations
+- Provider servers must allow browser requests (CORS). Some providers block this; API support alone cannot bypass it.
+- Playback depends on the codecs and stream formats supported by the TV's Tizen version.
+- No EPG, favorites, parental controls, multi-profile management, or catch-up playback yet.
+- This is an early prototype and has not yet been validated on a physical Samsung TV.
 
-This is an early prototype, not yet validated on a physical Samsung TV. Use only playlists and streams you are authorized to access.
+Use only playlists and streams you are authorized to access. Avoid sharing your provider credentials in chat or public repositories.
