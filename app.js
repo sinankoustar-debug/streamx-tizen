@@ -4,9 +4,9 @@ var state={entries:[],view:'live',category:'Alle',selected:null};
 var $=function(id){return document.getElementById(id);};
 var video=$('video');
 function toast(message){var el=$('toast');el.textContent=message;el.classList.add('show');setTimeout(function(){el.classList.remove('show');},2600);}
-function parseAttributes(line){var attrs={};var re=/([\\w-]+)\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s,]*))/g;var m;while((m=re.exec(line))!==null)attrs[m[1].toLowerCase()]=m[2]||m[3]||m[4]||'';return attrs;}
+function parseAttributes(line){var attrs={};var re=/([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s,]*))/g;var m;while((m=re.exec(line))!==null)attrs[m[1].toLowerCase()]=m[2]||m[3]||m[4]||'';return attrs;}
 function parseM3U(text){
- var lines=text.replace(/^\\uFEFF/,'').split(/\\r?\\n/),items=[],pending=null;
+ var lines=text.replace(/^\uFEFF/,'').split(/\r?\n/),items=[],pending=null;
  lines.forEach(function(raw){var line=raw.trim();if(!line)return;
   if(line.indexOf('#EXTINF:')===0){var comma=line.indexOf(','),meta=comma>=0?line.slice(0,comma):line;var attrs=parseAttributes(meta);pending={name:comma>=0?line.slice(comma+1).trim():'Unbekannt',group:attrs['group-title']||'Ohne Kategorie',logo:attrs['tvg-logo']||'',id:attrs['tvg-id']||'',type:'live'};return;}
   if(line.indexOf('#EXTGRP:')===0){if(pending)pending.group=line.slice(8).trim();return;}
@@ -15,7 +15,7 @@ function parseM3U(text){
  });
  return items;
 }
-function activeItems(){return state.entries.filter(function(e){if(state.view==='live')return e.type==='live';return e.type===state.view;});}
+function activeItems(){return state.entries.filter(function(e){return state.view==='live'?e.type==='live':e.type===state.view;});}
 function render(){
  var list=activeItems(),q=$('search').value.toLowerCase();
  $('view-title').textContent=state.view==='live'?'Live TV':state.view==='movies'?'Filme':'Serien';
