@@ -75,8 +75,32 @@ function openSeries(series){
 document.querySelectorAll('.nav-btn').forEach(function(b){b.addEventListener('click',function(){setView(b.getAttribute('data-view'));});});
 $('settings-btn').addEventListener('click',openSettings);$('close-settings').addEventListener('click',closeSettings);$('load-playlist').addEventListener('click',loadPlaylist);$('load-xtream').addEventListener('click',loadXtream);$('search').addEventListener('input',render);
 $('playlist-url').value=localStorage.getItem('streamx_playlist_url')||'';
-if(window.tizen&&tizen.tvinputdevice){try{tizen.tvinputdevice.registerKey('MediaPlayPause');tizen.tvinputdevice.registerKey('MediaStop');}catch(e){}}
-document.addEventListener('keydown',function(e){if(e.key==='Escape'||e.keyCode===10009){if(!$('settings').classList.contains('hidden'))closeSettings();else if(state.episodeList){state.episodeList=null;state.category='Alle';render();}else if(!video.paused)video.pause();}});
+if(window.tizen&&tizen.tvinputdevice){try{['MediaPlayPause','MediaStop','MediaPlay','MediaPause','MediaRewind','MediaFastForward','ColorF0Red','ColorF1Green','ColorF2Yellow','ColorF3Blue'].forEach(function(k){try{tizen.tvinputdevice.registerKey(k);}catch(ignore){}});}catch(e){}}
+function focusables(){return Array.prototype.slice.call(document.querySelectorAll('button:not([disabled]),input:not([disabled]),video')).filter(function(el){return el.offsetWidth||el.offsetHeight;});}
+function moveFocus(direction){
+ var els=focusables(),current=document.activeElement;if(els.indexOf(current)<0){if(els.length)els[0].focus();return;}
+ var a=current.getBoundingClientRect(),cx=a.left+a.width/2,cy=a.top+a.height/2,best=null,bestScore=Infinity;
+ els.forEach(function(el){if(el===current)return;var r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,dx=x-cx,dy=y-cy,primary,secondary;
+  if(direction==='ArrowLeft'){if(dx>=-1)return;primary=-dx;secondary=Math.abs(dy);}
+  else if(direction==='ArrowRight'){if(dx<=1)return;primary=dx;secondary=Math.abs(dy);}
+  else if(direction==='ArrowUp'){if(dy>=-1)return;primary=-dy;secondary=Math.abs(dx);}
+  else{if(dy<=1)return;primary=dy;secondary=Math.abs(dx);}
+  var score=primary+secondary*2.2;if(score<bestScore){bestScore=score;best=el;}
+ });
+ if(best)best.focus();
+}
+document.addEventListener('keydown',function(e){
+ if(e.key==='Escape'||e.keyCode===10009||e.keyCode===8){if(!$('settings').classList.contains('hidden'))closeSettings();else if(state.episodeList){state.episodeList=null;state.category='Alle';render();}else if(!video.paused)video.pause();return;}
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'||e.key==='ArrowUp'||e.key==='ArrowDown'){if(document.activeElement===video)return;e.preventDefault();moveFocus(e.key);return;}
+ if(e.key==='Enter'&&document.activeElement&&document.activeElement.tagName==='BUTTON'){document.activeElement.click();return;}
+ if(e.keyCode===415||e.key==='MediaPlay'){video.play().catch(function(){});}
+ if(e.keyCode===19||e.key==='MediaPause'){video.pause();}
+ if(e.keyCode===19||e.keyCode===413||e.key==='MediaStop'){video.pause();video.currentTime=0;}
+ if(e.keyCode===403){setView('live');}
+ if(e.keyCode===404){setView('movies');}
+ if(e.keyCode===405){setView('series');}
+ if(e.keyCode===406){openSettings();}
+});
 render();
 if($('playlist-url').value)toast('Playlist-URL gespeichert – Einstellungen zum Laden öffnen.');
 })();
