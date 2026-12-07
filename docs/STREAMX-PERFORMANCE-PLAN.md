@@ -186,6 +186,22 @@ When the user selects a live channel from a group, switch to a dedicated full-sc
 
 **Acceptance criteria:** every normal launch with a valid local catalogue opens Live TV, with no automatic playlist request.
 
+
+## 5.4 UI direction: classic and compact IPTV receiver
+
+The visual and interaction direction is **classic, compact IPTV receiver**, not a Netflix-style poster-first interface.
+
+- Prioritize fast channel access, compact lists, clear group navigation, and predictable remote-control operation.
+- Use a restrained dark theme with high text contrast and a clear focus indicator.
+- Prefer compact rows with channel number, logo (when available), and channel name. Avoid oversized cards and excessive empty space.
+- Keep the live video as the primary surface; overlays should be compact, readable from normal TV viewing distance, and dismissible with Back.
+- Use posters in Movies/Series where they add value, but keep the library information-dense and easy to browse with the remote.
+- Keep transitions short and subtle; avoid decorative animation, autoplay previews, and background work that competes with playback.
+- Maintain consistent placement and behavior for Back, OK, group switching, search, favorites, and synchronization.
+- Design for the actual 1080p TV resolution and validate font sizes, focus states, and overscan-safe spacing on the physical Samsung TV.
+
+**Acceptance criteria:** common actions (open a group, select a channel, open/close the channel list, switch channels, and return) require few remote presses; the current focus and selected channel are always obvious; no oversized poster-first layout is introduced.
+
 ## 6. Codex implementation workflow
 
 Codex should implement the plan in small, reviewable pull requests/commits. Do not ask Codex to rewrite the whole app in one task.
