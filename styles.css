@@ -372,7 +372,8 @@ button { color: inherit; cursor: pointer; }
 .video-frame {
   position: relative;
   width: 100%;
-  aspect-ratio: 16 / 9;
+  height: 0;
+  padding-top: 56.25%;
   flex: none;
   overflow: hidden;
   border: 1px solid #34495e;
@@ -484,7 +485,8 @@ button:focus, input:focus, video:focus {
 }
 .hidden { display: none !important; }
 .dialog {
-  width: min(760px, 92vw);
+  width: 92vw;
+  max-width: 760px;
   max-height: 90vh;
   overflow-y: auto;
   padding: 38px 42px;
@@ -571,6 +573,22 @@ button:focus, input:focus, video:focus {
   transition: opacity .18s ease, transform .18s ease;
 }
 .toast.show { opacity: 1; transform: translateY(0); }
+
+/* Flex spacing fallbacks for older Samsung Tizen WebKit engines. */
+.brand > * + * { margin-left: 16px; }
+.topbar-right > * + * { margin-left: 34px; }
+.main-nav > * + * { margin-top: 13px; }
+.nav-btn > * + * { margin-left: 18px; }
+.library-head > * + * { margin-left: 18px; }
+.search-wrap > * + * { margin-left: 9px; }
+.categories > * + * { margin-left: 11px; }
+.item > * + * { margin-left: 15px; }
+.now-playing > * + * { margin-left: 15px; }
+.player-hint > * + * { margin-left: 11px; }
+.dialog-head > * + * { margin-left: 20px; }
+.player-placeholder > * + * { margin-top: 13px; }
+.empty > * + * { margin-top: 13px; }
+
 @media (max-width: 1450px) {
   .tv-layout { grid-template-columns: 205px minmax(390px, .95fr) minmax(450px, 1.05fr); gap: 22px; padding: 22px; }
   .topbar { padding: 0 28px; }
