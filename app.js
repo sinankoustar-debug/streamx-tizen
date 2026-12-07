@@ -73,7 +73,7 @@ function openSeries(series){
  }).catch(function(err){toast('Serienfehler: '+err.message);render();});
 }
 document.querySelectorAll('.nav-btn').forEach(function(b){b.addEventListener('click',function(){setView(b.getAttribute('data-view'));});});
-$('settings-btn').addEventListener('click',openSettings);$('close-settings').addEventListener('click',closeSettings);$('load-playlist').addEventListener('click',loadPlaylist);$('load-xtream').addEventListener('click',loadXtream);$('search').addEventListener('input',render);
+$('settings-btn').addEventListener('click',openSettings);$('close-settings').addEventListener('click',closeSettings);$('load-playlist').addEventListener('click',function(){loadPlaylist(false);});$('load-xtream').addEventListener('click',loadXtream);$('search').addEventListener('input',render);
 $('playlist-url').value=localStorage.getItem('streamx_playlist_url')||'';
 if(window.tizen&&tizen.tvinputdevice){try{['MediaPlayPause','MediaStop','MediaPlay','MediaPause','MediaRewind','MediaFastForward','ColorF0Red','ColorF1Green','ColorF2Yellow','ColorF3Blue'].forEach(function(k){try{tizen.tvinputdevice.registerKey(k);}catch(ignore){}});}catch(e){}}
 function focusables(){return Array.prototype.slice.call(document.querySelectorAll('button:not([disabled]),input:not([disabled]),video')).filter(function(el){return el.offsetWidth||el.offsetHeight;});}
