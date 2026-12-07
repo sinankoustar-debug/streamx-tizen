@@ -1,0 +1,6 @@
+# Local Tizen build output
+Debug/
+*.wgt
+
+# Private local playlist configuration (never commit provider credentials)
+playlist-config.js
