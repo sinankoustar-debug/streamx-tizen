@@ -15,14 +15,14 @@
         <button class="nav-btn" data-view="movies">Filme</button>
         <button class="nav-btn" data-view="series">Serien</button>
       </nav>
-      <button id="settings-btn" class="icon-btn" aria-label="Einstellungen">⚙</button>
+      <button id="settings-btn" class="playlist-btn" aria-label="Playlist und Einstellungen"><span class="playlist-icon">☷</span><span>PLAYLIST</span></button>
     </header>
     <main>
       <section id="player-panel" class="player-panel">
         <video id="video" controls autoplay></video>
         <div id="player-placeholder" class="player-placeholder">
           <div class="play-symbol">▶</div><h2>Willkommen bei StreamX</h2>
-          <p>Wähle einen Sender oder lade deine M3U-Playlist.</p>
+          <p>Öffne PLAYLIST, um deine M3U-Adresse zu laden.</p>
         </div>
         <div class="now-playing"><span id="now-title">Kein Sender ausgewählt</span><span id="now-group"></span></div>
       </section>
@@ -32,7 +32,7 @@
           <input id="search" type="search" placeholder="Suchen…" autocomplete="off">
         </div>
         <div id="category-list" class="categories"></div>
-        <div id="items" class="items"><div class="empty">Lade eine M3U-Playlist in den Einstellungen.</div></div>
+        <div id="items" class="items"><div class="empty">Öffne oben rechts PLAYLIST und füge deine M3U-Adresse ein.</div></div>
       </section>
     </main>
     <div id="settings" class="modal hidden">
