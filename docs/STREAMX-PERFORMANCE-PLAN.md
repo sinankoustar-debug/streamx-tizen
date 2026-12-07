@@ -119,7 +119,7 @@ Implement a TV-friendly virtualized list/window:
 - Measure repeat-startup cost.
 - If worthwhile and compatible, add IndexedDB caching with versioning, playlist identity/fingerprint, safe invalidation, and graceful fallback.
 - Do not persist secrets beyond the existing user-controlled URL storage.
-- Show a fast shell immediately, then restore cached catalogue while refreshing in the background only if correctness and provider behavior permit it.
+- On normal startup, restore the saved catalogue locally and do not contact the playlist provider. A network refresh must happen only after the user explicitly chooses **Synchronisieren**.
 
 **Exit criteria:** repeat startup is measurably faster without stale or cross-playlist data.
 
@@ -143,6 +143,38 @@ These are engineering targets to measure and refine, not guarantees before testi
 - Search should not rebuild thousands of DOM nodes per keystroke.
 - Only visible logos should be requested.
 - No regression in playback, remote navigation, or Tizen 4.0 compatibility.
+
+
+## 5.1 Offline-first catalogue and manual synchronization
+
+This is a product requirement, not an optional optimization:
+
+- On the first run (or when no valid local catalogue exists), download and parse the configured playlist, then save the completed catalogue locally.
+- On every later launch, load the saved catalogue and make it usable without automatically requesting the playlist URL. Startup must not depend on provider/network availability.
+- Do not silently refresh on launch, on a timer, or when changing views.
+- Provide an explicit **Synchronisieren** action. Only this action may request the configured playlist URL again.
+- During synchronization, keep the current catalogue and playback usable. Download/parse into a staging area; validate the result and publish it only after the full operation succeeds.
+- If download, parsing, validation, storage, or the app process fails, retain the previous known-good catalogue. Never replace it with an empty or partially parsed catalogue.
+- If IndexedDB is unreliable or unavailable on the target Tizen 4.0 TV, test a compatible persistence fallback before implementation. Confirm storage limits and behavior with realistic catalogue sizes.
+- Show last successful synchronization time and a clear success/failure message. A failed sync must explain that the previous catalogue is still available.
+- Do not expose the private playlist URL in logs, diagnostics, fixtures, Git history, or UI error messages.
+
+**Acceptance criteria:** after a successful first load, repeated cold launches work offline from the saved catalogue; no playlist network request occurs until the user explicitly selects **Synchronisieren**; failed or interrupted sync leaves the old catalogue intact.
+
+## 5.2 Live-TV playback and group-aware channel navigation
+
+When the user selects a live channel from a group, switch to a dedicated full-screen playback view. Keep this view optimized for the TV remote and preserve the current group context.
+
+- **Full-screen playback:** show the video as the primary content. Display channel name/number briefly after a channel change, then keep overlays unobtrusive.
+- **Previous/next channel:** Up/Down (or another clearly documented remote mapping after testing) navigates only within the currently selected group. Define behavior at the first/last channel consistently; do not unexpectedly jump to another group.
+- **Group channel-list overlay:** an explicit remote action opens a compact, readable overlay listing channels from the current group. The video continues playing behind it and must not be re-created or restarted just because the overlay opens/closes.
+- **Selection:** highlight the currently playing channel. The user can move focus through the overlay and confirm another channel; only confirmation changes playback.
+- **Dismissal:** Back closes the overlay first. It should return to full-screen playback, not leave the player, unless the overlay is already closed.
+- **Group changes:** keep group switching as a separate, intentional action. After a group is changed, update the overlay and previous/next navigation to that group.
+- Preserve focus visibility, predictable Back behavior, and Samsung remote compatibility. Exact key mapping must be validated on the physical remote; do not assume every remote sends identical key events.
+
+**Acceptance criteria:** opening/closing the channel overlay does not interrupt playback; previous/next stays inside the active group; the overlay shows only that group's channels; confirming a different channel switches playback; Back closes the overlay before leaving playback.
+
 
 ## 6. Codex implementation workflow
 
