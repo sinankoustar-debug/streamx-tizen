@@ -49,6 +49,7 @@ try:
     require(not missing, "index.html: missing required IDs: " + ", ".join(missing))
     require('href="styles.css"' in html, "index.html: stylesheet link missing")
     require('src="app.js"' in html, "index.html: app.js script link missing")
+    require('src="playlist-config.js"' in html, "index.html: local playlist config script missing")
     require(not re.search(r'https?://[^\s"\']+/playlist/', html, re.I),
             "index.html: do not embed a credential-bearing playlist URL")
 except OSError as exc:
@@ -60,6 +61,15 @@ try:
         require(selector in css, f"styles.css: missing TV layout selector {selector}")
 except OSError as exc:
     errors.append(f"styles.css: {exc}")
+
+try:
+    ignore = (ROOT / ".gitignore").read_text(encoding="utf-8")
+    require("playlist-config.js" in ignore, ".gitignore: private playlist-config.js must be ignored")
+    config_example = (ROOT / "playlist-config.example.js").read_text(encoding="utf-8")
+    require("streamx_playlist_url" in config_example, "playlist-config.example.js: startup storage seeding missing")
+    require("playlistUrl" in config_example, "playlist-config.example.js: playlist URL setting missing")
+except OSError as exc:
+    errors.append(f"local playlist config: {exc}")
 
 try:
     js = (ROOT / "app.js").read_text(encoding="utf-8")
