@@ -34,10 +34,10 @@ function play(entry){state.selected=entry;$('player-placeholder').classList.add(
 function setView(view){state.view=view;state.episodeList=null;state.category='Alle';document.querySelectorAll('.nav-btn').forEach(function(b){b.classList.toggle('active',b.getAttribute('data-view')===view);});render();}
 function openSettings(){$('settings').classList.remove('hidden');}
 function closeSettings(){$('settings').classList.add('hidden');}
-function loadPlaylist(){
+function loadPlaylist(isStartup){
  var url=$('playlist-url').value.trim();if(!url){$('settings-status').textContent='Bitte eine Playlist-URL eingeben.';return;}
  $('settings-status').textContent='M3U-Playlist wird geladen…';
- fetch(url).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.text();}).then(function(text){var parsed=parseM3U(text);if(!parsed.length)throw new Error('Keine gültigen M3U-Einträge gefunden.');state.entries=parsed;state.xtream=null;state.episodeList=null;state.selected=null;video.pause();video.removeAttribute('src');video.load();$('player-placeholder').classList.remove('hidden');localStorage.setItem('streamx_playlist_url',url);$('settings-status').textContent=parsed.length+' Einträge geladen.';setView('live');closeSettings();toast(parsed.length+' Einträge geladen');}).catch(function(err){$('settings-status').textContent='Fehler: '+err.message+' (Der Anbieter muss ggf. CORS-Zugriff erlauben.)';});
+ fetch(url).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.text();}).then(function(text){var parsed=parseM3U(text);if(!parsed.length)throw new Error('Keine gültigen M3U-Einträge gefunden.');state.entries=parsed;state.xtream=null;state.episodeList=null;state.selected=null;video.pause();video.removeAttribute('src');video.load();$('player-placeholder').classList.remove('hidden');localStorage.setItem('streamx_playlist_url',url);$('settings-status').textContent=parsed.length+' Einträge geladen.';setView('live');closeSettings();toast(parsed.length+' Einträge geladen');}).catch(function(err){$('settings-status').textContent='Fehler: '+err.message+' (Der Anbieter muss ggf. CORS-Zugriff erlauben.)';if(isStartup){toast('Automatisches Laden fehlgeschlagen: '+err.message);openSettings();}});
 }
 function xtreamRequest(action,extra){
  var x=state.xtream,params=new URLSearchParams({username:x.user,password:x.pass,action:action});
@@ -73,7 +73,7 @@ function openSeries(series){
  }).catch(function(err){toast('Serienfehler: '+err.message);render();});
 }
 document.querySelectorAll('.nav-btn').forEach(function(b){b.addEventListener('click',function(){setView(b.getAttribute('data-view'));});});
-$('settings-btn').addEventListener('click',openSettings);$('close-settings').addEventListener('click',closeSettings);$('load-playlist').addEventListener('click',loadPlaylist);$('load-xtream').addEventListener('click',loadXtream);$('search').addEventListener('input',render);
+$('settings-btn').addEventListener('click',openSettings);$('close-settings').addEventListener('click',closeSettings);$('load-playlist').addEventListener('click',function(){loadPlaylist(false);});$('load-xtream').addEventListener('click',loadXtream);$('search').addEventListener('input',render);
 $('playlist-url').value=localStorage.getItem('streamx_playlist_url')||'';
 if(window.tizen&&tizen.tvinputdevice){try{['MediaPlayPause','MediaStop','MediaPlay','MediaPause','MediaRewind','MediaFastForward','ColorF0Red','ColorF1Green','ColorF2Yellow','ColorF3Blue'].forEach(function(k){try{tizen.tvinputdevice.registerKey(k);}catch(ignore){}});}catch(e){}}
 function focusables(){return Array.prototype.slice.call(document.querySelectorAll('button:not([disabled]),input:not([disabled]),video')).filter(function(el){return el.offsetWidth||el.offsetHeight;});}
@@ -102,5 +102,8 @@ document.addEventListener('keydown',function(e){
  if(e.keyCode===406){openSettings();}
 });
 render();
-if($('playlist-url').value)toast('Playlist-URL gespeichert – Einstellungen zum Laden öffnen.');
+var initialFocus=document.querySelector('.nav-btn.active')||$('settings-btn');
+if(initialFocus)initialFocus.focus();
+var savedPlaylistUrl=$('playlist-url').value.trim();
+if(savedPlaylistUrl){toast('Gespeicherte Playlist wird geladen…');loadPlaylist(true);}
 })();

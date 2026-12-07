@@ -8,7 +8,8 @@ A lightweight, dependency-free Samsung Smart TV web app for M3U/M3U Plus playlis
 - Xtream Codes login using `player_api.php`
 - Live streams, VOD movies, series catalogue, and series episode lookup
 - HTML5 video playback using provider stream URLs
-- M3U playlist URL saved locally; Xtream credentials are kept in memory only and are not saved
+- M3U playlist URL saved in the TV app's local storage and automatically loaded at startup; Xtream credentials are kept in memory only and are not saved
+- TV-first 1080p interface with large remote-control focus targets and a dedicated navigation sidebar
 - Samsung TV remote key registration and focusable controls
 
 ## Build from iPhone with GitHub Codespaces
@@ -17,7 +18,7 @@ A browser-based Codespaces configuration is included. Open the repository, selec
 
 Build helper: `bash scripts/build-wgt.sh`.
 
-## Run / package
+## Validation\n\nRun `node --check app.js` and `python scripts/validate-project.py` for dependency-free static checks. GitHub Actions runs both checks on pushes and pull requests. A signed Tizen build and real-TV playback test still require the Samsung Tizen SDK, signing certificate, and physical TV.\n\n## Run / package
 1. Open this repository in Tizen Studio.
 2. Import/create a Tizen Web Application using `config.xml`, `index.html`, `styles.css`, and `app.js`.
 3. Build a Tizen package (`.wgt`) and test on a Samsung TV or Tizen emulator.

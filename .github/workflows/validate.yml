@@ -1,0 +1,29 @@
+name: StreamX validation
+
+on:
+  push:
+    branches: [ui-redesign, tv-redesign]
+  pull_request:
+    branches: [ui-redesign, tv-redesign]
+
+permissions:
+  contents: read
+
+jobs:
+  static-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Check JavaScript syntax
+        run: node --check app.js
+      - name: Validate app structure and TV configuration
+        run: python scripts/validate-project.py

@@ -3,48 +3,113 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#070b12">
   <title>StreamX</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <div id="app">
     <header class="topbar">
-      <div class="brand"><span class="brand-mark">S</span><span>STREAM<span class="accent">X</span></span></div>
-      <nav id="main-nav" aria-label="Hauptnavigation">
-        <button class="nav-btn active" data-view="live">Live TV</button>
-        <button class="nav-btn" data-view="movies">Filme</button>
-        <button class="nav-btn" data-view="series">Serien</button>
-      </nav>
-      <button id="settings-btn" class="playlist-btn" aria-label="Playlist und Einstellungen"><span class="playlist-icon">☷</span><span>PLAYLIST</span></button>
+      <div class="brand" aria-label="StreamX Startseite">
+        <span class="brand-mark">S</span>
+        <span>STREAM<span class="accent">X</span></span>
+      </div>
+      <div class="topbar-right">
+        <span class="tv-label"><span class="status-dot"></span> SMART TV EDITION</span>
+        <button id="settings-btn" class="playlist-btn" aria-label="Playlist und Einstellungen">
+          <span class="playlist-icon">☷</span><span>PLAYLIST</span>
+        </button>
+      </div>
     </header>
-    <main>
-      <section id="player-panel" class="player-panel">
-        <video id="video" controls autoplay></video>
-        <div id="player-placeholder" class="player-placeholder">
-          <div class="play-symbol">▶</div><h2>Willkommen bei StreamX</h2>
-          <p>Öffne PLAYLIST, um deine M3U-Adresse zu laden.</p>
+
+    <main class="tv-layout">
+      <aside class="sidebar">
+        <div class="sidebar-label">BIBLIOTHEK</div>
+        <nav id="main-nav" class="main-nav" aria-label="Hauptnavigation">
+          <button class="nav-btn active" data-view="live"><span class="nav-icon">▣</span><span>Live TV</span></button>
+          <button class="nav-btn" data-view="movies"><span class="nav-icon">▤</span><span>Filme</span></button>
+          <button class="nav-btn" data-view="series"><span class="nav-icon">▥</span><span>Serien</span></button>
+        </nav>
+        <div class="sidebar-footer">
+          <span class="sidebar-footer-mark">S</span>
+          <span>STREAMX<br><small>TV PLAYER</small></span>
         </div>
-        <div class="now-playing"><span id="now-title">Kein Sender ausgewählt</span><span id="now-group"></span></div>
-      </section>
-      <section class="library">
+      </aside>
+
+      <section class="library" aria-label="Inhaltsbibliothek">
         <div class="library-head">
-          <div><h1 id="view-title">Live TV</h1><p id="item-count">Playlist nicht geladen</p></div>
-          <input id="search" type="search" placeholder="Suchen…" autocomplete="off">
+          <div class="library-title">
+            <span class="eyebrow">DEINE MEDIATHEK</span>
+            <h1 id="view-title">Live TV</h1>
+            <p id="item-count">Playlist wird vorbereitet</p>
+          </div>
+          <label class="search-wrap" for="search">
+            <span class="search-icon">⌕</span>
+            <input id="search" type="search" placeholder="Suchen" autocomplete="off">
+          </label>
         </div>
-        <div id="category-list" class="categories"></div>
-        <div id="items" class="items"><div class="empty">Öffne oben rechts PLAYLIST und füge deine M3U-Adresse ein.</div></div>
+        <div id="category-list" class="categories" aria-label="Kategorien"></div>
+        <div id="items" class="items" aria-live="polite">
+          <div class="empty">
+            <span class="empty-icon">▣</span>
+            <strong>Deine Sender erscheinen hier</strong>
+            <span>Öffne PLAYLIST, um deine M3U-Adresse zu hinterlegen.</span>
+          </div>
+        </div>
+      </section>
+
+      <section id="player-panel" class="player-panel" aria-label="Videoplayer">
+        <div class="player-topline">
+          <span class="live-indicator"><i></i> PLAYER</span>
+          <span class="player-quality">STREAMX</span>
+        </div>
+        <div class="video-frame">
+          <video id="video" controls autoplay></video>
+          <div id="player-placeholder" class="player-placeholder">
+            <div class="placeholder-orbit"><span class="play-symbol">▶</span></div>
+            <h2>Bereit für dein Programm</h2>
+            <p>Wähle einen Sender aus deiner Liste</p>
+          </div>
+          <div class="now-playing">
+            <span id="now-title">Kein Sender ausgewählt</span>
+            <span id="now-group"></span>
+          </div>
+        </div>
+        <div class="player-hint">
+          <span class="hint-key">OK</span> Sender auswählen
+          <span class="hint-separator">•</span>
+          <span class="hint-key">BACK</span> Zurück
+        </div>
       </section>
     </main>
+
     <div id="settings" class="modal hidden">
       <div class="dialog">
-        <div class="dialog-head"><h2>Playlist-Einstellungen</h2><button id="close-settings" class="icon-btn">✕</button></div>
-        <div class="settings-section"><h3>M3U-Playlist</h3><label for="playlist-url">M3U / M3U-Plus URL</label>
-        <input id="playlist-url" type="url" placeholder="https://anbieter.de/playlist.m3u">
-        <div class="dialog-actions"><button id="load-playlist" class="primary">M3U laden</button></div></div><div class="settings-section"><h3>Xtream Codes API</h3><label for="xtream-host">Server-URL (z. B. http://server:8080)</label><input id="xtream-host" type="url" placeholder="http://server:8080"><label for="xtream-user">Benutzername</label><input id="xtream-user" type="text" autocomplete="off"><label for="xtream-pass">Passwort</label><input id="xtream-pass" type="password" autocomplete="off"><div class="dialog-actions"><button id="load-xtream" class="primary">Mit Xtream verbinden</button></div></div>
-        <p id="settings-status" class="status">Die Playlist wird lokal auf diesem Fernseher gespeichert.</p>
+        <div class="dialog-head">
+          <div><span class="eyebrow">STREAMX EINRICHTEN</span><h2>Playlist-Einstellungen</h2></div>
+          <button id="close-settings" class="icon-btn" aria-label="Einstellungen schließen">✕</button>
+        </div>
+        <div class="settings-section">
+          <h3>M3U-PLAYLIST</h3>
+          <label for="playlist-url">M3U / M3U-Plus URL</label>
+          <input id="playlist-url" type="url" placeholder="https://anbieter.de/playlist.m3u" autocomplete="off">
+          <div class="dialog-actions"><button id="load-playlist" class="primary">PLAYLIST LADEN</button></div>
+        </div>
+        <div class="settings-section">
+          <h3>XTREAM CODES API</h3>
+          <label for="xtream-host">Server-URL (z. B. http://server:8080)</label>
+          <input id="xtream-host" type="url" placeholder="http://server:8080" autocomplete="off">
+          <label for="xtream-user">Benutzername</label>
+          <input id="xtream-user" type="text" autocomplete="off">
+          <label for="xtream-pass">Passwort</label>
+          <input id="xtream-pass" type="password" autocomplete="off">
+          <div class="dialog-actions"><button id="load-xtream" class="primary">MIT XTREAM VERBINDEN</button></div>
+        </div>
+        <p id="settings-status" class="status">Die Playlist-Adresse wird lokal auf diesem Fernseher gespeichert. Sie wird beim nächsten Start automatisch geladen.</p>
       </div>
     </div>
-    <div id="toast" class="toast"></div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </div>
   <script src="app.js"></script>
 </body>
