@@ -596,3 +596,37 @@ button:focus, input:focus, video:focus {
   .item { min-height: 92px; }
   .logo { width: 62px; height: 62px; }
 }
+
+/* Final TV readability pass for Full HD Samsung panels. */
+@media (min-width: 1600px) and (min-height: 850px) {
+  body { font-size: 22px; }
+  .topbar { height: 112px; min-height: 112px; padding-left: 46px; padding-right: 46px; }
+  .brand { font-size: 32px; }
+  .brand-mark { width: 58px; height: 58px; font-size: 35px; }
+  .playlist-btn { min-width: 210px; min-height: 68px; font-size: 21px; }
+  .tv-layout {
+    grid-template-columns: 252px minmax(0, 1fr) minmax(0, 1.15fr);
+    gap: 32px;
+    padding: 32px 42px 34px;
+  }
+  .sidebar-label, .eyebrow { font-size: 15px; }
+  .nav-btn { min-height: 90px; font-size: 24px; }
+  .nav-icon { font-size: 30px; }
+  .library-head { min-height: 116px; }
+  .library-head h1 { font-size: 41px; }
+  .library-head p { font-size: 18px; }
+  .search-wrap { width: 250px; height: 64px; }
+  #search { font-size: 20px; }
+  .category { min-height: 54px; padding-left: 22px; padding-right: 22px; font-size: 19px; }
+  .items { grid-auto-rows: minmax(118px, auto); gap: 16px; }
+  .item { min-height: 118px; gap: 18px; padding: 16px 18px; }
+  .logo { width: 82px; height: 82px; font-size: 29px; }
+  .item-title { font-size: 21px; }
+  .item-group { font-size: 16px; }
+  .player-topline { height: 48px; }
+  .player-placeholder h2 { font-size: 31px; }
+  .player-placeholder p { font-size: 20px; }
+  .now-playing { font-size: 22px; }
+  .now-playing span + span { font-size: 17px; }
+  .player-hint { font-size: 16px; }
+}
