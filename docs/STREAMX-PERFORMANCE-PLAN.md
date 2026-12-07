@@ -176,6 +176,16 @@ When the user selects a live channel from a group, switch to a dedicated full-sc
 **Acceptance criteria:** opening/closing the channel overlay does not interrupt playback; previous/next stays inside the active group; the overlay shows only that group's channels; confirming a different channel switches playback; Back closes the overlay before leaving playback.
 
 
+
+## 5.3 Startup destination
+
+- After restoring the locally saved catalogue, StreamX must open **Live TV** by default on every launch.
+- Do not restore the last-used Movies or Series view as the startup destination.
+- If no local catalogue exists yet, guide the user through the initial playlist load; after a successful load, open Live TV.
+- If the local catalogue is available but empty or invalid, show a clear recoverable state rather than attempting an automatic network refresh.
+
+**Acceptance criteria:** every normal launch with a valid local catalogue opens Live TV, with no automatic playlist request.
+
 ## 6. Codex implementation workflow
 
 Codex should implement the plan in small, reviewable pull requests/commits. Do not ask Codex to rewrite the whole app in one task.
