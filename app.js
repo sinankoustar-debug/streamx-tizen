@@ -102,7 +102,8 @@ document.addEventListener('keydown',function(e){
  if(e.keyCode===406){openSettings();}
 });
 render();
+var initialFocus=document.querySelector('.nav-btn.active')||$('settings-btn');
+if(initialFocus)initialFocus.focus();
 var savedPlaylistUrl=$('playlist-url').value.trim();
 if(savedPlaylistUrl){toast('Gespeicherte Playlist wird geladen…');loadPlaylist(true);}
-else{var initialFocus=document.querySelector('.nav-btn.active')||$('settings-btn');if(initialFocus)initialFocus.focus();}
 })();
