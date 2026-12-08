@@ -1,0 +1,97 @@
+'use strict';
+// Host DOM/events + IndexedDB API model. Not a browser, TV or network implementation.
+const fs=require('node:fs');
+const vm=require('node:vm');
+const {model}=require('./idb-model');
+const makePlaylist=require('../../scripts/generate-synthetic-playlist').makePlaylist;
+const tick=()=>new Promise(resolve=>setTimeout(resolve,1));
+async function until(predicate,timeout=30000){const start=Date.now();while(!predicate()){if(Date.now()-start>timeout)throw new Error('HOST_MODEL_WAIT_TIMEOUT');await tick();}}
+function harness(options={}){
+ const db=options.db||model(),store=options.store||new Map(options.saved?[['streamx_playlist_url',options.saved]]:[]);
+ const requests=[],writes=[],timers=new Set(),calls={pending:0,methods:{}};let offset=0,closed=false;
+ let document,firstView=false;
+ function matches(el,selector){
+  if(selector.includes(','))return selector.split(',').some(s=>matches(el,s.trim()));
+  let disabled=selector.includes(':not([disabled])');selector=selector.replace(':not([disabled])','');if(disabled&&el.disabled)return false;
+  if(selector[0]==='#')return el.id===selector.slice(1);
+  if(selector[0]==='.')return selector.slice(1).split('.').every(c=>el.classList.contains(c));
+  return el.tagName===selector.toUpperCase();
+ }
+ function element(tag='div'){
+  const classes=new Set(),listeners=[];let text='',source='';
+  const el={tagName:tag.toUpperCase(),children:[],parentNode:null,id:'',value:'',disabled:false,paused:true,currentTime:0,pauseCalls:0,playCalls:0,loadCalls:0,srcWrites:0,
+   classList:{add(v){classes.add(v);},remove(v){classes.delete(v);},contains(v){return classes.has(v);},toggle(v,on){if(on===undefined)on=!classes.has(v);if(on)classes.add(v);else classes.delete(v);}},
+   listeners,addEventListener(type,fn,capture=false){listeners.push({type,fn,capture});},
+   emit(type,extra={}){return dispatch(el,type,extra);},click(){if(!el.disabled)dispatch(el,'click',{detail:0});},
+   appendChild(child){if(child.parentNode){const siblings=child.parentNode.children;siblings.splice(siblings.indexOf(child),1);}child.parentNode=el;el.children.push(child);if(el.id==='items'&&child.streamxKind==='item'&&!firstView){firstView=true;if(options.onFirstView)options.onFirstView(calls);}return child;},
+   contains(node){for(let n=node;n;n=n.parentNode)if(n===el)return true;return false;},
+   setAttribute(key,v){if(key==='class')el.className=v;else el[key]=v;},getAttribute(key){return key==='class'?el.className:el[key];},removeAttribute(key){if(key==='src')el.src='';else delete el[key];},
+   querySelectorAll(selector){const result=[];function visit(n){for(const c of n.children){if(matches(c,selector))result.push(c);visit(c);}}visit(el);return result;},
+   querySelector(selector){return el.querySelectorAll(selector)[0]||null;},
+   focus(){if(!el.disabled&&document.documentElement.contains(el))document.activeElement=el;},
+   pause(){el.pauseCalls++;el.paused=true;},play(){el.playCalls++;el.paused=false;return Promise.resolve();},load(){el.loadCalls++;},
+   getBoundingClientRect(){const i=el.streamxIndex||0;return el.rect||{left:el.streamxKind==='item'?300:0,top:100+i*100,width:100,height:60};}
+  };
+  function clear(){if(document&&el.contains(document.activeElement)&&document.activeElement!==el)document.activeElement=document.body;for(const c of el.children)c.parentNode=null;el.children=[];}
+  Object.defineProperties(el,{
+   className:{get(){return [...classes].join(' ');},set(v){classes.clear();String(v).split(/\s+/).filter(Boolean).forEach(c=>classes.add(c));}},
+   textContent:{get(){return text+el.children.map(c=>c.textContent).join('');},set(v){clear();text=String(v);}},
+   innerHTML:{get(){return text;},set(v){clear();text='';if(v){const c=element('div');c.textContent=v.replace(/<[^>]*>/g,'');el.appendChild(c);}}},
+   src:{get(){return source;},set(v){source=v;el.srcWrites++;}},
+   offsetWidth:{get(){for(let n=el;n;n=n.parentNode)if(n.classList.contains('hidden'))return 0;return document.documentElement.contains(el)?100:0;}},
+   offsetHeight:{get(){return el.offsetWidth?60:0;}}
+  });return el;
+ }
+ function dispatch(target,type,extra){
+  const e={type,target,keyCode:0,key:'',repeat:false,detail:0,defaultPrevented:false,stopped:false,
+   preventDefault(){this.defaultPrevented=true;},stopPropagation(){this.stopped=true;},...extra};
+  const path=[];for(let n=target;n;n=n.parentNode)path.push(n);if(!path.includes(document))path.push(document);
+  for(const n of [...path].reverse()){for(const l of n.listeners)if(l.type===type&&l.capture)l.fn(e);if(e.stopped)return e;}
+  for(const n of path){for(const l of n.listeners)if(l.type===type&&!l.capture)l.fn(e);if(e.stopped)break;}return e;
+ }
+ const docRoot=element('html'),body=element('body');docRoot.appendChild(body);
+ document={listeners:[],documentElement:docRoot,body,activeElement:body,createElement:element,
+  getElementById(id){return docRoot.querySelector('#'+id);},querySelectorAll:s=>docRoot.querySelectorAll(s),querySelector:s=>docRoot.querySelector(s),
+  addEventListener(type,fn,capture=false){this.listeners.push({type,fn,capture});}};
+ // Parse only public HTML; scripts are never executed from markup.
+ const html=fs.readFileSync('index.html','utf8'),stack=[body];let skip=false;
+ for(const m of html.matchAll(/<!--[^]*?-->|<\/?[a-zA-Z][^>]*>/g)){
+  const token=m[0];if(token.startsWith('<!--'))continue;const close=token.startsWith('</'),tag=token.match(/^<\/?([\w-]+)/)[1].toLowerCase();
+  if(tag==='body'){skip=close;continue;}if(['head','html','meta','link','title','script'].includes(tag))continue;if(skip)continue;
+  if(close){if(stack.length>1)stack.pop();continue;}
+  const el=element(tag);for(const a of token.matchAll(/([\w-]+)="([^"]*)"/g))el.setAttribute(a[1],a[2]);if(/\sdisabled[\s>]/.test(token))el.disabled=true;
+  stack[stack.length-1].appendChild(el);if(!['input','img','br','hr'].includes(tag))stack.push(el);
+ }
+ // The simplified parser deliberately ignores text: behavior assertions use actual
+ // text produced by app.js and public IDs/attributes, not a layout/browser claim.
+ const mirror={failRead:false,failWrite:false,getItem(k){if(mirror.failRead)throw Error('synthetic-sensitive-error');return store.get(k)||null;},setItem(k,v){if(mirror.failWrite)throw Error('synthetic-sensitive-error');writes.push([k,v]);store.set(k,v);}};
+ const context=vm.createContext({document,window:null,Promise,URLSearchParams,indexedDB:db,IDBKeyRange:db.keyRange,localStorage:mirror,
+  Date:class extends Date{static now(){return Date.now()+offset;}},
+  fetch(url){requests.push(url);return options.fetch?options.fetch(url):Promise.resolve({ok:true,text:async()=>makePlaylist(10)});},
+  setTimeout(fn,delay){const timer=setTimeout(()=>{timers.delete(timer);if(!closed)fn();},delay);timers.add(timer);return timer;},
+  clearTimeout(timer){timers.delete(timer);clearTimeout(timer);}});
+ context.window=context;
+ for(const name of ['m3u-parser','catalog','idb-store','catalog-repository','catalog-browser'])vm.runInContext(fs.readFileSync('js/'+name+'.js','utf8'),context);
+ const create=context.StreamXRepository.create;
+ context.StreamXRepository.create=function(input){const repo=create({...input,...options.repoOptions});
+  for(const method of ['init','sync','getActive','getMetadata','getConfiguration','claimBootstrap','getGroups','getGroup','query','getById','getLiveGroup','setLiveGroup','cleanup']){
+   const original=repo[method];repo[method]=function(...args){calls.pending++;calls.methods[method]=(calls.methods[method]||0)+1;const cb=args.pop();return original(...args,(...result)=>{calls.pending--;if(options.onCall)options.onCall(method,result[0]);cb(...result);});};
+  }return repo;
+ };
+ if(options.beforeStart)options.beforeStart(context);
+ // Explicit allow-list; no private config file is read or executed.
+ const source=fs.readFileSync('app.js','utf8').replace(/\}\)\(\);\s*$/,'window.__testState=state;window.__testRepo=repository;window.__testAPI={setView:setView,render:render,cancel:cancelSync,busy:function(){return startupBusy||!!syncRun||xtreamBusy;},view:function(){return localSnapshot;}};\n})();');
+ vm.runInContext(source,context);
+ const api={db,store,mirror,requests,writes,context,document,calls,state:context.__testState,repo:context.__testRepo,
+  el:id=>document.getElementById(id),items:()=>document.getElementById('items').children.filter(e=>e.tagName==='BUTTON'),
+  start(url){document.getElementById('playlist-url').value=url;document.getElementById('load-playlist').click();},
+  key(code,extra={}){return dispatch(document.activeElement,'keydown',{keyCode:code,...extra});},
+  up(code=13,extra={}){return dispatch(document.activeElement,'keyup',{keyCode:code,...extra});},
+  pointer(el){dispatch(el,'mousedown',{detail:1});return dispatch(el,'click',{detail:1});},
+  nativeClick(el){return dispatch(el,'click',{detail:0});},advance(ms){offset+=ms;},
+  respond(fn){options.fetch=fn;},
+  async settle(){let stable=0;await until(()=>{if(!context.__testAPI.busy()&&calls.pending===0){stable++;return stable>=3;}stable=0;return false;},options.waitMs||30000);},
+  close(){context.__testRepo.close();closed=true;for(const timer of timers)clearTimeout(timer);timers.clear();}
+ };return api;
+}
+module.exports={harness,until,tick};

@@ -24,6 +24,8 @@ class IdParser(HTMLParser):
 
 try:
     manifest = ET.parse(ROOT / "config.xml").getroot()
+    require(manifest.attrib.get("id") == "http://streamx.local/streamx", "config.xml: unexpected widget id")
+    require(manifest.attrib.get("version") == "1.1.0", "config.xml: release version must be 1.1.0")
     ns = {"tizen": "http://tizen.org/ns/widgets"}
     app = manifest.find("tizen:application", ns)
     require(app is not None, "config.xml: missing tizen:application")
@@ -44,6 +46,8 @@ try:
         "xtream-pass", "search", "category-list", "items", "video",
         "player-placeholder", "now-title", "now-group", "toast",
         "view-title", "item-count",
+        "sync-status", "last-sync", "sync-cancel", "settings-cancel",
+        "page-prev", "page-next", "groups-prev", "groups-next",
     }
     missing = sorted(required_ids - parser.ids)
     require(not missing, "index.html: missing required IDs: " + ", ".join(missing))
@@ -74,16 +78,34 @@ except OSError as exc:
 try:
     js = (ROOT / "app.js").read_text(encoding="utf-8")
     for token, description in (
-        ("streamx_playlist_url", "local playlist URL persistence"),
-        ("loadPlaylist(true)", "automatic startup playlist load"),
-        ("function parseM3U", "M3U parser"),
+        ("window.StreamXRepository.create", "canonical offline repository"),
+        ("repository.getActive", "validated local startup"),
+        ("repository.claimBootstrap", "guarded one-time bootstrap"),
+        ("repository.sync", "manual transactional synchronization"),
+        ("window.StreamXCatalogBrowser.load", "bounded repository views"),
         ("function play(entry)", "stream playback"),
         ("openSettings();", "startup error recovery"),
     ):
         require(token in js, f"app.js: missing {description}")
+    require("loadPlaylist(true)" not in js, "app.js: legacy automatic startup download remains")
+    require("StreamXCatalog.createBuilder" not in js, "app.js: full M3U catalog materialization remains")
+    require("Synchronisieren" in html, "index.html: explicit synchronization action missing")
     require("playlist/hgGYE67zQB" not in js, "app.js: credential-bearing playlist URL must not be committed")
 except OSError as exc:
     errors.append(f"app.js: {exc}")
+
+try:
+    scripts = ["playlist-config.js", "js/m3u-parser.js", "js/catalog.js", "js/idb-store.js", "js/catalog-repository.js", "js/catalog-browser.js", "app.js"]
+    positions = [html.find('src="' + name + '"') for name in scripts]
+    require(all(p >= 0 for p in positions) and positions == sorted(positions),
+            "index.html: config/parser/catalog/app script order invalid")
+    for name in scripts[1:-1]:
+        require((ROOT / name).is_file(), "missing production module: " + name)
+    for name in ("js/idb-store.js", "js/catalog-repository.js"):
+        require((ROOT / name).is_file(), "missing standalone repository module: " + name)
+    require("function parseM3U" not in js, "app.js: duplicate legacy parser remains")
+except (NameError, OSError):
+    errors.append("module wiring: required source unavailable")
 
 if errors:
     print("StreamX validation FAILED:")
@@ -95,5 +117,6 @@ print("StreamX validation PASSED")
 print(" - Tizen 4.0 Samsung manifest")
 print(" - Required HTML hooks and asset references")
 print(" - TV-first layout and remote focus selectors")
-print(" - M3U persistence and automatic startup loading")
+print(" - Offline startup, guarded bootstrap and explicit synchronization")
+print(" - Parser/catalog/repository/view modules in dependency order")
 print(" - No known private playlist URL embedded in app source")

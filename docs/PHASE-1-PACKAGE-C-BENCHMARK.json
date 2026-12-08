@@ -1,0 +1,187 @@
+{
+  "runtime": "v26.14.0",
+  "v8": "14.6.202.34-node.58",
+  "platform": "win32 x64",
+  "conditions": {
+    "runsPerSize": 1,
+    "explicitGcOutsideTimings": true,
+    "note": "Dependency-free Node DOM/events and IndexedDB API model. Seed import excluded. Startup includes VM/source evaluation, local validation and bounded view reads. First sender means a node attached in the DOM model, not browser paint. No network, native storage, TV, real RAM/quota or crash-recovery proof. RAM includes the entire model and runtime; observed samples are not actual peaks. Consecutive sizes/GC and timer resolution affect results."
+  },
+  "sourceSha256": {
+    "app.js": "c39813a5b640e1cc290f8a63543fdb66d6ea04aec654c0bce8ccd081a0abcba5",
+    "index.html": "a6835aa3062b963aba5835067cdc030a8e7e8bb141dbd44bcb6089ecd9f10495",
+    "js/m3u-parser.js": "aa4ac084f7c420f9c4daff81e573e0fe2a765c4c1c12cd417cfe7147e770aac2",
+    "js/catalog.js": "c1322084a6e21a0856258248dabd51a7a3341bc1ef8095b6131708248f98cb73",
+    "js/idb-store.js": "6f80c3f1e746e6021b1d6565156b06df0206a20c3ac78f0bfd08ef42901ac1ba",
+    "js/catalog-repository.js": "663b7177e074277c855913e9bf1964e45dc23fce468618a8954ebfdb9cf95e0b",
+    "js/catalog-browser.js": "aeaf94e6ea54dfa14e1f1dd2f68b5408da5d476119a913b2db1d84c4646a6ba9",
+    "tests/helpers/idb-model.js": "4814667ed092b5bf31acc44194ea33af1da467b35082676032af6711e42a54a8",
+    "tests/helpers/app-model.js": "dc1702f960be3c3e95af236b848aefb51d840f7f8d5bfc02c3c3c5843f94d331"
+  },
+  "results": [
+    {
+      "entries": 2000,
+      "timingsMs": {
+        "localCatalogReady": 379.716,
+        "firstSenderNode": 455.753,
+        "startupIdleIncludingMaintenance": 484.07
+      },
+      "playlistRequests": 0,
+      "materializedStateEntries": 0,
+      "renderedSenders": 35,
+      "renderedGroupButtons": 41,
+      "repositoryCallsAtFirstView": {
+        "init": 1,
+        "getActive": 1,
+        "getConfiguration": 1,
+        "getLiveGroup": 1,
+        "getGroup": 1,
+        "getGroups": 1,
+        "query": 1
+      },
+      "repositoryCallsIncludingMaintenance": {
+        "init": 1,
+        "getActive": 1,
+        "getConfiguration": 1,
+        "getLiveGroup": 1,
+        "getGroup": 1,
+        "getGroups": 1,
+        "query": 1,
+        "cleanup": 1
+      },
+      "modelTransactions": 31,
+      "modelRequests": 2475,
+      "cursorVisits": 2317,
+      "logicalJsonBytes": 1287730,
+      "memoryMiB": {
+        "heapBefore": 9.644,
+        "heapAfter": 13.329,
+        "maxObservedHeap": 16.943,
+        "rssAfter": 75.102
+      }
+    },
+    {
+      "entries": 10000,
+      "timingsMs": {
+        "localCatalogReady": 181.284,
+        "firstSenderNode": 191.964,
+        "startupIdleIncludingMaintenance": 205.901
+      },
+      "playlistRequests": 0,
+      "materializedStateEntries": 0,
+      "renderedSenders": 100,
+      "renderedGroupButtons": 41,
+      "repositoryCallsAtFirstView": {
+        "init": 1,
+        "getActive": 1,
+        "getConfiguration": 1,
+        "getLiveGroup": 1,
+        "getGroup": 1,
+        "getGroups": 1,
+        "query": 1
+      },
+      "repositoryCallsIncludingMaintenance": {
+        "init": 1,
+        "getActive": 1,
+        "getConfiguration": 1,
+        "getLiveGroup": 1,
+        "getGroup": 1,
+        "getGroups": 1,
+        "query": 1,
+        "cleanup": 1
+      },
+      "modelTransactions": 63,
+      "modelRequests": 10540,
+      "cursorVisits": 10383,
+      "logicalJsonBytes": 6344780,
+      "memoryMiB": {
+        "heapBefore": 24.513,
+        "heapAfter": 28.733,
+        "maxObservedHeap": 46.533,
+        "rssAfter": 148.816
+      }
+    },
+    {
+      "entries": 50000,
+      "timingsMs": {
+        "localCatalogReady": 637.13,
+        "firstSenderNode": 642.913,
+        "startupIdleIncludingMaintenance": 658.96
+      },
+      "playlistRequests": 0,
+      "materializedStateEntries": 0,
+      "renderedSenders": 100,
+      "renderedGroupButtons": 41,
+      "repositoryCallsAtFirstView": {
+        "init": 1,
+        "getActive": 1,
+        "getConfiguration": 1,
+        "getLiveGroup": 1,
+        "getGroup": 1,
+        "getGroups": 1,
+        "query": 1
+      },
+      "repositoryCallsIncludingMaintenance": {
+        "init": 1,
+        "getActive": 1,
+        "getConfiguration": 1,
+        "getLiveGroup": 1,
+        "getGroup": 1,
+        "getGroups": 1,
+        "query": 1,
+        "cleanup": 1
+      },
+      "modelTransactions": 223,
+      "modelRequests": 50540,
+      "cursorVisits": 50383,
+      "logicalJsonBytes": 32091106,
+      "memoryMiB": {
+        "heapBefore": 97.811,
+        "heapAfter": 103.017,
+        "maxObservedHeap": 125.339,
+        "rssAfter": 224.203
+      }
+    },
+    {
+      "entries": 100000,
+      "timingsMs": {
+        "localCatalogReady": 1455.873,
+        "firstSenderNode": 1460.581,
+        "startupIdleIncludingMaintenance": 1481.68
+      },
+      "playlistRequests": 0,
+      "materializedStateEntries": 0,
+      "renderedSenders": 100,
+      "renderedGroupButtons": 41,
+      "repositoryCallsAtFirstView": {
+        "init": 1,
+        "getActive": 1,
+        "getConfiguration": 1,
+        "getLiveGroup": 1,
+        "getGroup": 1,
+        "getGroups": 1,
+        "query": 1
+      },
+      "repositoryCallsIncludingMaintenance": {
+        "init": 1,
+        "getActive": 1,
+        "getConfiguration": 1,
+        "getLiveGroup": 1,
+        "getGroup": 1,
+        "getGroups": 1,
+        "query": 1,
+        "cleanup": 1
+      },
+      "modelTransactions": 423,
+      "modelRequests": 100540,
+      "cursorVisits": 100383,
+      "logicalJsonBytes": 64261158,
+      "memoryMiB": {
+        "heapBefore": 213.503,
+        "heapAfter": 223.299,
+        "maxObservedHeap": 223.299,
+        "rssAfter": 390.367
+      }
+    }
+  ]
+}

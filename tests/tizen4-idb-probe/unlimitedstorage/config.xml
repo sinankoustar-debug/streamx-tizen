@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="http://streamx-idb-probe.invalid/tizen4/unlimitedstorage/widget" version="1.0.0" viewmodes="maximized">
+  <tizen:application id="Sx4uA1dP02.ProbeUnlimited" package="Sx4uA1dP02" required_version="4.0" />
+  <content src="index.html" />
+  <feature name="http://tizen.org/feature/screen.size.normal.1080.1920" />
+  <name>StreamX IDB Probe Unlimited Storage</name>
+  <tizen:profile name="tv-samsung" />
+  <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable" encryption="disable" install-location="auto" hwkey-event="enable" />
+  <tizen:privilege name="http://tizen.org/privilege/unlimitedstorage" />
+</widget>

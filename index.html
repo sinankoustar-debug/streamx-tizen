@@ -48,6 +48,15 @@
             <input id="search" type="search" placeholder="Suchen" autocomplete="off">
           </label>
         </div>
+        <div class="sync-line" role="status" aria-live="polite">
+          <span id="sync-status">Lokaler Katalog wird vorbereitet…</span>
+          <button id="sync-cancel" class="category hidden" disabled>Synchronisierung abbrechen</button>
+        </div>
+        <p id="last-sync" class="status">Noch kein lokaler Katalog.</p>
+        <div id="group-pages" class="catalog-pages hidden" aria-label="Gruppenseiten">
+          <button id="groups-prev" class="category" disabled>← Gruppen</button>
+          <button id="groups-next" class="category" disabled>Weitere Gruppen →</button>
+        </div>
         <div id="category-list" class="categories" aria-label="Kategorien"></div>
         <div id="items" class="items" aria-live="polite">
           <div class="empty">
@@ -55,6 +64,10 @@
             <strong>Deine Sender erscheinen hier</strong>
             <span>Öffne PLAYLIST, um deine M3U-Adresse zu hinterlegen.</span>
           </div>
+        </div>
+        <div id="catalog-pages" class="catalog-pages hidden" aria-label="Eintragsseiten">
+          <button id="page-prev" class="category" disabled>← Zurück</button>
+          <button id="page-next" class="category" disabled>Weiter →</button>
         </div>
       </section>
 
@@ -93,7 +106,7 @@
           <h3>M3U-PLAYLIST</h3>
           <label for="playlist-url">M3U / M3U-Plus URL</label>
           <input id="playlist-url" type="url" placeholder="https://anbieter.de/playlist.m3u" autocomplete="off">
-          <div class="dialog-actions"><button id="load-playlist" class="primary">PLAYLIST LADEN</button></div>
+          <div class="dialog-actions"><button id="settings-cancel" class="category hidden" disabled>Abbrechen</button><button id="load-playlist" class="primary">Synchronisieren</button></div>
         </div>
         <div class="settings-section">
           <h3>XTREAM CODES API</h3>
@@ -105,13 +118,18 @@
           <input id="xtream-pass" type="password" autocomplete="off">
           <div class="dialog-actions"><button id="load-xtream" class="primary">MIT XTREAM VERBINDEN</button></div>
         </div>
-        <p id="settings-status" class="status">Die Playlist-Adresse wird lokal auf diesem Fernseher gespeichert. Sie wird beim nächsten Start automatisch geladen.</p>
+        <p id="settings-status" class="status">Der Katalog startet lokal. Eine neue Adresse wird erst nach erfolgreicher Synchronisierung aktiv. Für Fortschritt und Abbruch Einstellungen schließen.</p>
       </div>
     </div>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </div>
   <script src="playlist-config.js"></script>
+  <script src="js/m3u-parser.js"></script>
+  <script src="js/catalog.js"></script>
+  <script src="js/idb-store.js"></script>
+  <script src="js/catalog-repository.js"></script>
+  <script src="js/catalog-browser.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

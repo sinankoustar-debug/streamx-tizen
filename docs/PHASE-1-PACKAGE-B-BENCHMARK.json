@@ -1,0 +1,118 @@
+{
+  "runtime": "v26.14.0",
+  "platform": "win32 x64",
+  "note": "One run per size. Dependency-free IndexedDB API model in Node, NOT browser storage, TV, native I/O, quota capacity, or crash-recovery proof. Includes a retained 10-record reference generation. Logical JSON bytes exclude browser index/storage overhead; heap samples include the whole model, input text and Node runtime, not a true peak or repository-only RAM.",
+  "sourceSha256": {
+    "js/catalog.js": "c1322084a6e21a0856258248dabd51a7a3341bc1ef8095b6131708248f98cb73",
+    "js/m3u-parser.js": "aa4ac084f7c420f9c4daff81e573e0fe2a765c4c1c12cd417cfe7147e770aac2",
+    "js/idb-store.js": "6f80c3f1e746e6021b1d6565156b06df0206a20c3ac78f0bfd08ef42901ac1ba",
+    "js/catalog-repository.js": "b810259ebd454c4e45a87b36bac3235264a8478d583f0007c2228f4324d5391a",
+    "tests/helpers/idb-model.js": "1531fe26dad99f133c86414445ac4a63078b49cb39aa7460515a5f9fb59f4c67"
+  },
+  "results": [
+    {
+      "entries": 2000,
+      "syntheticBytes": 501189,
+      "timingsMs": {
+        "importAndValidation": 191.374,
+        "reopenAndFullValidation": 20.719,
+        "metadata": 0.282,
+        "groupList": 0.748,
+        "groupPage": 1.345,
+        "groupSearch": 0.387
+      },
+      "writeBatches": 10,
+      "maxWriteRecords": 215,
+      "groupPageRecords": 35,
+      "groupPageScanned": 35,
+      "groupSearchScanned": 35,
+      "modelTransactions": 60,
+      "modelRequests": 9271,
+      "logicalJsonBytesIncludingPrevious": 1294907,
+      "memoryMiB": {
+        "heapBefore": 7.096,
+        "heapAfter": 14.156,
+        "maxObservedHeap": 19.535,
+        "rssAfter": 70.684
+      }
+    },
+    {
+      "entries": 10000,
+      "syntheticBytes": 2528136,
+      "timingsMs": {
+        "importAndValidation": 912.199,
+        "reopenAndFullValidation": 87.402,
+        "metadata": 0.087,
+        "groupList": 0.397,
+        "groupPage": 0.498,
+        "groupSearch": 0.504
+      },
+      "writeBatches": 47,
+      "maxWriteRecords": 215,
+      "groupPageRecords": 50,
+      "groupPageScanned": 50,
+      "groupSearchScanned": 50,
+      "modelTransactions": 161,
+      "modelRequests": 42663,
+      "logicalJsonBytesIncludingPrevious": 6362181,
+      "memoryMiB": {
+        "heapBefore": 14.21,
+        "heapAfter": 52.645,
+        "maxObservedHeap": 60.316,
+        "rssAfter": 154.945
+      }
+    },
+    {
+      "entries": 50000,
+      "syntheticBytes": 12862794,
+      "timingsMs": {
+        "importAndValidation": 4450.528,
+        "reopenAndFullValidation": 455.962,
+        "metadata": 0.07,
+        "groupList": 0.5,
+        "groupPage": 0.942,
+        "groupSearch": 0.665
+      },
+      "writeBatches": 234,
+      "maxWriteRecords": 215,
+      "groupPageRecords": 50,
+      "groupPageScanned": 50,
+      "groupSearchScanned": 50,
+      "modelTransactions": 668,
+      "modelRequests": 209493,
+      "logicalJsonBytesIncludingPrevious": 32098302,
+      "memoryMiB": {
+        "heapBefore": 66.185,
+        "heapAfter": 133.36,
+        "maxObservedHeap": 181.604,
+        "rssAfter": 265.273
+      }
+    },
+    {
+      "entries": 100000,
+      "syntheticBytes": 25781141,
+      "timingsMs": {
+        "importAndValidation": 9475.004,
+        "reopenAndFullValidation": 1024.99,
+        "metadata": 0.069,
+        "groupList": 0.434,
+        "groupPage": 0.522,
+        "groupSearch": 0.541
+      },
+      "writeBatches": 467,
+      "maxWriteRecords": 215,
+      "groupPageRecords": 50,
+      "groupPageScanned": 50,
+      "groupSearchScanned": 50,
+      "modelTransactions": 1301,
+      "modelRequests": 417891,
+      "logicalJsonBytesIncludingPrevious": 64268335,
+      "memoryMiB": {
+        "heapBefore": 86.467,
+        "heapAfter": 221.42,
+        "maxObservedHeap": 293.072,
+        "rssAfter": 398.574
+      }
+    }
+  ]
+}

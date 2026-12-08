@@ -1,0 +1,435 @@
+{
+  "runtime": "v26.14.0",
+  "v8": "14.6.202.34-node.58",
+  "platform": "win32 x64",
+  "sourceSha256": {
+    "js/m3u-parser.js": "aa4ac084f7c420f9c4daff81e573e0fe2a765c4c1c12cd417cfe7147e770aac2",
+    "js/catalog.js": "a60a8b22a506f36c3344d85d020805401251584d7ab8c55041c5f53cca3a7a30",
+    "tests/fixtures/phase0-parser.js": "e626c5f0ef12e9052f628f82f380d7ce927bfbc319205470a47281af9b78bf2d"
+  },
+  "conditions": {
+    "repetitions": 5,
+    "warmupPerSize": 1,
+    "orderAlternated": true,
+    "explicitGcOutsideTimings": true,
+    "note": "Offline synthetic Node host measurements, not TV results. Synchronous metrics are median/min/max; asynchronous pipeline is one separate run. Memory snapshots are not peaks or TV memory. Corrected quoted commas change type membership; sameCurrentRecords metrics isolate index comparisons."
+  },
+  "results": [
+    {
+      "requestedEntries": 2000,
+      "syntheticBytes": 501189,
+      "syntheticSha256": "3eb80456dd110889902b6f9ec54ce890cb9b0653ec4ff1f47e5716ba085cef24",
+      "legacyTypeCounts": {
+        "live": 1667,
+        "movies": 133,
+        "series": 200
+      },
+      "currentTypeCounts": {
+        "live": 1400,
+        "movies": 400,
+        "series": 200
+      },
+      "timingsMs": {
+        "legacyParser": {
+          "median": 4.203,
+          "min": 3.619,
+          "max": 5.96
+        },
+        "currentParser": {
+          "median": 4.985,
+          "min": 4.384,
+          "max": 5.902
+        },
+        "currentIndexAndValidation": {
+          "median": 6.319,
+          "min": 4.453,
+          "max": 7.684
+        },
+        "legacyActiveFilter": {
+          "median": 0.104,
+          "min": 0.066,
+          "max": 0.256
+        },
+        "legacyGroupsIndexOf": {
+          "median": 0.907,
+          "min": 0.844,
+          "max": 2.023
+        },
+        "legacySubstringSearch": {
+          "median": 0.329,
+          "min": 0.293,
+          "max": 0.655
+        },
+        "sameCurrentRecordsActiveFilter": {
+          "median": 0.075,
+          "min": 0.037,
+          "max": 0.176
+        },
+        "sameCurrentRecordsGroupsIndexOf": {
+          "median": 0.869,
+          "min": 0.729,
+          "max": 0.883
+        },
+        "sameCurrentRecordsSubstringSearch": {
+          "median": 0.183,
+          "min": 0.169,
+          "max": 0.273
+        },
+        "indexedGroupList": {
+          "median": 0.01,
+          "min": 0.009,
+          "max": 0.03
+        },
+        "indexedAllLiveSubstringSearch": {
+          "median": 0.402,
+          "min": 0.302,
+          "max": 0.755
+        },
+        "indexedGroupPage": {
+          "median": 0.024,
+          "min": 0.01,
+          "max": 0.024
+        },
+        "indexedGroupSearch": {
+          "median": 0.017,
+          "min": 0.013,
+          "max": 0.019
+        },
+        "cachedGroupSearchPage": {
+          "median": 0.007,
+          "min": 0.006,
+          "max": 0.011
+        }
+      },
+      "scopedRecordsScanned": 35,
+      "liveCount": 1400,
+      "asynchronous": {
+        "wallMs": 174.105,
+        "slices": 11,
+        "maxBatchRecords": 215,
+        "maxSliceIncludingIndexMs": 2.595,
+        "heartbeatIntervalMs": 5,
+        "heartbeatTicks": 10,
+        "maxObservedHeartbeatGapMs": 17.788
+      },
+      "memorySnapshotsMiB": {
+        "heapBefore": 6.757,
+        "heapAfter": 12.763,
+        "rssBefore": 43.422,
+        "rssAfter": 59.453
+      }
+    },
+    {
+      "requestedEntries": 10000,
+      "syntheticBytes": 2528136,
+      "syntheticSha256": "ecd95b4d16772a8164bd7eb9c2e94d4aa666be74b570c5c6ebb5a0f97c5283e8",
+      "legacyTypeCounts": {
+        "live": 8334,
+        "movies": 666,
+        "series": 1000
+      },
+      "currentTypeCounts": {
+        "live": 7000,
+        "movies": 2000,
+        "series": 1000
+      },
+      "timingsMs": {
+        "legacyParser": {
+          "median": 19.702,
+          "min": 18.484,
+          "max": 22.971
+        },
+        "currentParser": {
+          "median": 19.659,
+          "min": 17.357,
+          "max": 20.08
+        },
+        "currentIndexAndValidation": {
+          "median": 27.704,
+          "min": 21.87,
+          "max": 28.38
+        },
+        "legacyActiveFilter": {
+          "median": 0.815,
+          "min": 0.766,
+          "max": 0.898
+        },
+        "legacyGroupsIndexOf": {
+          "median": 4.779,
+          "min": 4.504,
+          "max": 5.109
+        },
+        "legacySubstringSearch": {
+          "median": 1.985,
+          "min": 1.796,
+          "max": 2.496
+        },
+        "sameCurrentRecordsActiveFilter": {
+          "median": 0.322,
+          "min": 0.189,
+          "max": 0.958
+        },
+        "sameCurrentRecordsGroupsIndexOf": {
+          "median": 4.298,
+          "min": 3.834,
+          "max": 5.18
+        },
+        "sameCurrentRecordsSubstringSearch": {
+          "median": 1.426,
+          "min": 0.949,
+          "max": 5.438
+        },
+        "indexedGroupList": {
+          "median": 0.015,
+          "min": 0.011,
+          "max": 0.017
+        },
+        "indexedAllLiveSubstringSearch": {
+          "median": 1.222,
+          "min": 0.432,
+          "max": 1.632
+        },
+        "indexedGroupPage": {
+          "median": 0.023,
+          "min": 0.009,
+          "max": 0.039
+        },
+        "indexedGroupSearch": {
+          "median": 0.034,
+          "min": 0.028,
+          "max": 0.062
+        },
+        "cachedGroupSearchPage": {
+          "median": 0.05,
+          "min": 0.007,
+          "max": 0.052
+        }
+      },
+      "scopedRecordsScanned": 175,
+      "liveCount": 7000,
+      "asynchronous": {
+        "wallMs": 734.898,
+        "slices": 48,
+        "maxBatchRecords": 215,
+        "maxSliceIncludingIndexMs": 2.638,
+        "heartbeatIntervalMs": 5,
+        "heartbeatTicks": 43,
+        "maxObservedHeartbeatGapMs": 20.669
+      },
+      "memorySnapshotsMiB": {
+        "heapBefore": 15.596,
+        "heapAfter": 22.881,
+        "rssBefore": 65.027,
+        "rssAfter": 110.969
+      }
+    },
+    {
+      "requestedEntries": 50000,
+      "syntheticBytes": 12862794,
+      "syntheticSha256": "d0a26fac96c460cf353342b0cd04103b64b6cd7a138ee7d0da2bd24711466de8",
+      "legacyTypeCounts": {
+        "live": 41667,
+        "movies": 3333,
+        "series": 5000
+      },
+      "currentTypeCounts": {
+        "live": 35000,
+        "movies": 10000,
+        "series": 5000
+      },
+      "timingsMs": {
+        "legacyParser": {
+          "median": 100.316,
+          "min": 97.3,
+          "max": 113.214
+        },
+        "currentParser": {
+          "median": 105.451,
+          "min": 103.316,
+          "max": 109.308
+        },
+        "currentIndexAndValidation": {
+          "median": 143.831,
+          "min": 137.895,
+          "max": 165.164
+        },
+        "legacyActiveFilter": {
+          "median": 1.565,
+          "min": 1.47,
+          "max": 1.992
+        },
+        "legacyGroupsIndexOf": {
+          "median": 22.072,
+          "min": 20.815,
+          "max": 32.265
+        },
+        "legacySubstringSearch": {
+          "median": 7.869,
+          "min": 6.319,
+          "max": 8.183
+        },
+        "sameCurrentRecordsActiveFilter": {
+          "median": 1.22,
+          "min": 1.01,
+          "max": 1.868
+        },
+        "sameCurrentRecordsGroupsIndexOf": {
+          "median": 22.885,
+          "min": 20.26,
+          "max": 27.539
+        },
+        "sameCurrentRecordsSubstringSearch": {
+          "median": 6.747,
+          "min": 4.245,
+          "max": 6.877
+        },
+        "indexedGroupList": {
+          "median": 0.015,
+          "min": 0.013,
+          "max": 0.016
+        },
+        "indexedAllLiveSubstringSearch": {
+          "median": 5.056,
+          "min": 4.221,
+          "max": 5.69
+        },
+        "indexedGroupPage": {
+          "median": 0.03,
+          "min": 0.025,
+          "max": 0.039
+        },
+        "indexedGroupSearch": {
+          "median": 0.151,
+          "min": 0.095,
+          "max": 0.185
+        },
+        "cachedGroupSearchPage": {
+          "median": 0.004,
+          "min": 0.003,
+          "max": 0.004
+        }
+      },
+      "scopedRecordsScanned": 875,
+      "liveCount": 35000,
+      "asynchronous": {
+        "wallMs": 3540.2,
+        "slices": 235,
+        "maxBatchRecords": 215,
+        "maxSliceIncludingIndexMs": 9.143,
+        "heartbeatIntervalMs": 5,
+        "heartbeatTicks": 218,
+        "maxObservedHeartbeatGapMs": 25.021
+      },
+      "memorySnapshotsMiB": {
+        "heapBefore": 60.56,
+        "heapAfter": 111.259,
+        "rssBefore": 142.363,
+        "rssAfter": 222.176
+      }
+    },
+    {
+      "requestedEntries": 100000,
+      "syntheticBytes": 25781141,
+      "syntheticSha256": "f55fba7d23e18b5b897782363f9ddfd7b72a84ad8125da79a0978da3d2de6b90",
+      "legacyTypeCounts": {
+        "live": 83334,
+        "movies": 6666,
+        "series": 10000
+      },
+      "currentTypeCounts": {
+        "live": 70000,
+        "movies": 20000,
+        "series": 10000
+      },
+      "timingsMs": {
+        "legacyParser": {
+          "median": 204.179,
+          "min": 197.893,
+          "max": 270.766
+        },
+        "currentParser": {
+          "median": 207.176,
+          "min": 199.747,
+          "max": 227.868
+        },
+        "currentIndexAndValidation": {
+          "median": 344.049,
+          "min": 300.388,
+          "max": 370.564
+        },
+        "legacyActiveFilter": {
+          "median": 2.405,
+          "min": 2.203,
+          "max": 4.549
+        },
+        "legacyGroupsIndexOf": {
+          "median": 41.76,
+          "min": 41.154,
+          "max": 54.819
+        },
+        "legacySubstringSearch": {
+          "median": 12.834,
+          "min": 11.273,
+          "max": 20.101
+        },
+        "sameCurrentRecordsActiveFilter": {
+          "median": 2.579,
+          "min": 2.332,
+          "max": 3.707
+        },
+        "sameCurrentRecordsGroupsIndexOf": {
+          "median": 44.445,
+          "min": 41.412,
+          "max": 57.773
+        },
+        "sameCurrentRecordsSubstringSearch": {
+          "median": 12.736,
+          "min": 10.392,
+          "max": 14.126
+        },
+        "indexedGroupList": {
+          "median": 0.018,
+          "min": 0.013,
+          "max": 0.061
+        },
+        "indexedAllLiveSubstringSearch": {
+          "median": 7.65,
+          "min": 6.491,
+          "max": 10.914
+        },
+        "indexedGroupPage": {
+          "median": 0.051,
+          "min": 0.009,
+          "max": 0.067
+        },
+        "indexedGroupSearch": {
+          "median": 0.215,
+          "min": 0.19,
+          "max": 0.279
+        },
+        "cachedGroupSearchPage": {
+          "median": 0.004,
+          "min": 0.003,
+          "max": 0.007
+        }
+      },
+      "scopedRecordsScanned": 1750,
+      "liveCount": 70000,
+      "asynchronous": {
+        "wallMs": 6716.96,
+        "slices": 468,
+        "maxBatchRecords": 215,
+        "maxSliceIncludingIndexMs": 24.89,
+        "heartbeatIntervalMs": 5,
+        "heartbeatTicks": 415,
+        "maxObservedHeartbeatGapMs": 40.452
+      },
+      "memorySnapshotsMiB": {
+        "heapBefore": 175.206,
+        "heapAfter": 198.08,
+        "rssBefore": 268.75,
+        "rssAfter": 343.273
+      }
+    }
+  ]
+}

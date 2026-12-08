@@ -24,6 +24,32 @@ jobs:
         with:
           python-version: "3.x"
       - name: Check JavaScript syntax
-        run: node --check app.js
+        run: |
+          node --check app.js
+          node --check js/m3u-parser.js
+          node --check js/catalog.js
+          node --check js/idb-store.js
+          node --check js/catalog-repository.js
+          node --check js/catalog-browser.js
+          node --check scripts/benchmark-offline-app.js
+          node --check scripts/validate-offline.js
+          node --check scripts/benchmark-repository.js
+          node --check scripts/benchmark-playlist.js
+          node --check scripts/check-es5.js
+          node --check scripts/prepare-release.js
+      - name: Check production ES5 grammar
+        run: node --expose-internals scripts/check-es5.js
+      - name: Test parser, catalog and app data integration
+        run: node --test --test-concurrency=1 tests/parser-catalog.test.js tests/app-data.test.js tests/repository.test.js tests/offline-app.test.js tests/release-review.test.js tests/release-package.test.js
+      - name: Validate offline structure and privacy
+        run: node scripts/validate-offline.js
+      - name: Check release source allow-list (no local private config access)
+        run: node scripts/prepare-release.js --check
+      - name: Benchmark offline synthetic workloads
+        run: node --expose-gc scripts/benchmark-playlist.js
+      - name: Benchmark synthetic repository model (not native IDB)
+        run: node --expose-gc scripts/benchmark-repository.js
       - name: Validate app structure and TV configuration
         run: python scripts/validate-project.py
+      - name: Benchmark offline startup model (not native browser/TV)
+        run: node --expose-gc scripts/benchmark-offline-app.js

@@ -57,7 +57,7 @@ button { color: inherit; cursor: pointer; }
   width: 52px;
   height: 52px;
   display: grid;
-  place-items: center;
+  align-items: center; justify-items: center;
   border-radius: 15px;
   background: var(--accent);
   color: #07120f;
@@ -106,6 +106,7 @@ button { color: inherit; cursor: pointer; }
   display: grid;
   grid-template-columns: 238px minmax(490px, .96fr) minmax(570px, 1.08fr);
   gap: 30px;
+  grid-gap: 30px;
   padding: 28px 34px 30px;
 }
 .sidebar {
@@ -174,7 +175,7 @@ button { color: inherit; cursor: pointer; }
   width: 39px;
   height: 39px;
   display: grid;
-  place-items: center;
+  align-items: center; justify-items: center;
   border-radius: 11px;
   background: #182b3b;
   color: var(--accent);
@@ -265,6 +266,7 @@ button { color: inherit; cursor: pointer; }
   grid-auto-rows: minmax(100px, auto);
   align-content: start;
   gap: 14px;
+  grid-gap: 14px;
   overflow-y: auto;
   padding: 4px 8px 18px 4px;
   scrollbar-width: thin;
@@ -291,7 +293,7 @@ button { color: inherit; cursor: pointer; }
   height: 70px;
   flex: none;
   display: grid;
-  place-items: center;
+  align-items: center; justify-items: center;
   overflow: hidden;
   border-radius: 12px;
   background: #26394d;
@@ -383,7 +385,7 @@ button { color: inherit; cursor: pointer; }
 }
 .video-frame video {
   position: absolute;
-  inset: 0;
+  top: 0; right: 0; bottom: 0; left: 0;
   width: 100%;
   height: 100%;
   object-fit: contain;
@@ -391,7 +393,7 @@ button { color: inherit; cursor: pointer; }
 }
 .player-placeholder {
   position: absolute;
-  inset: 0;
+  top: 0; right: 0; bottom: 0; left: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -405,7 +407,7 @@ button { color: inherit; cursor: pointer; }
   width: 106px;
   height: 106px;
   display: grid;
-  place-items: center;
+  align-items: center; justify-items: center;
   margin-bottom: 23px;
   border: 1px solid rgba(85,224,189,.35);
   border-radius: 50%;
@@ -415,7 +417,7 @@ button { color: inherit; cursor: pointer; }
   width: 70px;
   height: 70px;
   display: grid;
-  place-items: center;
+  align-items: center; justify-items: center;
   padding-left: 5px;
   border-radius: 50%;
   background: var(--accent);
@@ -476,10 +478,10 @@ button:focus, input:focus, video:focus {
 }
 .modal {
   position: fixed;
-  inset: 0;
+  top: 0; right: 0; bottom: 0; left: 0;
   z-index: 20;
   display: grid;
-  place-items: center;
+  align-items: center; justify-items: center;
   padding: 30px;
   background: rgba(0,0,0,.82);
 }
@@ -555,6 +557,12 @@ button:focus, input:focus, video:focus {
   letter-spacing: .6px;
 }
 .status { color: #9aabbe; font-size: 16px; line-height: 1.55; }
+.sync-line { flex: none; font-size: 16px; line-height: 1.4; color: #b6c5d4; }
+.sync-line button { margin-top: 8px; }
+.catalog-pages { flex: none; padding: 6px 4px; }
+.catalog-pages button + button { margin-left: 10px; }
+#last-sync { margin: 4px 0 8px; font-size: 14px; }
+button:disabled { opacity: .5; cursor: default; }
 .toast {
   position: fixed;
   z-index: 30;
@@ -590,7 +598,7 @@ button:focus, input:focus, video:focus {
 .empty > * + * { margin-top: 13px; }
 
 @media (max-width: 1450px) {
-  .tv-layout { grid-template-columns: 205px minmax(390px, .95fr) minmax(450px, 1.05fr); gap: 22px; padding: 22px; }
+  .tv-layout { grid-template-columns: 205px minmax(390px, .95fr) minmax(450px, 1.05fr); gap: 22px; grid-gap: 22px; padding: 22px; }
   .topbar { padding: 0 28px; }
   .items { grid-template-columns: 1fr; }
   .item { min-height: 92px; }
@@ -606,7 +614,7 @@ button:focus, input:focus, video:focus {
   .playlist-btn { min-width: 210px; min-height: 68px; font-size: 21px; }
   .tv-layout {
     grid-template-columns: 252px minmax(0, 1fr) minmax(0, 1.15fr);
-    gap: 32px;
+    gap: 32px; grid-gap: 32px;
     padding: 32px 42px 34px;
   }
   .sidebar-label, .eyebrow { font-size: 15px; }
@@ -618,7 +626,7 @@ button:focus, input:focus, video:focus {
   .search-wrap { width: 250px; height: 64px; }
   #search { font-size: 20px; }
   .category { min-height: 54px; padding-left: 22px; padding-right: 22px; font-size: 19px; }
-  .items { grid-auto-rows: minmax(118px, auto); gap: 16px; }
+  .items { grid-auto-rows: minmax(118px, auto); gap: 16px; grid-gap: 16px; }
   .item { min-height: 118px; gap: 18px; padding: 16px 18px; }
   .logo { width: 82px; height: 82px; font-size: 29px; }
   .item-title { font-size: 21px; }

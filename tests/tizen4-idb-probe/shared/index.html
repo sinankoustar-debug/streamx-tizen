@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tizen 4 IndexedDB Probe</title>
+  <style>
+    html, body { margin: 0; min-height: 100%; background: #101722; color: #f2f5f8; font: 24px Arial, sans-serif; }
+    body { padding: 28px 42px; box-sizing: border-box; }
+    h1 { margin: 0 0 8px; font-size: 34px; }
+    .subtitle { margin: 0 0 22px; color: #b6c4d2; }
+    .summary { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
+    .summary div, .results { background: #1b2735; border: 1px solid #35475b; border-radius: 8px; padding: 12px 16px; }
+    .summary strong { color: #91d4ff; }
+    #actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 12px 0 20px; }
+    button { min-height: 64px; min-width: 290px; padding: 12px 18px; border: 2px solid #5b7188; border-radius: 8px; background: #26394d; color: #fff; font: bold 22px Arial, sans-serif; }
+    button:focus { outline: 4px solid #ffd166; background: #34516e; }
+    button:disabled { color: #9aa8b5; background: #25303b; }
+    .results { min-height: 150px; }
+    .results h2 { margin: 0 0 10px; font-size: 25px; }
+    #result-list { max-height: 310px; overflow-y: auto; margin: 0; padding-left: 28px; line-height: 1.45; }
+    #result-list:focus { outline: 4px solid #ffd166; }
+    .hint { margin-top: 16px; color: #b6c4d2; font-size: 19px; }
+    #baseline-extra { display: none; margin-bottom: 12px; font-size: 20px; }
+    #baseline-extra button { min-height: 48px; min-width: 220px; margin: 4px; font-size: 20px; }
+    #baseline-extra p { margin: 6px 0; }
+    #write-permission-status { font-weight: bold; color: #ffd166; }
+    #event-diagnostics { max-height: 160px; overflow-y: auto; white-space: pre-wrap; font: 16px monospace; }
+  </style>
+</head>
+<body>
+  <h1>Tizen 4.0 IndexedDB-Probe</h1>
+  <p class="subtitle">Isolierter Speichertest · keine Netzwerkverbindung · keine StreamX-Daten</p>
+
+  <div class="summary" aria-live="polite">
+    <div>Variante: <strong id="variant">__PROBE_VARIANT__</strong></div>
+    <div>Datenbank: <strong id="database">__PROBE_DB_NAME__</strong></div>
+    <div>Lauf-ID: <strong id="run-id">—</strong></div>
+    <div>Status: <strong id="test-status">Bereit</strong></div>
+    <div>Laufzeit: <strong id="elapsed">0 ms</strong></div>
+  </div>
+
+  <section id="baseline-extra" aria-label="Zusätzliche Baseline-Prüfungen">
+    <p><strong>Update: vorhandene TV-Daten zuerst vollständig lesen. Keine automatische Initialisierung oder Reparatur.</strong></p>
+    <div>
+      <button id="read-2000" type="button" data-extra="read-2000">2.000 vollständig lesen</button>
+      <button type="button" data-extra="read-10000">10.000 vollständig lesen</button>
+      <button type="button" data-extra="read-50000">50.000 vollständig lesen</button>
+      <button type="button" data-extra="recovery">Recovery nur lesen</button>
+    </div>
+    <p><button id="allow-writes" type="button" aria-pressed="false">Schreibtests: GESPERRT</button></p>
+    <p id="write-permission-status" role="status" aria-live="polite">Schreibtests: GESPERRT – zuerst Bestände lesen, dann bewusst mit OK freigeben.</p>
+    <button id="diagnostics-toggle" type="button" aria-pressed="false">Ereignisdiagnose: AUS</button>
+    <pre id="event-diagnostics" style="display: none" aria-label="Letzte maximal 30 Eingabeereignisse"></pre>
+    <div>
+      <button type="button" data-extra="blocked">onblocked prüfen</button>
+      <button type="button" data-extra="prepare">Crash-Referenzen vorbereiten</button>
+      <button type="button" data-extra="hold">Offene Transaktion starten</button>
+      <button id="show-legacy" type="button">Bisherige neun Tests ein/aus</button>
+    </div>
+    <div>
+      <button id="release-a" type="button" disabled>Blockierer A schließen</button>
+      <button id="release-b" type="button" disabled>Blockierer B schließen</button>
+      <button id="cancel-extra" type="button" disabled>Zusatztest abbrechen</button>
+    </div>
+    <div>
+      <button id="measure-toggle" type="button">Bedien-/Ressourcenmessung: AUS</button>
+      <button id="input-a" type="button">Testtaste A</button>
+      <button id="input-b" type="button">Testtaste B</button>
+    </div>
+    <p id="evidence-status" aria-live="polite">Prozesscrash: NICHT NACHGEWIESEN</p>
+    <p id="action-status" role="status" aria-live="polite">Aktion: keine</p>
+    <p id="input-status">Bedienbarkeit: unbekannt; physische Taste → Bild nur extern messbar</p>
+    <p id="resource-status">System-RAM/Speicher, App-RAM, IDB-Quota und IDB-Dateigröße: unbekannt</p>
+  </section>
+
+  <div id="actions">
+    <button type="button" data-action="schema">1 · Öffnen und Schema prüfen</button>
+    <button type="button" data-action="cursor">2 · Indizes und Cursor prüfen</button>
+    <button type="button" data-action="write-2000">3 · 2.000 Datensätze schreiben</button>
+    <button type="button" data-action="write-10000">4 · 10.000 Datensätze schreiben</button>
+    <button type="button" data-action="write-50000">5 · 50.000 Datensätze schreiben</button>
+    <button type="button" data-action="abort">6 · Mehrfachschreiben abbrechen</button>
+    <button type="button" data-action="upgrade">7 · Schema kontrolliert upgraden</button>
+    <button type="button" data-action="save-restart">8 · Neustart-Marker speichern</button>
+    <button type="button" data-action="check-restart">9 · Neustart-Persistenz prüfen</button>
+  </div>
+
+  <section class="results" aria-live="polite">
+    <h2>Testergebnisse</h2>
+    <ol id="result-list" tabindex="0" aria-label="Testergebnisse; Pfeile scrollen die Liste"></ol>
+  </section>
+  <p class="hint">Fernbedienung: Pfeile wechseln die Aktion, OK/Enter startet sie. Für einen vollständigen Neustart die App über Tizen Studio/Device Manager beenden und neu starten; BACK beendet diese Probe nicht.</p>
+
+  <script>
+    window.IDBProbeConfig = {
+      variant: "__PROBE_VARIANT__",
+      databaseName: "__PROBE_DB_NAME__",
+      prefix: "__PROBE_PREFIX__",
+      metaStore: "__PROBE_META_STORE__",
+      recordsStore: "__PROBE_RECORDS_STORE__",
+      byBatchIndex: "__PROBE_BATCH_INDEX__",
+      byKindIndex: "__PROBE_KIND_INDEX__",
+      upgradeStore: "__PROBE_UPGRADE_STORE__",
+      upgradeIndex: "__PROBE_UPGRADE_INDEX__"
+    };
+  </script>
+  <script src="probe.js"></script>
+</body>
+</html>
