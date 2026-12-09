@@ -24,9 +24,9 @@ async function measure(size){
   beforeStart(c){c.StreamXCatalog.createBuilder=()=>{throw Error('FULL_CATALOG_MATERIALIZATION_FORBIDDEN');};}});
  try{
   await h.settle();const startupIdleMs=ms(start),after=process.memoryUsage();maxObservedHeap=Math.max(maxObservedHeap,after.heapUsed);
-  assert.equal(h.requests.length,0);assert.equal(h.state.catalog.count,size);assert.equal(h.state.entries.length,0);assert(firstSenderNodeMs!==null);assert(h.items().length<=100);
+  assert.equal(h.requests.length,0);assert.equal(h.state.catalog.count,size);assert.equal(h.state.entries.length,0);assert(firstSenderNodeMs!==null);assert(h.items().length<=40);
   return {entries:size,timingsMs:{localCatalogReady:localCatalogReadyMs,firstSenderNode:firstSenderNodeMs,startupIdleIncludingMaintenance:startupIdleMs},
-   playlistRequests:h.requests.length,materializedStateEntries:h.state.entries.length,renderedSenders:h.items().length,renderedGroupButtons:h.el('category-list').children.length,
+   playlistRequests:h.requests.length,materializedStateEntries:h.state.entries.length,renderedSenders:h.items().length,renderedGroupButtons:h.groups().length,
    repositoryCallsAtFirstView:queriesAtFirstView,repositoryCallsIncludingMaintenance:{...h.calls.methods},
    modelTransactions:data.db.metrics.transactions-metricsBefore.transactions,modelRequests:data.db.metrics.requests-metricsBefore.requests,cursorVisits:data.db.metrics.cursorVisits-metricsBefore.cursorVisits,
    logicalJsonBytes:data.db.storageBytes(Repository.DATABASE_NAME),memoryMiB:{heapBefore:mib(before.heapUsed),heapAfter:mib(after.heapUsed),maxObservedHeap:mib(maxObservedHeap),rssAfter:mib(after.rss)}};

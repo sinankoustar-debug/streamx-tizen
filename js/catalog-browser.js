@@ -5,6 +5,7 @@
 }(this,function () {
   'use strict';
   function load(source,request,callback) {
+    function read(method,options,cb){var h=request.metrics&&request.metrics.begin(method==='query'||options.kind==='entries'?'senders.query':'groups.query');source[method](options,function(e,p){if(request.metrics)request.metrics.end(h,e?'error':'ok',{records:p&&p.scanned!==undefined?p.scanned:p&&p.items?p.items.length:p?1:0});cb(e,p);});}
     var group = null, selected = null, focused = null;
     var catalogId = source.metadata ? source.metadata.catalogId : request.catalogId;
     var after = request.after === undefined ? -1 : request.after;
@@ -13,13 +14,13 @@
     function resolve() {
       if (!request.groupId) {
         if (!request.preferFirst) { identities(); return; }
-        source.getGroups({ type: request.type, catalogId: catalogId, limit: 1 },function (e,p) { if (e) finish(e); else { group = p.items[0] || null; identities(); } });
+        read('getGroups',{ type: request.type, catalogId: catalogId, limit: 1 },function (e,p) { if (e) finish(e); else { group = p.items[0] || null; identities(); } });
         return;
       }
-      source.getGroup({ type: request.type, groupId: request.groupId, catalogId: catalogId },function (e,g) {
+      read('getGroup',{ type: request.type, groupId: request.groupId, catalogId: catalogId },function (e,g) {
         if (e) { finish(e); return; }
         if (g) { group = g; identities(); return; }
-        source.getGroups({ type: request.type, catalogId: catalogId, limit: 1 },function (bad,page) {
+        read('getGroups',{ type: request.type, catalogId: catalogId, limit: 1 },function (bad,page) {
           if (bad) { finish(bad); return; }
           group = page.items[0] || null; after = -1; identities();
         });
@@ -36,21 +37,29 @@
     }
     function groups() {
       if (request.ensureGroup && group) groupAfter = group.firstSequence - 1;
-      if (focused && focused.type === request.type && (!group || focused.groupId === group.id)) after = focused.sequence - 1;
-      source.getGroups({ type: request.type, catalogId: catalogId, afterSequence: groupAfter, limit: 50 },function (e,g) {
+      if (focused && focused.type === request.type && (request.search&&request.searchAll || !group || focused.groupId === group.id)) after = focused.sequence - 1;
+      if(request.groupsBackward){read('readWindow',{kind:'groups',catalogId:catalogId,type:request.type,direction:'prev',anchorSequence:request.groupsBefore,limit:50},function(e,p){if(e){finish(e);return;}
+       if(!p.items.length&&p.done){groupAfter=request.groupsBefore-1;read('getGroups',{type:request.type,catalogId:catalogId,afterSequence:groupAfter,limit:50},function(bad,page){if(bad){finish(bad);return;}page.previousDone=true;rows(page,false);});return;}
+       groupAfter=p.items.length?p.items[0].firstSequence-1:-1;rows({items:p.items,afterSequence:p.items.length?p.items[p.items.length-1].firstSequence:request.groupsBefore,done:false,previousDone:p.done},false);});return;}
+      read('getGroups',{ type: request.type, catalogId: catalogId, afterSequence: groupAfter, limit: 50 },function (e,g) {
         if (e) { finish(e); return; }
         rows(g,false);
       });
     }
     function rows(g,retried) {
-      source.query({ type: request.type, catalogId: catalogId, groupId: group && group.id, search: request.search || '',
-        afterSequence: after, limit: 100, scanLimit: 1000 },function (e,p) {
+      if(!group){finish(null,{rows:[],groups:g.items,group:null,groupId:null,after:-1,nextAfter:-1,done:true,previousDone:true,groupsPreviousDone:groupAfter===-1,scanned:0,groupAfter:groupAfter,nextGroupAfter:g.afterSequence,groupsDone:g.done,selectedMatch:selected,catalogId:catalogId});return;}
+      var query={ type: request.type, catalogId: catalogId, groupId: request.search&&request.searchAll?null:group.id, search: request.search || '',afterSequence:after,limit:100,scanLimit:1000};
+      if(request.backward){query.kind='entries';query.direction='prev';query.anchorSequence=request.before;query.globalSearch=!!(request.search&&request.searchAll);}
+      function complete(p){finish(null,{ rows: p.items, groups: g.items, group: group, groupId: group && group.id,
+          after: after, nextAfter: p.afterSequence, done: p.done, scanned: p.scanned,previousDone:p.previousDone===undefined?after===-1:p.previousDone,previousAnchor:p.previousAnchor,
+          groupAfter: groupAfter, nextGroupAfter: g.afterSequence, groupsDone: g.done,groupsPreviousDone:g.previousDone===undefined?groupAfter===-1:g.previousDone,
+          selectedMatch: selected, catalogId: p.catalogId });}
+      read(request.backward?'readWindow':'query',query,function (e,p) {
         if (e) { finish(e); return; }
+        if(request.backward&&!p.items.length&&p.done){after=request.before-1;read('query',{type:request.type,catalogId:catalogId,groupId:query.groupId,search:query.search,afterSequence:after,limit:100,scanLimit:1000},function(bad,page){if(bad){finish(bad);return;}page.previousDone=true;complete(page);});return;}
+        if(request.backward){p.previousDone=p.done;p.previousAnchor=p.nextAnchor;p.afterSequence=p.items.length?p.items[p.items.length-1].sequence:p.scanned?p.nextAnchor:request.before-1;p.done=false;after=p.items.length?p.items[0].sequence-1:p.afterSequence;}
         if (!p.items.length && p.done && after !== -1 && request.reconcile && !retried) { after = -1; rows(g,true); return; }
-        finish(null,{ rows: p.items, groups: g.items, group: group, groupId: group && group.id,
-          after: after, nextAfter: p.afterSequence, done: p.done, scanned: p.scanned,
-          groupAfter: groupAfter, nextGroupAfter: g.afterSequence, groupsDone: g.done,
-          selectedMatch: selected, catalogId: p.catalogId });
+        complete(p);
       });
     }
     try { resolve(); } catch (ignore) { finish({ code: 'REPO_PREPARE_FAILED' }); }

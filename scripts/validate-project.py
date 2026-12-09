@@ -25,7 +25,7 @@ class IdParser(HTMLParser):
 try:
     manifest = ET.parse(ROOT / "config.xml").getroot()
     require(manifest.attrib.get("id") == "http://streamx.local/streamx", "config.xml: unexpected widget id")
-    require(manifest.attrib.get("version") == "1.1.0", "config.xml: release version must be 1.1.0")
+    require(manifest.attrib.get("version") == "1.2.0", "config.xml: release version must be 1.2.0")
     ns = {"tizen": "http://tizen.org/ns/widgets"}
     app = manifest.find("tizen:application", ns)
     require(app is not None, "config.xml: missing tizen:application")
@@ -90,12 +90,13 @@ try:
     require("loadPlaylist(true)" not in js, "app.js: legacy automatic startup download remains")
     require("StreamXCatalog.createBuilder" not in js, "app.js: full M3U catalog materialization remains")
     require("Synchronisieren" in html, "index.html: explicit synchronization action missing")
-    require("playlist/hgGYE67zQB" not in js, "app.js: credential-bearing playlist URL must not be committed")
+    require(not re.search(r"""https?://[^\s"'<>]+/playlist/|playlist/[A-Za-z0-9]{10,}""", js, re.I),
+            "app.js: credential-bearing playlist URL or identifier must not be committed")
 except OSError as exc:
     errors.append(f"app.js: {exc}")
 
 try:
-    scripts = ["playlist-config.js", "js/m3u-parser.js", "js/catalog.js", "js/idb-store.js", "js/catalog-repository.js", "js/catalog-browser.js", "app.js"]
+    scripts = ["playlist-config.js","js/performance-metrics.js","js/m3u-parser.js","js/catalog.js","js/idb-store.js","js/catalog-repository.js","js/list-data.js","js/virtual-list.js","js/catalog-browser.js","js/logo-loader.js","js/remote-controller.js","js/playback-ui.js","app.js"]
     positions = [html.find('src="' + name + '"') for name in scripts]
     require(all(p >= 0 for p in positions) and positions == sorted(positions),
             "index.html: config/parser/catalog/app script order invalid")

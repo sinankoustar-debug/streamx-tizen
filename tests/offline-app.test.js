@@ -32,7 +32,7 @@ test('bootstrap marker commits before fetch; failed bootstrap never retries on r
  next.start(url('retry'));await next.settle();assert.equal(next.requests.length,1);assert.equal(next.state.catalog.count,10);
 });
 test('ordinary offline restart chooses Live and restores its real group without any playlist request',async t=>{
- const data=await seed(4,small());const h=await app(t,data);h.el('category-list').children[2].click();await h.settle();const id=h.state.groupId;
+ const data=await seed(4,small());const h=await app(t,data);h.groups()[1].click();await h.settle();const id=h.state.groupId;
  h.context.__testAPI.setView('movies');await h.settle();h.close();
  const next=await app(t,{...data,fetch:async()=>{throw Error('OFFLINE');},beforeStart(c){c.StreamXCatalog.createBuilder=()=>{throw Error('FULL_CATALOG_FORBIDDEN');};}});
  assert.equal(next.requests.length,0);assert.equal(next.state.view,'live');assert.equal(next.state.groupId,id);assert.equal(next.state.entries.length,0);assert.equal(typeof next.state.catalog.getBatch,'undefined');assert.equal(next.items().length,1);
@@ -95,24 +95,25 @@ test('missing keyup recovers after a quiet gap, arrows repeat, genuine pointers 
  const h=await app(t,await seed());h.el('settings-btn').focus();h.key(13);assert(!h.el('settings').classList.contains('hidden'));
  h.advance(1400);h.el('close-settings').focus();h.key(13);assert(h.el('settings').classList.contains('hidden'));h.up();
  h.advance(600);h.pointer(h.el('settings-btn'));assert(!h.el('settings').classList.contains('hidden'));
- h.el('playlist-url').rect={left:0,top:0,width:100,height:30};h.el('close-settings').rect={left:200,top:0,width:100,height:30};h.el('playlist-url').focus();h.key(39,{repeat:true});assert.equal(h.document.activeElement,h.el('close-settings'));
+ // Left/Right now belong to native text/IME editing, not geometric focus routing.
+ h.el('playlist-url').focus();assert.equal(h.key(39,{repeat:true}).defaultPrevented,false);assert.equal(h.document.activeElement.id,'playlist-url');h.key(40,{repeat:true});assert.equal(h.document.activeElement.id,'load-playlist');
  h.key(10009);assert(h.el('settings').classList.contains('hidden'));
 });
 test('navigation, search, focus and natural playback survive a successful sync, using latest user intent',async t=>{
  const h=await app(t,await seed(4,small()));h.items()[0].click();h.el('video').currentTime=87;const video=videoSnapshot(h),selected=h.state.selected.stableId;let resolve;
  h.respond(()=>new Promise(r=>{resolve=r;}));h.start(url('new'));await until(()=>!!resolve);
- h.context.__testAPI.setView('movies');await until(()=>h.items()[0]&&h.items()[0].streamxKey.includes('movies'));h.el('category-list').children[1].click();h.el('search').value='Fictional';h.el('search').emit('input');h.el('search').focus();
+ h.context.__testAPI.setView('movies');await until(()=>h.items()[0]&&h.items()[0].streamxKey.includes('movies'));h.groups()[0].click();h.el('search').value='Fictional';h.el('search').emit('input');h.el('search').focus();
  await tick();const group=h.state.groupId;resolve(response(small()));await h.settle();
  assert.equal(h.state.view,'movies');assert.equal(h.state.groupId,group);assert.equal(h.el('search').value,'Fictional');assert.equal(h.document.activeElement,h.el('search'));assert.equal(h.state.selected.stableId,selected);assert.deepEqual(videoSnapshot(h),video);
 });
 test('removed playing channel/group keeps its independent playback descriptor and uses a valid navigation fallback',async t=>{
- const h=await app(t,await seed(4,small()));h.el('category-list').children[2].click();await h.settle();h.items()[0].click();h.items()[0].focus();const old=h.state.selected,video=videoSnapshot(h);
+ const h=await app(t,await seed(4,small()));h.groups()[1].click();await h.settle();h.items()[0].click();h.items()[0].focus();const old=h.state.selected,video=videoSnapshot(h);
  h.respond(async()=>response(small(['Other Live','Cinema Movies'])));h.start(url('replacement'));await h.settle();
  assert.equal(h.state.selected,old);assert.deepEqual(videoSnapshot(h),video);assert.equal(h.state.category,'Other Live');assert.equal(h.items().length,1);assert.equal(h.document.activeElement,h.items()[0]);
 });
 test('group preference selected during pending sync survives publication and restart',async t=>{
  const data=await seed(4,small());const h=await app(t,data);let resolve;h.respond(()=>new Promise(r=>{resolve=r;}));h.start(url('new'));await until(()=>!!resolve);
- h.el('category-list').children[2].click();await tick();const id=h.state.groupId;resolve(response(small()));await h.settle();h.close();
+ h.groups()[1].click();await tick();const id=h.state.groupId;resolve(response(small()));await h.settle();h.close();
  const next=await app(t,data);assert.equal(next.state.groupId,id);assert.equal(next.requests.length,0);
 });
 test('failed post-commit mirror update is a warning; next startup repairs from the committed pair',async t=>{
@@ -160,24 +161,24 @@ test('DOM construction failure in candidate preparation cannot publish or replac
  h.start(url('dom-failed'));await h.settle();h.document.createElement=create;assert.deepEqual(pair(h),prior);assert.equal(h.items()[0],node);assert.equal(h.state.activeUrl,url('old'));
 });
 test('sender pagination uses bounded replaceable pages with correct next/back and focus fallback',async t=>{
- const h=await app(t,await seed());h.el('category-list').children[0].click();await h.settle();assert.equal(h.items().length,100);assert(!h.el('page-next').disabled);
- h.el('page-next').focus();h.el('page-next').click();await h.settle();assert.equal(h.items().length,40);assert(h.el('page-next').disabled);assert.equal(h.document.activeElement,h.items()[0]);
- h.el('page-prev').click();await h.settle();assert.equal(h.items().length,100);assert(h.el('page-prev').disabled);
+ const h=await app(t,await seed(140,small(Array.from({length:140},()=> 'News'))));h.groups()[0].click();await h.settle();assert.equal(h.context.__testAPI.view().rows.length,100);assert(h.items().length<=40);assert(!h.el('page-next').disabled);
+ h.el('page-next').focus();h.el('page-next').click();await h.settle();assert.equal(h.context.__testAPI.view().rows.length,40);assert(h.items().length<=40);assert(h.el('page-next').disabled);assert.equal(h.document.activeElement,h.items()[0]);
+ h.el('page-prev').click();await h.settle();assert.equal(h.context.__testAPI.view().rows.length,100);assert(h.items().length<=40);assert(h.el('page-prev').disabled);
 });
 test('sparse search does not call an empty bounded scan the end of the search',async t=>{
  const h=await app(t,await seed(1100,small(Array(1100).fill('News'))));h.el('search').value='1099';h.el('search').emit('input');await h.settle();
- assert.equal(h.items().length,0);assert(!h.el('page-next').disabled);assert(h.el('items').textContent.includes('fortsetzen'));
+ assert.equal(h.items().length,0);assert(!h.el('page-next').disabled);assert(h.el('list-hint').textContent.includes('fortsetzen'));
  h.el('page-next').click();await h.settle();assert.equal(h.items().length,1);assert(h.el('page-next').disabled);
 });
 test('group pages keep all real groups reachable without loading all entries',async t=>{
  const h=await app(t,await seed(120,small(Array.from({length:120},(_,i)=>'Synthetic Group '+i))));
- assert.equal(h.el('category-list').children.length,51);h.el('groups-next').click();await h.settle();assert.equal(h.el('category-list').children.length,51);
- h.el('category-list').children[1].click();await h.settle();assert.equal(h.state.category,'Synthetic Group 50');assert.equal(h.items().length,1);
- h.el('groups-next').click();await h.settle();assert.equal(h.el('category-list').children.length,21);assert(h.el('groups-next').disabled);h.el('groups-prev').click();await h.settle();assert.equal(h.el('category-list').children.length,51);
+ assert.equal(h.context.__testAPI.view().groups.length,50);assert(h.groups().length<=24);h.el('groups-next').click();await h.settle();assert.equal(h.context.__testAPI.view().groups.length,50);assert(h.groups().length<=24);
+ h.groups()[0].click();await h.settle();assert.equal(h.state.category,'Synthetic Group 50');assert.equal(h.items().length,1);
+ h.el('groups-next').click();await h.settle();assert.equal(h.context.__testAPI.view().groups.length,20);assert(h.groups().length<=24);assert(h.el('groups-next').disabled);h.el('groups-prev').click();await h.settle();assert.equal(h.context.__testAPI.view().groups.length,50);assert(h.groups().length<=24);
 });
 test('preference write failure leaves the catalog and URL intact',async t=>{
  const h=await app(t,await seed(4,small()));const prior=pair(h);h.db.onRequest=r=>r.store==='appState'&&r.method==='put'&&r.value&&r.value.key==='preferences'?'QuotaExceededError':null;
- h.el('category-list').children[2].click();await h.settle();h.db.onRequest=null;assert.deepEqual(pair(h),prior);assert.equal(h.state.activeUrl,url('old'));assert.equal(h.state.category,'Sport');assert(h.el('sync-status').textContent.includes('Gruppenauswahl'));
+ h.groups()[1].click();await h.settle();h.db.onRequest=null;assert.deepEqual(pair(h),prior);assert.equal(h.state.activeUrl,url('old'));assert.equal(h.state.category,'Sport');assert(h.el('sync-status').textContent.includes('Gruppenauswahl'));
 });
 test('download timeout releases UI lock and ignores a late network response',async t=>{
  const h=await app(t,{...await seed(),repoOptions:{downloadTimeoutMs:20}});let resolve;h.respond(()=>new Promise(r=>{resolve=r;}));h.start(url('slow'));await h.settle();assert.equal(h.state.activeUrl,url('old'));assert(!h.el('load-playlist').disabled);

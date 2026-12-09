@@ -35,7 +35,8 @@
     var leaseMs = options.leaseMs || 120000, downloadMs = options.downloadTimeoutMs || 60000;
     var op = null, fresh = false, verified = null;
     var driver = Store.create({ indexedDB: options.indexedDB || root.indexedDB, timeoutMs: options.timeoutMs,
-      setTimeout: schedule, clearTimeout: unschedule, onVersionChange: function () { verified = null; fresh = false; if (op) cancel(op, 'REPO_VERSION_CHANGED'); } });
+      setTimeout: schedule, clearTimeout: unschedule, metrics: options.metrics, onVersionChange: function () { verified = null; fresh = false; if (op) cancel(op, 'REPO_VERSION_CHANGED'); } });
+    function measure(action,phase,handle,counts) { try { if(options.metrics)return action==='begin'?options.metrics.begin(phase):options.metrics.end(handle,phase,counts); } catch(ignore) {} }
     function err(code) { return Store.error(code); }
     function clean(e) { return Store.safeError(e); }
     function init(callback) {
@@ -113,6 +114,8 @@
       if (!sealed && !sourceUrl(m.committedPlaylistUrl)) throw err('REPO_CATALOG_INVALID');
     }
     function validate(id, sealed, owner, callback) {
+      var measured=measure('begin','catalog.validation'),originalCallback=callback;
+      callback=function(e,m){measure('end',e?'error':'ok',measured,{records:seen});originalCallback(e,m);};
       var metadata, seen = 0, totals = emptyCounts(), groupTotals = emptyCounts(), groupRecords = 0;
       function part(body, cb) {
         run(owner, ['catalogMeta','catalogEntries','appState'], owner ? 'readwrite' : 'readonly', function (api) {
@@ -338,12 +341,57 @@
             });
       },callback);
     }
+    function readWindow(o,callback,context) {
+      o=o||{};var groups=o.kind==='groups',limit=o.limit===undefined?100:o.limit,scan=o.scanLimit===undefined?1000:o.scanLimit;
+      var backwards=o.direction==='prev',anchor=o.anchorSequence===undefined?null:o.anchorSequence;
+      if((o.kind!=='entries'&&!groups)||!typeValid(o.type)||['next','prev'].indexOf(o.direction)<0||!integer(limit)||limit<1||limit>250||
+       !integer(scan)||scan<1||scan>1000||(anchor!==null&&(!integer(anchor)||anchor>=MAX))||
+       (!groups&&!string(o.groupId)&&!(o.globalSearch===true&&typeof o.search==='string'&&o.search.trim()))||
+       (o.search!==undefined&&typeof o.search!=='string')){callback(err('REPO_QUERY_INVALID'));return;}
+      viewRead(context,function(api,s){
+       if(o.catalogId&&o.catalogId!==s.catalogId)throw err('REPO_STALE_PAGE');
+       var prefix=groups?[s.catalogId,o.type]:string(o.groupId)?[s.catalogId,o.type,o.groupId]:[s.catalogId,o.type];
+       var low=prefix.concat(backwards||anchor===null?-1:anchor),high=prefix.concat(backwards&&anchor!==null?anchor:MAX);
+       var index=api.store(groups?'catalogMeta':'catalogEntries').index(groups?'byGroupOrder':string(o.groupId)?'byGroup':'byType');
+       var p={catalogId:s.catalogId,items:[],scanned:0,nextAnchor:anchor,done:false,direction:o.direction};api.result(p);
+       api.request(index.openCursor(range.bound(low,high,true,backwards&&anchor!==null),backwards?'prev':'next'),function(c){
+        if(!c){p.done=true;return;}if(p.items.length===limit||p.scanned===scan)return;
+        var v=c.value;p.scanned+=1;p.nextAnchor=groups?v.firstSequence:v.sequence;
+        if(groups){if(v.kind!=='group'||!integer(v.count)||v.count<1||!string(v.name)||!string(v.groupId)||!integer(v.firstSequence)||v.catalogId!==s.catalogId||v.type!==o.type)throw err('REPO_GROUPS_INVALID');p.items.push({id:v.groupId,name:v.name,type:v.type,count:v.count,firstSequence:v.firstSequence});}
+        else {var valid=Catalog.validateStored(v,s.catalogId,v.sequence);if(!valid.valid)throw err(valid.code);var q=(o.search||'').toLowerCase();if(!q||v.searchName.indexOf(q)>=0||v.searchGroup.indexOf(q)>=0)p.items.push(v);}
+        c.continue();
+       });
+      },function(e,p){if(!e&&backwards)p.items.reverse();callback(e,p);});
+    }
+    function adjacent(o,callback){
+      o=o||{};if(o.type!=='live'||!string(o.groupId)||['next','prev'].indexOf(o.direction)<0){callback(err('REPO_QUERY_INVALID'));return;}
+      lookup('entry',o,function(e,entry){if(e||!entry||entry.type!=='live'||entry.groupId!==o.groupId){callback(e||err('REPO_ANCHOR_INVALID'));return;}
+       readWindow({kind:'entries',catalogId:entry.catalogId,type:'live',groupId:o.groupId,direction:o.direction,anchorSequence:entry.sequence,limit:1},function(bad,p){callback(bad,bad?null:{catalogId:p.catalogId,item:p.items[0]||null,boundary:!p.items.length});});
+      });
+    }
+    function position(o,callback){
+      o=o||{};if(!typeValid(o.type)||!string(o.groupId)||!string(o.stableId)){callback(err('REPO_QUERY_INVALID'));return;}
+      viewRead(null,function(api,s){
+        if(o.catalogId&&o.catalogId!==s.catalogId)throw err('REPO_STALE_PAGE');
+        api.request(api.store('catalogEntries').index('byIdentity').get([s.catalogId,o.stableId]),function(entry){
+          if(!entry||entry.type!==o.type||entry.groupId!==o.groupId)throw err('REPO_ANCHOR_INVALID');
+          var valid=Catalog.validateStored(entry,s.catalogId,entry.sequence);if(!valid.valid)throw err(valid.code);
+          api.request(api.store('catalogMeta').get(groupKey(s.catalogId,o.type,o.groupId)),function(g){
+            if(!g||g.kind!=='group'||!integer(g.count)||g.count<1)throw err('REPO_GROUPS_INVALID');
+            api.request(api.store('catalogEntries').index('byGroup').count(range.bound([s.catalogId,o.type,o.groupId,-1],[s.catalogId,o.type,o.groupId,entry.sequence])),function(n){
+              if(n<1||n>g.count)throw err('REPO_GROUPS_INVALID');api.result({catalogId:s.catalogId,position:n,total:g.count});
+            });
+          });
+        });
+      },callback);
+    }
     function prepare(owner, proof, input, callback) {
       if (typeof input.prepare !== 'function') { callback(null); return; }
       var answered = false;
       var context = { owner: owner, id: owner.id, revision: proof.revision };
       var preview = {
         metadata: summary(proof),
+        readWindow: function(o,cb){readWindow(o,cb,context);},
         getGroups: function (o,cb) { page(o,cb,true,context); },
         query: function (o,cb) { page(o,cb,false,context); },
         getGroup: function (o,cb) { lookup('group',o,cb,context); },
@@ -603,6 +651,9 @@
       getMetadata: function (callback) { init(function (e) { if (e) callback(e); else cachedPair(function (bad,pair) { callback(bad,pair ? summary(pair.metadata) : null); }); }); },
       getGroups: function (options,callback) { page(options,callback,true); },
       query: function (options,callback) { page(options,callback,false); },
+      readWindow: function(options,callback){readWindow(options,callback);},
+      getAdjacent: adjacent,
+      getPosition: position,
       getGroup: function (input,callback) { lookup('group',input,callback); },
       getById: function (input,callback) { lookup('entry',input,callback); },
       getConfiguration: function (input,callback) {

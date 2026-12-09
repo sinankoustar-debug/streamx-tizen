@@ -113,12 +113,12 @@ function model() {
         });},
         add(v){return write(v,true);},put(v){return write(v,false);},
         delete(k){return enqueue(()=>{if(mode!=='readwrite'&&!upgrade)throw named('ReadOnlyError');fault('delete',k);changes(name).set(key(k),undefined);});},
-        openCursor(r){
+        openCursor(r,direction){
           const req={onsuccess:null,onerror:null,result:undefined,error:null};let selected=null,position=0;
           function step(){
-            fault('openCursor',r);if(selected===null){selected=list(r);position=selected.start;}
-            if(position>=selected.end)return null;
-            const item=selected.all[position++];metrics.cursorVisits++;
+            fault('openCursor',r);if(selected===null){selected=list(r);position=direction==='prev'?selected.end-1:selected.start;}
+            if(position>=selected.end||position<selected.start)return null;
+            const item=selected.all[position];position+=direction==='prev'?-1:1;metrics.cursorVisits++;
             return {key:clone(item.k),primaryKey:clone(item.pk),value:clone(read(name,item.pk)),
               continue(){enqueue(step,req);},delete(){return storeForPrimary().delete(item.pk);}};
           }

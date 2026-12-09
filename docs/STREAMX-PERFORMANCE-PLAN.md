@@ -1,21 +1,29 @@
 # StreamX Performance & Architecture Plan
 
-Status (2026-12-08): **Phase 1 implementation authorized; isolated IndexedDB step 0 closed with owner-accepted limitations.** This revision updates documentation only; production implementation and integrated acceptance remain pending.
+Status (2026-12-08): **Phase 1 / StreamX 1.1.0 closed by explicit owner decision with documented limitations; Phase 2 planned.** This revision changes documentation only. Phase-2 implementation, builds and device actions are not performed or implicitly authorized here.
 Target device: Samsung GQ55Q8FNG (2018), Tizen 4.0, Samsung TV Web Runtime.
 Repository branch at planning time: `ui-redesign`.
 Primary goal: make large M3U/M3U Plus playlists responsive and usable on the target TV without sacrificing remote-control navigation or existing playback.
 
 ## 0. Current decision and authoritative phase mapping
 
-The project owner has explicitly ended the isolated IndexedDB test phase and authorized implementation of Phase 1, steps 1–7, under the [implementation plan](PHASE-1-IMPLEMENTATION-PLAN.md). The [step-0 report](PHASE-1-STEP-0-REPORT.md) records the original **9/9** Baseline tests, complete validation of **2,000 + 10,000 + 50,000 = 62,000 synthetic records**, persistence, retained data across app updates, transaction rollback, and the successful `onblocked` test on **Baseline 1.1.2**. These probe results do not certify the unimplemented StreamX integration.
+The project owner has explicitly closed Phase 1 despite the remaining limitations. The [final report](PHASE-1-FINAL-REPORT.md) is authoritative for the current closure status; the [Phase-1 implementation plan](PHASE-1-IMPLEMENTATION-PLAN.md) and A/B/C/D reports remain historical contracts/checkpoints. The [Phase-2 implementation plan](PHASE-2-IMPLEMENTATION-PLAN.md) defines the next UI work, API contracts, instrumentation, tests and one combined device acceptance session.
+
+StreamX **1.1.0** device results supplied by the owner: update without uninstallation succeeded; installation error **118012** cleared after a TV restart and another installation of the **same WGT**, with exact cause unknown. Automatic initial import **failed with a reported storage conflict**. Manual import of **74,799 real entries**, application data validation and catalog activation succeeded. Persistence after app restart and startup without Internet are confirmed. No private records, URLs or configuration were inspected for this documentation.
+
+Startup takes **15 seconds and longer**; its cause has **not been conclusively established**. Detailed measurements, failure/recovery cases and other unreported device checks remain open, not PASS. Offline usability is not a native network trace proving exactly zero attempted requests. The owner accepts these limitations and defers the bootstrap correction and remaining startup/performance investigation. **Do not implement an isolated Phase-1 version 1.1.1.** UI optimization and separate measurements come first; later bootstrap/storage tuning needs its own task. Closing Phase 1 does not mean all original exit criteria were met.
+
+Source checkpoint: `5e60efe82212c27f600cb486bce90403af429ec0`, branch `ui-redesign`, release 1.1.0. D.2 completed local **212/212** tests and the actual [GitHub validation run #21](https://github.com/sinankoustar-debug/streamx-tizen/actions/runs/48121508298) also passed **212/212**, syntax/ES5, privacy/structure, release sources and synthetic benchmarks. These are host/CI results, not TV timings or crash proof. The installed WGT was not independently fingerprinted in this documentation task.
+
+The earlier isolated gate remains closed: the [step-0 report](PHASE-1-STEP-0-REPORT.md) records the original **9/9** Baseline tests, complete validation of **2,000 + 10,000 + 50,000 = 62,000 synthetic records**, persistence, retained data across app updates, transaction rollback, and successful `onblocked` on **Baseline 1.1.2**. Those results are separate from the real 74,799-entry StreamX catalog and do not certify every production path.
 
 Hard process termination and crash recovery remain **not established**; further isolated tests are explicitly skipped. Resource measurement, UnlimitedStorage comparison and manual StreamX isolation after probe uninstallation are also **skipped / not established**. The owner accepts these limitations; they no longer block implementation. No omitted test is PASS, no maximum quota is known, and no new privilege is planned. The probe and SDB experiments are not continued as a prerequisite.
 
-This phase mapping supersedes the older optional-cache/later-storage ordering: **Phase 1 now includes the required offline catalog and startup/sync integration as well as parser/indexing**. Phase 2 delivers the group-based virtual UI, central remote/focus handling and compact playback overlays. Phase 3 hardens and measures the integrated behavior where evidence is available; Phase 4 performs final regression/release. Step 7 testing accompanies the Phase-1 work rather than requiring an installation after every source step.
+This phase mapping supersedes the older optional-cache/later-storage ordering: **Phase 1 delivered the required offline catalog and startup/sync integration as well as parser/indexing**, with the exceptions above. Phase 2 delivers compact group-based virtual UI, central remote/focus handling, playback overlays and separated measurements. Phase 3 is the later, separately assigned storage/startup/bootstrap investigation and hardening; Phase 4 performs final regression/release. No completed checkpoint or accepted gap is silently rewritten as new device evidence.
 
-## 1. Current-state findings
+## 1. Historical baseline and current UI findings
 
-The current implementation is a single-page, dependency-free HTML/CSS/JavaScript app. Inspection of `app.js`, `index.html`, and `styles.css` found several concrete scaling problems:
+The Phase-0 implementation was a single-page, dependency-free HTML/CSS/JavaScript app. The following findings describe that historical source before A/B/C, not the current extracted parser or bounded IndexedDB views:
 
 1. `loadPlaylist()` downloads the entire response as one text value, then calls `parseM3U()` synchronously. Parsing uses `split(/\\r?\\n/)` and `forEach`, so a large playlist can block the UI thread.
 2. `render()` filters the active catalogue, rebuilds category controls, filters again for the visible result, clears the list, and creates a DOM card for every matching entry.
@@ -25,7 +33,7 @@ The current implementation is a single-page, dependency-free HTML/CSS/JavaScript
 6. The loading UI reports a generic loading message but does not show download/parse/render stages or useful progress.
 7. The existing app targets Tizen 4.0. Modern APIs, CSS features, build tooling, or worker assumptions must not be introduced without verifying compatibility with the actual 2018 TV.
 
-These findings are based on the current repository source, not a measured performance profile. The first implementation stage must establish a repeatable baseline on the real TV.
+The historical measured host baseline remains in [Phase 0](PHASE-0-REPORT.md). Current source has timer-sliced parsing, generation-based IndexedDB storage and bounded pages, but not viewport virtualization. The remaining UI uses a vertical sidebar, a three-column main grid, horizontal groups, large two-column cards, whole-page DOM replacement, eager page logos and geometry-based arrow focus. Xtream/session rendering still creates all matched rows. The [Phase-2 source analysis](PHASE-2-IMPLEMENTATION-PLAN.md) distinguishes these proven structural facts from hypotheses about the faulty TV layout. CSS viewport/breakpoints, sizing/overflow, spacing and native video controls require real measurements; do not assume Grid is wholly unsupported or claim one proven layout/startup cause.
 
 ## 2. Product and compatibility principles
 
@@ -113,6 +121,8 @@ Implement a TV-friendly virtualized list/window:
 
 ### Phase 1 — Offline-first catalog, parser and indexing
 
+**Closed by owner decision with limitations, not full technical acceptance.** The following remain the implemented requirements and original acceptance targets. Manual 74,799-entry import/validation/activation, persistence and offline start are confirmed; automatic bootstrap failed, 15+ second startup is unresolved, and unreported device/error/recovery checks remain open. See [final report](PHASE-1-FINAL-REPORT.md). No isolated 1.1.1 patch is scheduled.
+
 - Refactor parsing into a testable module without changing supported M3U/M3U Plus fields.
 - Implement bounded parsing batches with progress updates and cancellation/reload safety.
 - Build category and view indexes in one pass.
@@ -123,10 +133,13 @@ Implement a TV-friendly virtualized list/window:
 - Provide manual **Synchronisieren**, keeping playback, selection, group, current navigation and focus usable during work. No automatic playlist synchronization after successful initial loading, on later launches, on timers or view changes.
 - Preserve existing app/package/profile/required-version values and private configuration behavior. No new dependency, no UnlimitedStorage standard and no EPG.
 
-**Exit criteria:** parser/index/repository/startup/sync and fault-injection checks pass; ordinary integrated TV checks confirm local startup, manual sync, URL integrity, group restoration and existing remote/playback behavior. Parsing is bounded and tested with synthetic 2k/10k/50k data. List accepted step-0 omissions explicitly; host models do not prove physical crash recovery. Step 0 no longer blocks implementation.
+**Original exit criteria / actual disposition:** parser/index/repository/startup/sync and fault-injection checks pass on host/CI. Ordinary integrated TV checks were intended to confirm local startup, manual sync, URL integrity, group restoration and existing remote/playback behavior; only the supplied subset is confirmed, with remaining checks open or deferred under the owner's explicit exception. Parsing is bounded and tested with synthetic 2k/10k/50k/100k data. Host models do not prove physical crash recovery. The administrative closure does not fabricate the missing results.
 
 ### Phase 2 — Group navigation, virtual lists and compact playback UI
 
+Authoritative detail: [Phase-2 implementation plan](PHASE-2-IMPLEMENTATION-PLAN.md). Three source packages, then one combined device acceptance: **P2-A** measurement/data-window/virtual-library foundation; **P2-B** bounded logos, central remote, full-screen group playback and overlays; **P2-C** integrated regression, measurement evaluation and candidate preparation. No build/install per module or package.
+
+- Use a **horizontal main navigation** for Live TV / Movies / Series above a **vertical group list and compact single-column channel/media list**. Preserve visible focus, settings and explicit synchronization in a classic compact TV layout.
 - Replace all-entry DOM rendering with a bounded visible window.
 - Implement lazy logos and stable focus/selection restoration.
 - Optimize category rendering and category-to-entry lookup.
@@ -139,10 +152,14 @@ Implement a TV-friendly virtualized list/window:
 - Use one **central remote-control/focus route** for normal lists, group selection, overlays, settings and sync. Capture the activation target, suppress repeated OK keydowns and trailing native clicks even after focus changes, retain arrow repeats and recover safely from missing/late keyup. Automatic focus changes never activate controls. Verify with the Samsung Smart Remote; do not claim a host event model as real-TV proof.
 - No EPG.
 
-**Exit criteria:** no “Alle” selector; every entry remains reachable through a content group. DOM size and logo requests are bounded by the visible list window, group navigation/search are responsive, focus survives virtualization, one OK gesture produces one intended activation, overlays preserve playback, and channel switching stays within the selected group. Test actual remote/Back behavior on the TV.
+- Preserve the existing local catalog, schema/record versions, stable identities, active/previous catalog-URL pairs, preferences and all Phase-1 API contracts. Add only compatible read/window APIs where needed; no deletion, reimport requirement, new privileges or automatic sync. Live TV remains the default start view. ES5/Tizen 4.0 remain mandatory.
+- Introduce **separate timing spans** for database opening, catalog validation, repository queries, DOM rendering, layout observation and input readiness; track logo/cleanup follow-up separately. Distinguish frame/layout proxies from actual paint and JS start from TV launch. Use only supported/feature-checked clocks with fallback, bounded in-memory counts/timings and no private data. Evaluate after UI optimization before attributing the 15+ second delay; do not reduce validation or patch bootstrap as a measurement shortcut.
+
+**Exit criteria:** horizontal primary navigation and compact vertical lists work on the target TV; no synthetic “Alle” selector; every entry remains reachable through a content group. DOM, data caches, logo jobs and image cache have explicit tested bounds. Group navigation/search are responsive, focus survives virtualization, one distinguishable OK gesture produces one intended activation, overlays preserve the existing video, and channel switching stays within the selected group with defined boundaries. Existing 212 host regressions are retained/adapted for intentional UI changes, extended and run in actual CI; real remote/layout/playback acceptance is separate. Instrumentation must separate the stages; unknown startup causes and accepted Phase-1 gaps remain unknown, not an implied full performance fix.
 
 ### Phase 3 — Integrated performance and storage hardening
 
+- Deferred backlog from the explicit Phase-1 closure: reproduce and correct the bootstrap storage conflict in a separate task, and investigate remaining startup costs using post-UI separated timing evidence. Do not equate reported storage conflict with proven QuotaExceededError, or error 118012 with a known signing/code cause. No isolated Phase-1 1.1.1 is implemented now.
 - Measure repeat-startup cost.
 - Tune the already implemented IndexedDB/parser/index/startup pipeline using reproducible synthetic inputs and observations; storage is not optional or deferred to this phase.
 - Keep committed source URLs and catalog stream URLs only in app-private storage; no credentials in diagnostics, public fixtures or build/CI artifacts.
@@ -248,12 +265,12 @@ Codex should implement the plan in small, reviewable pull requests/commits. Do n
    - add/update tests and GitHub Actions validation;
    - run all available checks;
    - summarize changed files, risks, test results, and manual TV tests still required.
-5. Review source/test packages before integration. For Phase 1 combine steps **1+2**, **3+6**, then **4+5** with remaining URL wiring; step **7** accompanies each package. Keep URL commit semantics in the storage package, not as a late patch.
-6. After host checks, plan **one integrated signed WGT/device session** for Phase-1 functional acceptance, instead of an intermediate build/install per step. Additional corrected candidates require an actual defect, not merely a completed source step. Do not merge or claim device validation without real results. No builds, installations, commits or pushes are performed by this documentation update.
+5. Phase-1 A/B/C/D source packages and D.2 commit/CI are completed; their missing device results are explicitly retained in the final report. For Phase 2 use the three combined packages above with tests from the start. Preserve storage/URL contracts through every UI change.
+6. After Phase-2 host/CI checks, plan **one integrated signed WGT/device session**, not an intermediate build/install per module. Additional corrected candidates require an actual defect. Ordinary app update preserves the existing catalog without uninstallation. Do not claim device validation without real results. No builds, installations, commits or pushes are performed by this documentation update.
 
-### Next authorized implementation task (separate from this documentation update)
+### Next planned implementation task (requires a separate assignment)
 
-Implement Phase-1 steps 1–7 under the updated implementation plan in its A/B/C packages, with dependency-free host tests from the start. Treat step 0 as closed with accepted limitations. Preserve catalog/URL atomicity, current playback, private config, ES5/Tizen 4.0 and manual-only post-bootstrap sync. Prepare one integrated device candidate after host verification; do not resume probe/SDB work or treat omitted evidence as PASS. The current task ends with documentation only.
+Implement **P2-A** under the new Phase-2 plan: observer-only timing foundation, compatible indexed data windows, compact horizontal/vertical library and bounded virtual lists. Then integrate P2-B remote/logos/playback and P2-C combined acceptance. Keep dependency-free tests, local data, catalog/URL atomicity and ES5/Tizen 4.0 intact. No isolated 1.1.1, no bootstrap repair or resumed probe/SDB experiments in that UI scope. The current task ends with analysis and documentation only.
 
 ## 7. References
 
@@ -263,4 +280,4 @@ Implement Phase-1 steps 1–7 under the updated implementation plan in its A/B/C
 - Samsung Developer — [Web Engine Specifications](https://developer.samsung.com/smarttv/develop/specifications/web-engine-specifications.html): verify web API and engine support by Tizen version.
 
 ---
-This plan records the owner's implementation authorization and accepted evidence limits. Implement in reviewable packages, then report actual integrated host/TV results separately. The documentation revision changes no application behavior.
+This plan records the owner's Phase-1 closure with known limitations and the Phase-2 preparation. Historical results, unverified device cases and deferred bootstrap/startup work remain distinct. The documentation revision changes no application behavior and performs no build, device action, commit or push.

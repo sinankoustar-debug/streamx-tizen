@@ -3,7 +3,7 @@
 // Copies an allow-list only. Never invokes Tizen, signs, installs or modifies config.
 const fs=require('node:fs'),path=require('node:path');
 const ROOT=path.resolve(__dirname,'..');
-const PUBLIC=Object.freeze(['config.xml','index.html','styles.css','app.js','js/m3u-parser.js','js/catalog.js','js/idb-store.js','js/catalog-repository.js','js/catalog-browser.js']);
+const PUBLIC=Object.freeze(['config.xml','index.html','styles.css','app.js','js/m3u-parser.js','js/catalog.js','js/idb-store.js','js/catalog-repository.js','js/catalog-browser.js','js/performance-metrics.js','js/list-data.js','js/logo-loader.js','js/remote-controller.js','js/playback-ui.js','js/virtual-list.js']);
 const CONFIG='playlist-config.js';
 function fail(code){throw new Error(code);}
 function files(dir,prefix=''){
@@ -19,7 +19,7 @@ function check(){
  const refs=[...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(v=>v[1]);
  if(refs.some(v=>!PUBLIC.includes(v)&&v!==CONFIG))fail('RELEASE_REFERENCE_NOT_ALLOWED');
  const manifest=fs.readFileSync(path.join(ROOT,'config.xml'),'utf8');
- if(!manifest.includes('version="1.1.0"')||!manifest.includes('StrmX2026A.StreamX')||!manifest.includes('package="StrmX2026A"'))fail('RELEASE_IDENTITY_INVALID');
+ if(!manifest.includes('version="1.2.0"')||!manifest.includes('StrmX2026A.StreamX')||!manifest.includes('package="StrmX2026A"'))fail('RELEASE_IDENTITY_INVALID');
  return [...PUBLIC,CONFIG];
 }
 function verify(directory,{signed=false}={}){
@@ -46,7 +46,7 @@ function stage(directory,{privateConfigPath}={}){
  verify(resolved);return resolved;
 }
 function main(args){
- if(args.length===0||args.length===1&&args[0]==='--check'){check();console.log('PASS release allow-list: 9 public files + local-config slot; local config not accessed.');return;}
+ if(args.length===0||args.length===1&&args[0]==='--check'){check();console.log('PASS release allow-list: '+PUBLIC.length+' public files + local-config slot; local config not accessed.');return;}
  if(args[0]==='--stage'&&(args.length===2||args.length===3&&args[2]==='--include-local-config')){const dir=stage(args[1],{privateConfigPath:args.length===3?path.join(ROOT,CONFIG):undefined});console.log('Release sources prepared: '+dir);return;}
  if(args[0]==='--verify'&&(args.length===2||args.length===3&&args[2]==='--signed')){verify(args[1],{signed:args.length===3});console.log('PASS release file set and public sources; private config/signatures not opened.');return;}
  fail('RELEASE_ARGUMENTS_INVALID');

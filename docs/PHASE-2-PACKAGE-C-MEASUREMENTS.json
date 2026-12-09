@@ -1,0 +1,958 @@
+{
+  "recordedDate": "2026-12-09",
+  "releaseCandidate": "1.2.0",
+  "comparisonCommit": "5e60efe82212c27f600cb486bce90403af429ec0",
+  "runtime": "v26.14.0",
+  "v8": "14.6.202.34-node.58",
+  "platform": "win32 x64",
+  "conditions": {
+    "scope": "Synthetic Node DOM/IDB models and fake images, NOT TV/native IDB/media/network/RAM/quota/crash evidence.",
+    "suite": "Nine files, --test-concurrency=1, no explicit GC; one scale run each. App-start includes VM, unchanged full validation, bounded view and harness idle/maintenance. Static checks and host activity may overlap; not an isolated laboratory.",
+    "benchmarks": "Separate sequential --expose-gc runs, 2k/10k/50k/100k; GC outside timings; individual benchmark notes apply.",
+    "memory": "Whole Node process and full in-memory database model. Snapshots/sampled maxima are not isolated app RAM, true peaks, TV capacity or native flash size.",
+    "source": "Hashes captured after the final suite/benchmarks; no production edits during those final runs. Private configuration and signatures never read."
+  },
+  "sourceSha256": {
+    "config.xml": "6eebef4efb3a1ef96b8784b3608ef856b8df46a6dde8e6f5e42d766da654ec14",
+    "index.html": "d229e462173d3a428bae41099ec8e6b182e3d3b2d2d94251df0a8a35af05983c",
+    "styles.css": "a77f279bb3ec4c54ed275758e51a2b7fcb95fb341d1a9d1e3b45c47288f0af26",
+    "app.js": "f59458bee7541344af0f267dcd3600e41c69aea5b9b1d0a795ba3dfe306acaf6",
+    "js/m3u-parser.js": "aa4ac084f7c420f9c4daff81e573e0fe2a765c4c1c12cd417cfe7147e770aac2",
+    "js/catalog.js": "c1322084a6e21a0856258248dabd51a7a3341bc1ef8095b6131708248f98cb73",
+    "js/idb-store.js": "f717115d5d1578f9701e22bbc54f68429713b4f56bfc3e1e18da6f5eeda187b9",
+    "js/catalog-repository.js": "4e1065d4b64e06deaa5bd10f889d7dbc1505c428ff8b9120b798429859e26518",
+    "js/catalog-browser.js": "f1259f89a6d53b78545bf1168d5567b31365c2d21dbfd40c05745f84a303da22",
+    "js/performance-metrics.js": "387218fbdce37a850a9b8842f8bdb576f725edbaf973f2fc4990c8b8d386cc0c",
+    "js/list-data.js": "11d3db2e8896aada0f2dba6a3d0caaa07ef3a2c541e854e3e754f8e37b15f4db",
+    "js/logo-loader.js": "174513e857459baea1fbd758e793f56bdb476807c652b193f47b52eb00e0120c",
+    "js/remote-controller.js": "a882d20ca66ff6172f641b0bbec70e4c5c07f660b9dc2772bb6e3ff5a0bbb301",
+    "js/playback-ui.js": "cb642ee323a63ef9e7896ad9bebe0245b26b581e9fd8154fe010d99df6b5b3fa",
+    "js/virtual-list.js": "5ff46300dedbf3d929628924ad6fdaeebe62f130d3f23a0c4a96c53998bcb567",
+    "tests/phase2-a.test.js": "14ab8f6076753b5a30ee22976e521b31df22872db94ca79a6ac76f6a5cac732b",
+    "tests/phase2-b.test.js": "5608eba98b66d078be19acdd81f0fa15fe98bf8695b45ae9da2e465cb61d7571",
+    "tests/phase2-c.test.js": "de58a595e2e821baa40a116cf19a1848d1854859e113c9ab0f64db51fb978d9e",
+    "tests/helpers/app-model.js": "e3236ebc4f610b4b8938ad1caee1165c386a1cbab00ea922e098cb64b4f32284",
+    "tests/helpers/idb-model.js": "d6876476f8c89af4b7e66b8d46e14e66240e0298897fa161cadc5e13d8a01b6e"
+  },
+  "acceptance": {
+    "tests": 296,
+    "passed": 296,
+    "failed": 0,
+    "skipped": 0,
+    "cancelled": 0,
+    "durationMs": 130980.9402
+  },
+  "targetedFour": {
+    "tests": 4,
+    "passed": 4,
+    "failed": 0,
+    "skipped": 0,
+    "cancelled": 0,
+    "durationMs": 561.3365
+  },
+  "scaleResults": [
+    {
+      "entries": 2000,
+      "importMs": 282.608,
+      "hostStartupMs": 92.776,
+      "senderNodes": 16,
+      "groupNodes": 16,
+      "cachedEntries": 35,
+      "modelRequests": 2475,
+      "validationMs": 41,
+      "heapMiB": 40.709
+    },
+    {
+      "entries": 10000,
+      "importMs": 996.319,
+      "hostStartupMs": 206.555,
+      "senderNodes": 16,
+      "groupNodes": 16,
+      "cachedEntries": 100,
+      "modelRequests": 10540,
+      "validationMs": 170,
+      "heapMiB": 96.667
+    },
+    {
+      "entries": 50000,
+      "importMs": 4924.702,
+      "hostStartupMs": 664.485,
+      "senderNodes": 16,
+      "groupNodes": 16,
+      "cachedEntries": 100,
+      "modelRequests": 50540,
+      "validationMs": 617,
+      "heapMiB": 235.856
+    },
+    {
+      "entries": 75000,
+      "importMs": 7296.32,
+      "hostStartupMs": 1106.762,
+      "senderNodes": 16,
+      "groupNodes": 16,
+      "cachedEntries": 100,
+      "modelRequests": 75540,
+      "validationMs": 1050,
+      "heapMiB": 386.512
+    },
+    {
+      "entries": 100000,
+      "importMs": 9523.365,
+      "hostStartupMs": 1483.74,
+      "senderNodes": 16,
+      "groupNodes": 16,
+      "cachedEntries": 100,
+      "modelRequests": 100540,
+      "validationMs": 1442,
+      "heapMiB": 518.821
+    },
+    {
+      "entries": 200000,
+      "importMs": 18166.331,
+      "hostStartupMs": 2230.403,
+      "senderNodes": 16,
+      "groupNodes": 16,
+      "cachedEntries": 100,
+      "modelRequests": 200540,
+      "validationMs": 2197,
+      "heapMiB": 1252.804
+    }
+  ],
+  "channelSwitchModel": {
+    "channelSteps": 156,
+    "hostRoundtripMs": 3915.681,
+    "mainRows": 16,
+    "overlayRows": 0
+  },
+  "sampleMetrics": {
+    "remote.response": {
+      "runs": 2,
+      "ms": 1,
+      "invalid": 0,
+      "errors": 0,
+      "counts": {
+        "requests": 2
+      },
+      "firstMs": 1,
+      "firstCounts": {
+        "requests": 1
+      },
+      "lastMs": 0,
+      "lastOutcome": "ok"
+    },
+    "overlay.build": {
+      "runs": 1,
+      "ms": 4,
+      "invalid": 0,
+      "errors": 0,
+      "counts": {
+        "records": 100,
+        "rows": 16,
+        "groups": 0
+      },
+      "firstMs": 4,
+      "firstCounts": {
+        "records": 100,
+        "rows": 16,
+        "groups": 0
+      },
+      "lastMs": 4,
+      "lastOutcome": "ok"
+    },
+    "channel.change": {
+      "runs": 1,
+      "ms": 0,
+      "invalid": 0,
+      "errors": 0,
+      "counts": {
+        "records": 1
+      },
+      "firstMs": 0,
+      "firstCounts": {
+        "records": 1
+      },
+      "lastMs": 0,
+      "lastOutcome": "ok"
+    },
+    "logo.queue": {
+      "runs": 16,
+      "ms": 0,
+      "invalid": 0,
+      "errors": 0,
+      "counts": {
+        "queued": 16,
+        "active": 0,
+        "misses": 16
+      },
+      "firstMs": 0,
+      "firstCounts": {
+        "queued": 1,
+        "active": 0,
+        "misses": 1
+      },
+      "lastMs": 0,
+      "lastOutcome": "ok"
+    },
+    "logo.load": {
+      "runs": 16,
+      "ms": 0,
+      "invalid": 0,
+      "errors": 0,
+      "counts": {
+        "queued": 0,
+        "active": 0,
+        "cache": 136
+      },
+      "firstMs": 0,
+      "firstCounts": {
+        "queued": 0,
+        "active": 0,
+        "cache": 1
+      },
+      "lastMs": 0,
+      "lastOutcome": "ok"
+    }
+  },
+  "benchmarks": {
+    "parser": {
+      "runtime": "v26.14.0",
+      "v8": "14.6.202.34-node.58",
+      "platform": "win32 x64",
+      "sourceSha256": {
+        "js/m3u-parser.js": "aa4ac084f7c420f9c4daff81e573e0fe2a765c4c1c12cd417cfe7147e770aac2",
+        "js/catalog.js": "c1322084a6e21a0856258248dabd51a7a3341bc1ef8095b6131708248f98cb73",
+        "tests/fixtures/phase0-parser.js": "e626c5f0ef12e9052f628f82f380d7ce927bfbc319205470a47281af9b78bf2d"
+      },
+      "conditions": {
+        "repetitions": 5,
+        "warmupPerSize": 1,
+        "orderAlternated": true,
+        "explicitGcOutsideTimings": true,
+        "note": "Offline synthetic Node host measurements, not TV results. Synchronous metrics are median/min/max; asynchronous pipeline is one separate run. Memory snapshots are not peaks or TV memory. Corrected quoted commas change type membership; sameCurrentRecords metrics isolate index comparisons."
+      },
+      "results": [
+        {
+          "requestedEntries": 2000,
+          "syntheticBytes": 501189,
+          "syntheticSha256": "3eb80456dd110889902b6f9ec54ce890cb9b0653ec4ff1f47e5716ba085cef24",
+          "legacyTypeCounts": {
+            "live": 1667,
+            "movies": 133,
+            "series": 200
+          },
+          "currentTypeCounts": {
+            "live": 1400,
+            "movies": 400,
+            "series": 200
+          },
+          "timingsMs": {
+            "legacyParser": {
+              "median": 4.456,
+              "min": 4.093,
+              "max": 6.992
+            },
+            "currentParser": {
+              "median": 6.69,
+              "min": 4.959,
+              "max": 7.793
+            },
+            "currentIndexAndValidation": {
+              "median": 6.83,
+              "min": 5.516,
+              "max": 9.799
+            },
+            "legacyActiveFilter": {
+              "median": 0.135,
+              "min": 0.111,
+              "max": 0.208
+            },
+            "legacyGroupsIndexOf": {
+              "median": 1.085,
+              "min": 0.918,
+              "max": 1.099
+            },
+            "legacySubstringSearch": {
+              "median": 0.452,
+              "min": 0.405,
+              "max": 0.53
+            },
+            "sameCurrentRecordsActiveFilter": {
+              "median": 0.058,
+              "min": 0.039,
+              "max": 0.193
+            },
+            "sameCurrentRecordsGroupsIndexOf": {
+              "median": 0.881,
+              "min": 0.779,
+              "max": 1.027
+            },
+            "sameCurrentRecordsSubstringSearch": {
+              "median": 0.24,
+              "min": 0.206,
+              "max": 0.249
+            },
+            "indexedGroupList": {
+              "median": 0.014,
+              "min": 0.011,
+              "max": 0.026
+            },
+            "indexedAllLiveSubstringSearch": {
+              "median": 0.407,
+              "min": 0.34,
+              "max": 0.436
+            },
+            "indexedGroupPage": {
+              "median": 0.016,
+              "min": 0.013,
+              "max": 0.024
+            },
+            "indexedGroupSearch": {
+              "median": 0.017,
+              "min": 0.015,
+              "max": 0.019
+            },
+            "cachedGroupSearchPage": {
+              "median": 0.008,
+              "min": 0.007,
+              "max": 0.011
+            }
+          },
+          "scopedRecordsScanned": 35,
+          "liveCount": 1400,
+          "asynchronous": {
+            "wallMs": 148.6,
+            "slices": 11,
+            "maxBatchRecords": 215,
+            "maxSliceIncludingIndexMs": 2.536,
+            "heartbeatIntervalMs": 5,
+            "heartbeatTicks": 8,
+            "maxObservedHeartbeatGapMs": 17.981
+          },
+          "memorySnapshotsMiB": {
+            "heapBefore": 6.748,
+            "heapAfter": 12.76,
+            "rssBefore": 43.574,
+            "rssAfter": 59.359
+          }
+        },
+        {
+          "requestedEntries": 10000,
+          "syntheticBytes": 2528136,
+          "syntheticSha256": "ecd95b4d16772a8164bd7eb9c2e94d4aa666be74b570c5c6ebb5a0f97c5283e8",
+          "legacyTypeCounts": {
+            "live": 8334,
+            "movies": 666,
+            "series": 1000
+          },
+          "currentTypeCounts": {
+            "live": 7000,
+            "movies": 2000,
+            "series": 1000
+          },
+          "timingsMs": {
+            "legacyParser": {
+              "median": 20.443,
+              "min": 19.062,
+              "max": 24.656
+            },
+            "currentParser": {
+              "median": 20.372,
+              "min": 18.631,
+              "max": 23.805
+            },
+            "currentIndexAndValidation": {
+              "median": 28.943,
+              "min": 25.775,
+              "max": 32.495
+            },
+            "legacyActiveFilter": {
+              "median": 1.05,
+              "min": 0.888,
+              "max": 1.15
+            },
+            "legacyGroupsIndexOf": {
+              "median": 5.162,
+              "min": 4.912,
+              "max": 5.504
+            },
+            "legacySubstringSearch": {
+              "median": 2.122,
+              "min": 2.042,
+              "max": 2.291
+            },
+            "sameCurrentRecordsActiveFilter": {
+              "median": 0.355,
+              "min": 0.188,
+              "max": 1.085
+            },
+            "sameCurrentRecordsGroupsIndexOf": {
+              "median": 4.71,
+              "min": 4.238,
+              "max": 6.636
+            },
+            "sameCurrentRecordsSubstringSearch": {
+              "median": 1.579,
+              "min": 1.104,
+              "max": 6.09
+            },
+            "indexedGroupList": {
+              "median": 0.017,
+              "min": 0.012,
+              "max": 0.044
+            },
+            "indexedAllLiveSubstringSearch": {
+              "median": 1.749,
+              "min": 0.49,
+              "max": 2.21
+            },
+            "indexedGroupPage": {
+              "median": 0.022,
+              "min": 0.013,
+              "max": 0.066
+            },
+            "indexedGroupSearch": {
+              "median": 0.039,
+              "min": 0.021,
+              "max": 0.073
+            },
+            "cachedGroupSearchPage": {
+              "median": 0.022,
+              "min": 0.004,
+              "max": 0.086
+            }
+          },
+          "scopedRecordsScanned": 175,
+          "liveCount": 7000,
+          "asynchronous": {
+            "wallMs": 660.361,
+            "slices": 48,
+            "maxBatchRecords": 215,
+            "maxSliceIncludingIndexMs": 2.816,
+            "heartbeatIntervalMs": 5,
+            "heartbeatTicks": 40,
+            "maxObservedHeartbeatGapMs": 20.426
+          },
+          "memorySnapshotsMiB": {
+            "heapBefore": 15.592,
+            "heapAfter": 20.162,
+            "rssBefore": 64.766,
+            "rssAfter": 111.211
+          }
+        },
+        {
+          "requestedEntries": 50000,
+          "syntheticBytes": 12862794,
+          "syntheticSha256": "d0a26fac96c460cf353342b0cd04103b64b6cd7a138ee7d0da2bd24711466de8",
+          "legacyTypeCounts": {
+            "live": 41667,
+            "movies": 3333,
+            "series": 5000
+          },
+          "currentTypeCounts": {
+            "live": 35000,
+            "movies": 10000,
+            "series": 5000
+          },
+          "timingsMs": {
+            "legacyParser": {
+              "median": 125.093,
+              "min": 106.612,
+              "max": 173.007
+            },
+            "currentParser": {
+              "median": 137.702,
+              "min": 104.694,
+              "max": 196.941
+            },
+            "currentIndexAndValidation": {
+              "median": 247.05,
+              "min": 144.902,
+              "max": 479.154
+            },
+            "legacyActiveFilter": {
+              "median": 2.119,
+              "min": 1.811,
+              "max": 3.639
+            },
+            "legacyGroupsIndexOf": {
+              "median": 26.036,
+              "min": 21.668,
+              "max": 40.28
+            },
+            "legacySubstringSearch": {
+              "median": 9.658,
+              "min": 7.351,
+              "max": 16.473
+            },
+            "sameCurrentRecordsActiveFilter": {
+              "median": 1.7,
+              "min": 1.054,
+              "max": 3.341
+            },
+            "sameCurrentRecordsGroupsIndexOf": {
+              "median": 26.178,
+              "min": 19.957,
+              "max": 49.342
+            },
+            "sameCurrentRecordsSubstringSearch": {
+              "median": 9.365,
+              "min": 4.28,
+              "max": 13.292
+            },
+            "indexedGroupList": {
+              "median": 0.021,
+              "min": 0.016,
+              "max": 0.026
+            },
+            "indexedAllLiveSubstringSearch": {
+              "median": 7.477,
+              "min": 5.892,
+              "max": 10.574
+            },
+            "indexedGroupPage": {
+              "median": 0.061,
+              "min": 0.021,
+              "max": 0.105
+            },
+            "indexedGroupSearch": {
+              "median": 0.217,
+              "min": 0.149,
+              "max": 0.563
+            },
+            "cachedGroupSearchPage": {
+              "median": 0.009,
+              "min": 0.004,
+              "max": 0.027
+            }
+          },
+          "scopedRecordsScanned": 875,
+          "liveCount": 35000,
+          "asynchronous": {
+            "wallMs": 3366.848,
+            "slices": 236,
+            "maxBatchRecords": 215,
+            "maxSliceIncludingIndexMs": 31.943,
+            "heartbeatIntervalMs": 5,
+            "heartbeatTicks": 204,
+            "maxObservedHeartbeatGapMs": 46.768
+          },
+          "memorySnapshotsMiB": {
+            "heapBefore": 56.26,
+            "heapAfter": 111.174,
+            "rssBefore": 137.891,
+            "rssAfter": 221.629
+          }
+        },
+        {
+          "requestedEntries": 100000,
+          "syntheticBytes": 25781141,
+          "syntheticSha256": "f55fba7d23e18b5b897782363f9ddfd7b72a84ad8125da79a0978da3d2de6b90",
+          "legacyTypeCounts": {
+            "live": 83334,
+            "movies": 6666,
+            "series": 10000
+          },
+          "currentTypeCounts": {
+            "live": 70000,
+            "movies": 20000,
+            "series": 10000
+          },
+          "timingsMs": {
+            "legacyParser": {
+              "median": 219.621,
+              "min": 210.916,
+              "max": 378.973
+            },
+            "currentParser": {
+              "median": 220.349,
+              "min": 210.723,
+              "max": 335.599
+            },
+            "currentIndexAndValidation": {
+              "median": 380.972,
+              "min": 326.148,
+              "max": 579.649
+            },
+            "legacyActiveFilter": {
+              "median": 2.631,
+              "min": 2.296,
+              "max": 8.027
+            },
+            "legacyGroupsIndexOf": {
+              "median": 43.94,
+              "min": 43,
+              "max": 99.937
+            },
+            "legacySubstringSearch": {
+              "median": 12.934,
+              "min": 11.537,
+              "max": 28.653
+            },
+            "sameCurrentRecordsActiveFilter": {
+              "median": 2.855,
+              "min": 2.383,
+              "max": 3.065
+            },
+            "sameCurrentRecordsGroupsIndexOf": {
+              "median": 48.336,
+              "min": 43.994,
+              "max": 65.936
+            },
+            "sameCurrentRecordsSubstringSearch": {
+              "median": 12.306,
+              "min": 10.694,
+              "max": 20.773
+            },
+            "indexedGroupList": {
+              "median": 0.031,
+              "min": 0.021,
+              "max": 0.056
+            },
+            "indexedAllLiveSubstringSearch": {
+              "median": 10.591,
+              "min": 7.252,
+              "max": 13.354
+            },
+            "indexedGroupPage": {
+              "median": 0.046,
+              "min": 0.041,
+              "max": 0.069
+            },
+            "indexedGroupSearch": {
+              "median": 0.272,
+              "min": 0.262,
+              "max": 0.449
+            },
+            "cachedGroupSearchPage": {
+              "median": 0.011,
+              "min": 0.007,
+              "max": 0.013
+            }
+          },
+          "scopedRecordsScanned": 1750,
+          "liveCount": 70000,
+          "asynchronous": {
+            "wallMs": 6746.882,
+            "slices": 468,
+            "maxBatchRecords": 215,
+            "maxSliceIncludingIndexMs": 31.223,
+            "heartbeatIntervalMs": 5,
+            "heartbeatTicks": 413,
+            "maxObservedHeartbeatGapMs": 46.306
+          },
+          "memorySnapshotsMiB": {
+            "heapBefore": 175.23,
+            "heapAfter": 198.152,
+            "rssBefore": 268.051,
+            "rssAfter": 341.871
+          }
+        }
+      ]
+    },
+    "repository": {
+      "runtime": "v26.14.0",
+      "platform": "win32 x64",
+      "note": "One run per size. Dependency-free IndexedDB API model in Node, NOT browser storage, TV, native I/O, quota capacity, or crash-recovery proof. Includes a retained 10-record reference generation. Logical JSON bytes exclude browser index/storage overhead; heap samples include the whole model, input text and Node runtime, not a true peak or repository-only RAM.",
+      "sourceSha256": {
+        "js/catalog.js": "c1322084a6e21a0856258248dabd51a7a3341bc1ef8095b6131708248f98cb73",
+        "js/m3u-parser.js": "aa4ac084f7c420f9c4daff81e573e0fe2a765c4c1c12cd417cfe7147e770aac2",
+        "js/idb-store.js": "f717115d5d1578f9701e22bbc54f68429713b4f56bfc3e1e18da6f5eeda187b9",
+        "js/catalog-repository.js": "4e1065d4b64e06deaa5bd10f889d7dbc1505c428ff8b9120b798429859e26518",
+        "tests/helpers/idb-model.js": "d6876476f8c89af4b7e66b8d46e14e66240e0298897fa161cadc5e13d8a01b6e"
+      },
+      "results": [
+        {
+          "entries": 2000,
+          "syntheticBytes": 501189,
+          "timingsMs": {
+            "importAndValidation": 180.273,
+            "reopenAndFullValidation": 20.578,
+            "metadata": 0.461,
+            "groupList": 1.028,
+            "groupPage": 0.593,
+            "groupSearch": 1.912
+          },
+          "writeBatches": 10,
+          "maxWriteRecords": 215,
+          "groupPageRecords": 35,
+          "groupPageScanned": 35,
+          "groupSearchScanned": 35,
+          "modelTransactions": 60,
+          "modelRequests": 9271,
+          "logicalJsonBytesIncludingPrevious": 1294888,
+          "memoryMiB": {
+            "heapBefore": 7.118,
+            "heapAfter": 14.106,
+            "maxObservedHeap": 19.56,
+            "rssAfter": 70.281
+          }
+        },
+        {
+          "entries": 10000,
+          "syntheticBytes": 2528136,
+          "timingsMs": {
+            "importAndValidation": 945.374,
+            "reopenAndFullValidation": 95.489,
+            "metadata": 0.069,
+            "groupList": 0.385,
+            "groupPage": 0.512,
+            "groupSearch": 0.555
+          },
+          "writeBatches": 47,
+          "maxWriteRecords": 215,
+          "groupPageRecords": 50,
+          "groupPageScanned": 50,
+          "groupSearchScanned": 50,
+          "modelTransactions": 161,
+          "modelRequests": 42663,
+          "logicalJsonBytesIncludingPrevious": 6362181,
+          "memoryMiB": {
+            "heapBefore": 14.238,
+            "heapAfter": 52.653,
+            "maxObservedHeap": 60.372,
+            "rssAfter": 154.953
+          }
+        },
+        {
+          "entries": 50000,
+          "syntheticBytes": 12862794,
+          "timingsMs": {
+            "importAndValidation": 4481.733,
+            "reopenAndFullValidation": 483.169,
+            "metadata": 0.067,
+            "groupList": 0.358,
+            "groupPage": 0.499,
+            "groupSearch": 0.576
+          },
+          "writeBatches": 234,
+          "maxWriteRecords": 215,
+          "groupPageRecords": 50,
+          "groupPageScanned": 50,
+          "groupSearchScanned": 50,
+          "modelTransactions": 668,
+          "modelRequests": 209493,
+          "logicalJsonBytesIncludingPrevious": 32048040,
+          "memoryMiB": {
+            "heapBefore": 66.215,
+            "heapAfter": 166.268,
+            "maxObservedHeap": 169.219,
+            "rssAfter": 257.848
+          }
+        },
+        {
+          "entries": 100000,
+          "syntheticBytes": 25781141,
+          "timingsMs": {
+            "importAndValidation": 9303.506,
+            "reopenAndFullValidation": 1300.371,
+            "metadata": 0.153,
+            "groupList": 0.629,
+            "groupPage": 1.024,
+            "groupSearch": 0.843
+          },
+          "writeBatches": 467,
+          "maxWriteRecords": 215,
+          "groupPageRecords": 50,
+          "groupPageScanned": 50,
+          "groupSearchScanned": 50,
+          "modelTransactions": 1301,
+          "modelRequests": 417891,
+          "logicalJsonBytesIncludingPrevious": 64268335,
+          "memoryMiB": {
+            "heapBefore": 86.497,
+            "heapAfter": 245.432,
+            "maxObservedHeap": 286.875,
+            "rssAfter": 398.82
+          }
+        }
+      ]
+    },
+    "app": {
+      "runtime": "v26.14.0",
+      "v8": "14.6.202.34-node.58",
+      "platform": "win32 x64",
+      "conditions": {
+        "runsPerSize": 1,
+        "explicitGcOutsideTimings": true,
+        "note": "Dependency-free Node DOM/events and IndexedDB API model. Seed import excluded. Startup includes VM/source evaluation, local validation and bounded view reads. First sender means a node attached in the DOM model, not browser paint. No network, native storage, TV, real RAM/quota or crash-recovery proof. RAM includes the entire model and runtime; observed samples are not actual peaks. Consecutive sizes/GC and timer resolution affect results."
+      },
+      "sourceSha256": {
+        "app.js": "f59458bee7541344af0f267dcd3600e41c69aea5b9b1d0a795ba3dfe306acaf6",
+        "index.html": "d229e462173d3a428bae41099ec8e6b182e3d3b2d2d94251df0a8a35af05983c",
+        "js/m3u-parser.js": "aa4ac084f7c420f9c4daff81e573e0fe2a765c4c1c12cd417cfe7147e770aac2",
+        "js/catalog.js": "c1322084a6e21a0856258248dabd51a7a3341bc1ef8095b6131708248f98cb73",
+        "js/idb-store.js": "f717115d5d1578f9701e22bbc54f68429713b4f56bfc3e1e18da6f5eeda187b9",
+        "js/catalog-repository.js": "4e1065d4b64e06deaa5bd10f889d7dbc1505c428ff8b9120b798429859e26518",
+        "js/catalog-browser.js": "f1259f89a6d53b78545bf1168d5567b31365c2d21dbfd40c05745f84a303da22",
+        "tests/helpers/idb-model.js": "d6876476f8c89af4b7e66b8d46e14e66240e0298897fa161cadc5e13d8a01b6e",
+        "tests/helpers/app-model.js": "e3236ebc4f610b4b8938ad1caee1165c386a1cbab00ea922e098cb64b4f32284"
+      },
+      "results": [
+        {
+          "entries": 2000,
+          "timingsMs": {
+            "localCatalogReady": 76.709,
+            "firstSenderNode": 112.748,
+            "startupIdleIncludingMaintenance": 128.093
+          },
+          "playlistRequests": 0,
+          "materializedStateEntries": 0,
+          "renderedSenders": 16,
+          "renderedGroupButtons": 16,
+          "repositoryCallsAtFirstView": {
+            "init": 1,
+            "getActive": 1,
+            "getConfiguration": 1,
+            "getLiveGroup": 1,
+            "getGroup": 1,
+            "getGroups": 1,
+            "query": 1
+          },
+          "repositoryCallsIncludingMaintenance": {
+            "init": 1,
+            "getActive": 1,
+            "getConfiguration": 1,
+            "getLiveGroup": 1,
+            "getGroup": 1,
+            "getGroups": 1,
+            "query": 1,
+            "cleanup": 1
+          },
+          "modelTransactions": 31,
+          "modelRequests": 2475,
+          "cursorVisits": 2317,
+          "logicalJsonBytes": 1287730,
+          "memoryMiB": {
+            "heapBefore": 9.661,
+            "heapAfter": 13.086,
+            "maxObservedHeap": 17.929,
+            "rssAfter": 75.18
+          }
+        },
+        {
+          "entries": 10000,
+          "timingsMs": {
+            "localCatalogReady": 125.023,
+            "firstSenderNode": 127.655,
+            "startupIdleIncludingMaintenance": 161.212
+          },
+          "playlistRequests": 0,
+          "materializedStateEntries": 0,
+          "renderedSenders": 16,
+          "renderedGroupButtons": 16,
+          "repositoryCallsAtFirstView": {
+            "init": 1,
+            "getActive": 1,
+            "getConfiguration": 1,
+            "getLiveGroup": 1,
+            "getGroup": 1,
+            "getGroups": 1,
+            "query": 1
+          },
+          "repositoryCallsIncludingMaintenance": {
+            "init": 1,
+            "getActive": 1,
+            "getConfiguration": 1,
+            "getLiveGroup": 1,
+            "getGroup": 1,
+            "getGroups": 1,
+            "query": 1,
+            "cleanup": 1
+          },
+          "modelTransactions": 63,
+          "modelRequests": 10540,
+          "cursorVisits": 10383,
+          "logicalJsonBytes": 6334537,
+          "memoryMiB": {
+            "heapBefore": 24.45,
+            "heapAfter": 49.018,
+            "maxObservedHeap": 49.018,
+            "rssAfter": 151.164
+          }
+        },
+        {
+          "entries": 50000,
+          "timingsMs": {
+            "localCatalogReady": 563.196,
+            "firstSenderNode": 566.131,
+            "startupIdleIncludingMaintenance": 572.106
+          },
+          "playlistRequests": 0,
+          "materializedStateEntries": 0,
+          "renderedSenders": 16,
+          "renderedGroupButtons": 16,
+          "repositoryCallsAtFirstView": {
+            "init": 1,
+            "getActive": 1,
+            "getConfiguration": 1,
+            "getLiveGroup": 1,
+            "getGroup": 1,
+            "getGroups": 1,
+            "query": 1
+          },
+          "repositoryCallsIncludingMaintenance": {
+            "init": 1,
+            "getActive": 1,
+            "getConfiguration": 1,
+            "getLiveGroup": 1,
+            "getGroup": 1,
+            "getGroups": 1,
+            "query": 1,
+            "cleanup": 1
+          },
+          "modelTransactions": 223,
+          "modelRequests": 50540,
+          "cursorVisits": 50383,
+          "logicalJsonBytes": 32091106,
+          "memoryMiB": {
+            "heapBefore": 97.997,
+            "heapAfter": 123.013,
+            "maxObservedHeap": 123.013,
+            "rssAfter": 239.848
+          }
+        },
+        {
+          "entries": 100000,
+          "timingsMs": {
+            "localCatalogReady": 1097.453,
+            "firstSenderNode": 1101.263,
+            "startupIdleIncludingMaintenance": 1108.894
+          },
+          "playlistRequests": 0,
+          "materializedStateEntries": 0,
+          "renderedSenders": 16,
+          "renderedGroupButtons": 16,
+          "repositoryCallsAtFirstView": {
+            "init": 1,
+            "getActive": 1,
+            "getConfiguration": 1,
+            "getLiveGroup": 1,
+            "getGroup": 1,
+            "getGroups": 1,
+            "query": 1
+          },
+          "repositoryCallsIncludingMaintenance": {
+            "init": 1,
+            "getActive": 1,
+            "getConfiguration": 1,
+            "getLiveGroup": 1,
+            "getGroup": 1,
+            "getGroups": 1,
+            "query": 1,
+            "cleanup": 1
+          },
+          "modelTransactions": 423,
+          "modelRequests": 100540,
+          "cursorVisits": 100383,
+          "logicalJsonBytes": 64160915,
+          "memoryMiB": {
+            "heapBefore": 212.88,
+            "heapAfter": 218.236,
+            "maxObservedHeap": 247.863,
+            "rssAfter": 356.168
+          }
+        }
+      ]
+    }
+  }
+}

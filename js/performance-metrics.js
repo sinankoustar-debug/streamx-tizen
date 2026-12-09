@@ -1,0 +1,40 @@
+/* ES5, bounded numeric-only instrumentation. No persistence or network. */
+(function(root,factory){
+ if(typeof module==='object'&&module.exports)module.exports=factory();
+ else {root.StreamXMetrics=factory();root.StreamXMetrics.session=root.StreamXMetrics.create();root.StreamXMetrics.start=root.StreamXMetrics.session.begin('app.initialization');}
+}(this,function(){
+ 'use strict';
+ var phases=['app.initialization','db.open','db.schema','db.transaction','catalog.validation','groups.query','senders.query','dom.create','dom.update','layout.probe','render.ready','list.ready','group.change','logo.queue','logo.cache','logo.load','remote.response','overlay.build','channel.query','channel.change','playlist.request'];
+ var counters=['records','requests','nodes','rows','groups','width','height','queued','active','cache','hits','misses','timeouts'];
+ function create(options){
+  options=options||{};var clock=options.now||Date.now,serial=0,events=[],totals={},live=[],startup=null;
+  function begin(phase){if(phases.indexOf(phase)<0||live.length>=64)return null;var h={id:++serial,phase:phase,start:clock()};live.push(h);return h.id;}
+  function end(h,outcome,values){
+   var at=-1;for(var i=0;i<live.length;i+=1)if(live[i].id===h){at=i;break;}if(at<0)return;h=live.splice(at,1)[0];
+   var elapsed=clock()-h.start,e={id:h.id,phase:h.phase,ms:elapsed>=0&&isFinite(elapsed)?elapsed:null,outcome:outcome==='error'?'error':outcome==='timer'?'timer':'ok',counts:{}};
+   counters.forEach(function(k){var n=values&&values[k];if(typeof n==='number'&&isFinite(n)&&n>=0)e.counts[k]=n;});
+   events.push(e);if(events.length>256)events.shift();
+   var t=totals[h.phase]||(totals[h.phase]={runs:0,ms:0,invalid:0,errors:0,counts:{},firstMs:e.ms,firstCounts:e.counts});t.runs+=1;t.lastMs=e.ms;t.lastOutcome=e.outcome;if(e.outcome==='error')t.errors+=1;if(e.ms===null)t.invalid+=1;else t.ms+=e.ms;
+   counters.forEach(function(k){if(e.counts[k]!==undefined)t.counts[k]=(t.counts[k]||0)+e.counts[k];});
+  }
+  return {begin:begin,end:end,freezeStartup:function(){if(!startup)startup=JSON.parse(JSON.stringify(totals));},snapshot:function(){return JSON.parse(JSON.stringify({clock:options.clockName||'Date.now',runId:'session-1',events:events,totals:totals,startup:startup,pending:live.length}));},clear:function(){events=[];totals={};live=[];startup=null;}};
+ }
+ function describe(snapshot,logos,ui){
+  var start=snapshot.startup||snapshot.totals||{},all=snapshot.totals||{},lines=['PERFORMANCE / ms / Clock: Date.now','TV-Launch vor JavaScript: unbekannt (extern messen)','Startwerte bleiben erhalten; letzte Aktionen separat.'];
+  function number(n){return typeof n==='number'&&isFinite(n)&&n>=0?String(Math.round(n*10)/10):'unbekannt';}
+  function phase(label,key,initial,sum){var t=(initial?start:all)[key],value=t?(sum?t.invalid?null:t.ms:initial?t.firstMs:t.lastMs):null;lines.push(label+': '+number(value)+(t&&t.errors?' / Fehler: '+number(t.errors):''));}
+  phase('JS-Start bis bereit','app.initialization',true);phase('IndexedDB offen','db.open',true);phase('Katalogpruefung','catalog.validation',true);
+  phase('Gruppen erste Abfrage/Lookup','groups.query',true);phase('Sender erste Abfrage','senders.query',true);phase('Sender-DOM-Erstellung gesamt','dom.create',true,true);phase('DOM-Aktualisierung gesamt','dom.update',true,true);phase('Layoutprobe (kein Paint)','layout.probe',true,true);phase('Render-Timer (kein Paint)','render.ready',true);phase('Erste bedienbare Liste (JS)','list.ready',true);
+  phase('Gruppenwechsel zuletzt','group.change');phase('Remote-Handler zuletzt','remote.response');phase('Overlay Query+DOM zuletzt','overlay.build');phase('Sender-Nachbarquery zuletzt','channel.query');phase('Sender Quell-Dispatch zuletzt','channel.change');
+  var validation=start['catalog.validation'],query=start['senders.query'],requests=all['db.transaction'];
+  lines.push('Start-Pruefrecords: '+number(validation&&validation.firstCounts.records)+' / erste Senderrecords: '+number(query&&query.firstCounts.records));
+  lines.push('Playlist-Downloadstarts (App): '+number(all['playlist.request']?all['playlist.request'].counts.requests:0));
+  lines.push('IDB-Requests Sitzung: '+number(requests&&requests.counts.requests));logos=logos||{};ui=ui||{};
+  lines.push('Logos aktiv/Queue/Cache: '+number(logos.active)+' / '+number(logos.queued)+' / '+number(logos.cache));
+  lines.push('Logos Treffer/Starts/Timeouts: '+number(logos.hits)+' / '+number(logos.misses)+' / '+number(logos.timeouts));
+  lines.push('DOM Elemente aktuell: '+number(ui.nodes)+' / Listenbuttons: '+number(ui.rows)+' / Gruppenbuttons: '+number(ui.groups));
+  lines.push('Sender-Zeilenknoten erstellt: '+number(all['dom.create']&&all['dom.create'].counts.nodes));
+  lines.push('RAM / freier Speicher / Video-First-Frame: unbekannt');lines.push('Spans ueberlappen; Summen sind keine Gesamtstartzeit.');return lines.join('\n');
+ }
+ return {create:create,describe:describe};
+}));

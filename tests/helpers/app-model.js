@@ -8,9 +8,10 @@ const tick=()=>new Promise(resolve=>setTimeout(resolve,1));
 async function until(predicate,timeout=30000){const start=Date.now();while(!predicate()){if(Date.now()-start>timeout)throw new Error('HOST_MODEL_WAIT_TIMEOUT');await tick();}}
 function harness(options={}){
  const db=options.db||model(),store=options.store||new Map(options.saved?[['streamx_playlist_url',options.saved]]:[]);
- const requests=[],writes=[],timers=new Set(),calls={pending:0,methods:{}};let offset=0,closed=false;
+ const images=[],requests=[],writes=[],timers=new Set(),calls={pending:0,methods:{}};let offset=0,closed=false;
  let document,firstView=false;
  function matches(el,selector){
+  if(selector==='*')return true;
   if(selector.includes(','))return selector.split(',').some(s=>matches(el,s.trim()));
   let disabled=selector.includes(':not([disabled])');selector=selector.replace(':not([disabled])','');if(disabled&&el.disabled)return false;
   if(selector[0]==='#')return el.id===selector.slice(1);
@@ -19,16 +20,17 @@ function harness(options={}){
  }
  function element(tag='div'){
   const classes=new Set(),listeners=[];let text='',source='';
-  const el={tagName:tag.toUpperCase(),children:[],parentNode:null,id:'',value:'',disabled:false,paused:true,currentTime:0,pauseCalls:0,playCalls:0,loadCalls:0,srcWrites:0,
+  const el={tagName:tag.toUpperCase(),children:[],parentNode:null,style:{},clientHeight:options.height?options.height-260:520,scrollTop:0,id:'',value:'',disabled:false,paused:true,currentTime:0,pauseCalls:0,playCalls:0,loadCalls:0,srcWrites:0,
    classList:{add(v){classes.add(v);},remove(v){classes.delete(v);},contains(v){return classes.has(v);},toggle(v,on){if(on===undefined)on=!classes.has(v);if(on)classes.add(v);else classes.delete(v);}},
-   listeners,addEventListener(type,fn,capture=false){listeners.push({type,fn,capture});},
+   listeners,addEventListener(type,fn,capture=false){listeners.push({type,fn,capture});},removeEventListener(type,fn){const i=listeners.findIndex(l=>l.type===type&&l.fn===fn);if(i>=0)listeners.splice(i,1);},
    emit(type,extra={}){return dispatch(el,type,extra);},click(){if(!el.disabled)dispatch(el,'click',{detail:0});},
    appendChild(child){if(child.parentNode){const siblings=child.parentNode.children;siblings.splice(siblings.indexOf(child),1);}child.parentNode=el;el.children.push(child);if(el.id==='items'&&child.streamxKind==='item'&&!firstView){firstView=true;if(options.onFirstView)options.onFirstView(calls);}return child;},
    contains(node){for(let n=node;n;n=n.parentNode)if(n===el)return true;return false;},
    setAttribute(key,v){if(key==='class')el.className=v;else el[key]=v;},getAttribute(key){return key==='class'?el.className:el[key];},removeAttribute(key){if(key==='src')el.src='';else delete el[key];},
    querySelectorAll(selector){const result=[];function visit(n){for(const c of n.children){if(matches(c,selector))result.push(c);visit(c);}}visit(el);return result;},
    querySelector(selector){return el.querySelectorAll(selector)[0]||null;},
-   focus(){if(!el.disabled&&document.documentElement.contains(el))document.activeElement=el;},
+   focus(){if(!el.disabled&&document.documentElement.contains(el)){document.activeElement=el;}}
+   ,cloneNode(){const clone=element(tag);clone.src=el.src;return clone;},
    pause(){el.pauseCalls++;el.paused=true;},play(){el.playCalls++;el.paused=false;return Promise.resolve();},load(){el.loadCalls++;},
    getBoundingClientRect(){const i=el.streamxIndex||0;return el.rect||{left:el.streamxKind==='item'?300:0,top:100+i*100,width:100,height:60};}
   };
@@ -52,7 +54,7 @@ function harness(options={}){
  const docRoot=element('html'),body=element('body');docRoot.appendChild(body);
  document={listeners:[],documentElement:docRoot,body,activeElement:body,createElement:element,
   getElementById(id){return docRoot.querySelector('#'+id);},querySelectorAll:s=>docRoot.querySelectorAll(s),querySelector:s=>docRoot.querySelector(s),
-  addEventListener(type,fn,capture=false){this.listeners.push({type,fn,capture});}};
+  addEventListener(type,fn,capture=false){this.listeners.push({type,fn,capture});},removeEventListener(type,fn){const at=this.listeners.findIndex(l=>l.type===type&&l.fn===fn);if(at>=0)this.listeners.splice(at,1);}};
  // Parse only public HTML; scripts are never executed from markup.
  const html=fs.readFileSync('index.html','utf8'),stack=[body];let skip=false;
  for(const m of html.matchAll(/<!--[^]*?-->|<\/?[a-zA-Z][^>]*>/g)){
@@ -66,32 +68,34 @@ function harness(options={}){
  // text produced by app.js and public IDs/attributes, not a layout/browser claim.
  const mirror={failRead:false,failWrite:false,getItem(k){if(mirror.failRead)throw Error('synthetic-sensitive-error');return store.get(k)||null;},setItem(k,v){if(mirror.failWrite)throw Error('synthetic-sensitive-error');writes.push([k,v]);store.set(k,v);}};
  const context=vm.createContext({document,window:null,Promise,URLSearchParams,indexedDB:db,IDBKeyRange:db.keyRange,localStorage:mirror,
+  Image:function(){const img=element('img');images.push(img);if(!options.manualImages)queueMicrotask(()=>{if(img.onload)img.onload();});return img;},
   Date:class extends Date{static now(){return Date.now()+offset;}},
   fetch(url){requests.push(url);return options.fetch?options.fetch(url):Promise.resolve({ok:true,text:async()=>makePlaylist(10)});},
   setTimeout(fn,delay){const timer=setTimeout(()=>{timers.delete(timer);if(!closed)fn();},delay);timers.add(timer);return timer;},
   clearTimeout(timer){timers.delete(timer);clearTimeout(timer);}});
  context.window=context;
- for(const name of ['m3u-parser','catalog','idb-store','catalog-repository','catalog-browser'])vm.runInContext(fs.readFileSync('js/'+name+'.js','utf8'),context);
+ for(const name of ['performance-metrics','m3u-parser','catalog','idb-store','catalog-repository','list-data','virtual-list','catalog-browser','logo-loader','remote-controller','playback-ui'])vm.runInContext(fs.readFileSync('js/'+name+'.js','utf8'),context);
  const create=context.StreamXRepository.create;
  context.StreamXRepository.create=function(input){const repo=create({...input,...options.repoOptions});
-  for(const method of ['init','sync','getActive','getMetadata','getConfiguration','claimBootstrap','getGroups','getGroup','query','getById','getLiveGroup','setLiveGroup','cleanup']){
+  for(const method of ['init','sync','getActive','getMetadata','getConfiguration','claimBootstrap','getGroups','getGroup','query','readWindow','getAdjacent','getPosition','getById','getLiveGroup','setLiveGroup','cleanup']){
    const original=repo[method];repo[method]=function(...args){calls.pending++;calls.methods[method]=(calls.methods[method]||0)+1;const cb=args.pop();return original(...args,(...result)=>{calls.pending--;if(options.onCall)options.onCall(method,result[0]);cb(...result);});};
   }return repo;
  };
  if(options.beforeStart)options.beforeStart(context);
  // Explicit allow-list; no private config file is read or executed.
- const source=fs.readFileSync('app.js','utf8').replace(/\}\)\(\);\s*$/,'window.__testState=state;window.__testRepo=repository;window.__testAPI={setView:setView,render:render,cancel:cancelSync,busy:function(){return startupBusy||!!syncRun||xtreamBusy;},view:function(){return localSnapshot;}};\n})();');
+ const source=fs.readFileSync('app.js','utf8').replace(/\}\)\(\);\s*$/,'window.__testState=state;window.__testRepo=repository;window.__testAPI={setView:setView,render:render,cancel:cancelSync,busy:function(){return startupBusy||!!syncRun||xtreamBusy||searchTimer!==null||!!reading||!!pendingLocal||!!(playback&&playback.stats().reading)||!!(playback&&playback.stats().pending)||!!(playback&&playback.stats().zapping);},view:function(){return localSnapshot;},lists:{items:itemList,groups:groupList},playback:playback,remote:remote,logos:logos,cache:function(){return dataSource.stats();}};\n})();');
  vm.runInContext(source,context);
- const api={db,store,mirror,requests,writes,context,document,calls,state:context.__testState,repo:context.__testRepo,
-  el:id=>document.getElementById(id),items:()=>document.getElementById('items').children.filter(e=>e.tagName==='BUTTON'),
-  start(url){document.getElementById('playlist-url').value=url;document.getElementById('load-playlist').click();},
+ const api={db,store,mirror,images,requests,writes,timers,context,document,calls,state:context.__testState,repo:context.__testRepo,
+  el:id=>document.getElementById(id),items:()=>document.getElementById('items').children.filter(e=>e.tagName==='BUTTON'&&!e.disabled),groups:()=>document.getElementById('category-list').children.filter(e=>e.tagName==='BUTTON'&&!e.disabled),
+  // An explicitly separate manual test action, outside a prior OK's click tail.
+  start(url){offset+=1300;document.getElementById('playlist-url').value=url;document.getElementById('load-playlist').click();},
   key(code,extra={}){return dispatch(document.activeElement,'keydown',{keyCode:code,...extra});},
   up(code=13,extra={}){return dispatch(document.activeElement,'keyup',{keyCode:code,...extra});},
-  pointer(el){dispatch(el,'mousedown',{detail:1});return dispatch(el,'click',{detail:1});},
+  pointer(el){const down=dispatch(el,'mousedown',{detail:1});if(!down.defaultPrevented&&el.focus)el.focus();return dispatch(el,'click',{detail:1});},
   nativeClick(el){return dispatch(el,'click',{detail:0});},advance(ms){offset+=ms;},
   respond(fn){options.fetch=fn;},
   async settle(){let stable=0;await until(()=>{if(!context.__testAPI.busy()&&calls.pending===0){stable++;return stable>=3;}stable=0;return false;},options.waitMs||30000);},
-  close(){context.__testRepo.close();closed=true;for(const timer of timers)clearTimeout(timer);timers.clear();}
+  close(){context.__testAPI.remote.destroy();context.__testAPI.playback.destroy();context.__testAPI.logos.destroy();context.__testRepo.close();closed=true;for(const timer of timers)clearTimeout(timer);timers.clear();}
  };return api;
 }
 module.exports={harness,until,tick};

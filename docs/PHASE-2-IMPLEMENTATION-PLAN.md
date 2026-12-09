@@ -1,0 +1,452 @@
+# Phase 2 – Kompakte Gruppenoberfläche, virtuelle Listen und TV-Bedienung
+
+Stand: 08.12.2026. **Technischer Plan, noch keine Implementierung.** Grundlage ist
+der [Phase-1-Abschluss](PHASE-1-FINAL-REPORT.md) mit ausdrücklicher Risikoakzeptanz
+des Projektinhabers. Maßgeblicher Quellcheckpoint: `5e60efe`, StreamX 1.1.0.
+
+## 1. Scope, Bestandsschutz und Voraussetzungen
+
+Ziel: klassische kompakte Oberfläche, horizontale Hauptnavigation Live TV / Filme /
+Serien, vertikale echte Gruppen und kompakte virtuelle Eintragslisten; anschließend
+Vollbild mit kleinen Sender-/Gruppen-Overlays und zentraler Samsung-Smart-Remote-
+Bedienung. Live TV bleibt Startansicht, letzte gültige Live-Gruppe bleibt Präferenz.
+Kein EPG, Framework, zusätzliches Privileg oder neue Abhängigkeit.
+
+Verbindlich erhalten bleiben Datenbank `streamx-catalog-v1`, Schema 1, Recordformat 1,
+Stores/Indizes und bestehende Datensätze, `stableId`, `groupId`, kanonische Sequenzen,
+aktive/vorherige Generation samt zugehöriger URL, Bootstrap-Marker und Präferenzen.
+App `StrmX2026A.StreamX`, Package `StrmX2026A`, Widget `http://streamx.local/streamx`,
+Profil `tv-samsung` und `required_version="4.0"` bleiben erhalten. Keine Löschung,
+Neuinitialisierung, Schemaerhöhung oder Neuimportpflicht als UI-Migration.
+
+Parser, M3U/M3U Plus, atomarer Commit, Prepare-vor-Publish, manuelle Synchronisierung,
+URL-Spiegel und bereits vorhandene Xtream-/Episodenfunktionen bleiben kompatibel.
+Ein Katalogwechsel darf weder laufendes Video neu laden noch alte Ansichtsantworten
+nachträglich sichtbar machen. Unvollständige Kandidaten bleiben unsichtbar.
+
+**Nicht Teil dieser UI-Umsetzung:** isolierte Phase-1-Version 1.1.1, Bootstrap-
+Reparatur, Abschwächen/Überspringen der Startvalidierung, neue Speicherstrategie,
+Wiederaufnahme von SDB-/Crash-/UnlimitedStorage-Experimenten oder eine behauptete
+Ursachenbehebung der 15+-Sekunden-Startzeit. Instrumentierung wird vorbereitet,
+nach UI-Optimierung ausgewertet; weiterführendes Tuning folgt separat.
+
+## 2. Tatsächlicher Ausgangscode und Layoutanalyse
+
+Die folgenden Zeilen beziehen sich auf den genannten Checkpoint. Es gibt keine
+neuen TV-Screenshots, gemessenen CSS-Viewportwerte oder Elementrechtecke. Daher sind
+Quellbefunde von Hypothesen zum gemeldeten fehlerhaften TV-Layout zu trennen.
+
+| Quelle | Nachweisbarer Quellbefund | Mögliche TV-Auswirkung / geplante Prüfung |
+| --- | --- | --- |
+| `index.html:26`, `styles.css:102`, `styles.css:127` | Hauptnavigation sitzt in einer linken Sidebar; Body-Inhalt ist ein Dreispalten-Grid. Hauptnavigation ist vertikal. | Entspricht nicht der nun gewünschten horizontalen Navigation. Das ist eine belegte Strukturabweichung, kein Beweis für einen CSS-Enginefehler. |
+| `styles.css:107`, `styles.css:600`, `styles.css:609` | Unterschiedliche Mindestbreiten/Breakpoints; Full-HD-Regel erst bei CSS-Breite ≥1600 und Höhe ≥850. Physische Panelauflösung ist nicht automatisch CSS-Viewport. | Falsche Größenannahme kann andere Regeln aktivieren, Texte umbrechen oder Listenfläche verkleinern. Tatsächliche `innerWidth/innerHeight`, aktiven Breakpoint und Rechtecke messen, keine fest behauptete 1920er-CSS-Breite. |
+| `styles.css:24`, `styles.css:191`, `styles.css:212` | `#app` hat Mindesthöhe 720; Kopfzeile, Titel/Suche, Status und Pager beanspruchen Platz; Root hat `overflow:hidden`. | Bei kleinerer nutzbarer Höhe oder Umbruch können Controls abgeschnitten sein. Im Quellcode bedingtes Risiko, am TV noch nicht lokalisiert. |
+| `styles.css:236`, `styles.css:262`, `styles.css:629` | Horizontale Gruppenleiste, zweispaltige Karten und bis 118 px hohe Zeilen, 82-px-Logos bei Full-HD-Regel. | Wenige sichtbare Sender und Platzkonkurrenz; kein klassischer kompakter Einspalten-Senderbrowser. |
+| `styles.css:50`, `styles.css:585` | Generische `gap`-Angaben und zusätzliche Flex-Marginalabstände existieren parallel; Grid hat `grid-gap`-Fallbacks. | Je nach unterstütztem Teilumfang andere Abstände; bei Unterstützung beider Mechanismen auch doppelte Abstände möglich. Nicht als gemessene TV-Ursache behaupten. Neue Basis verwendet genau einen konservativen Abstandspfad. |
+| `styles.css:242`, `styles.css:272` | Scrollbar-Sonderregeln, Fokusrahmen/Boxshadow nahe Scrollrändern, mehrere verschachtelte Flex-/Grid-/Overflow-Flächen. | Teilweise ignorierte Kosmetik, Clipping oder falsche Scrollhöhe möglich; reale Rechtecke und Scroll-/Fokusränder prüfen. Nicht pauschal Grid als nicht unterstützt erklären. |
+| `app.js:58`, `app.js:66`, `app.js:105` | Künstliches „Alle“ im lokalen und Session-Rendering; Nullgruppe erlaubt medientypweiten Bereich. | Sammelgruppe einschließlich ihres UI-Nullpfads in allen Medien-/Overlay-/Sessionansichten entfernen; Daten/Einträge nicht löschen. |
+| `app.js:76`, `app.js:92`, `js/catalog-browser.js` | Pro Ansicht bis 100 Sender und 50 echte Gruppen; Container werden geleert und komplett neu befüllt. Jeder neue Sender erhält beim Einfügen sofort sein Logo-`src`. | Bereits begrenzt, aber keine viewportbasierte Virtualisierung oder echtes verzögertes Logo-Laden. Suche/Bereich/Seite baut beide Listen erneut auf. |
+| `app.js:105` | Xtream-/Episodenpfad filtert und rendert Sessionlisten vollständig im RAM. | Dort ist DOM-Wachstum weiterhin unbeschränkt. Gemeinsamer Fensteradapter muss auch diese Pfade abdecken, ohne den Anbieterimport neu zu entwerfen. |
+| `app.js:224`, `app.js:225`, `index.html:80` | Jeder Pfeil sammelt Fokusziele und liest Geometrie aller Kandidaten; Video besitzt native Controls und einen eigenen Pfeilpfad. | Fokus hängt von Layout/Scrollposition ab; native Controls konkurrieren mit zukünftigen Overlays. Semantische Zonen statt globalem Geometriescan. |
+
+Samsung dokumentiert Grid Level 1 für Tizen 4.0. Aus der M56-Zahl allein folgt
+deshalb **kein nachgewiesener genereller Grid-Ausfall**. Konkrete Geometrie und
+Featureverhalten sind später am Gerät zu erfassen. Eine neue einfache Flex-/Block-
+Basis wird wegen der überschaubaren zwei Listen gewählt, nicht als vorgetäuschter
+Nachweis einer einzigen alten Fehlerursache. Siehe Quellen in Abschnitt 10.
+
+### Abgrenzung zur Startverzögerung
+
+`app.js:152` initialisiert seriell `init → getActive → getConfiguration → getLiveGroup`
+und die erste begrenzte Ansicht. `catalog-repository.js:115` prüft Inhalte in
+250er-Abschnitten und anschließend Gruppen einschließlich Indexzählungen;
+`getActive` startet diese Prüfung ausdrücklich neu. Bei 74.799 Einträgen sind allein
+rund 300 Eintragsabschnitte nötig, zuzüglich anderer Arbeit. Das ist ein belegter
+linearer Startanteil, **kein Nachweis**, dass er die gemeldeten 15 Sekunden dominiert.
+Danach können Abfragen, DOM, Layout, Bilddekodierung und Wartung weitere Zeit kosten.
+Die numerische Nähe zum 15-s-Speicherzeitlimit beweist ebenfalls keinen Timeout.
+
+## 3. Zieloberfläche und Zustände
+
+Basislayout: schmale obere Leiste mit horizontalen Tabs, Einstellungen und kurzem
+Status; darunter links vertikale Gruppenliste, rechts kompakte einspaltige
+Sender-/Medienliste. Keine dekorative Bibliotheks-Sidebar und keine große leere
+Playerkarte als Voraussetzung für Navigation. Ruhiger dunkler Hintergrund, kurze
+Texte, klarer Fokus und getrennte Markierung des spielenden Senders. Zeilenhöhe als
+explizite Konfiguration zunächst 48–56 CSS-px, am TV auf Lesbarkeit prüfen.
+
+Flex-/Blockbasis mit `min-width:0`, `min-height:0`, eindeutigen Scrollcontainern und
+expliziten Rändern. Kein Flex-gap, `inset`, `place-items`, Container Queries,
+Subgrid oder browserabhängiges Smooth-Scrolling als Voraussetzung. Basissicht
+auch ohne optionale CSS-Variablen-/Featurepfade benutzbar. 1280×720 und 1920×1080
+sind Host-Prüfgrößen; tatsächliche TV-CSS-Geometrie gesondert notieren.
+
+Ein Videoelement behält seinen permanenten DOM-Elternknoten. UI-Moduswechsel ändern
+nur Klassen/Layer und Größen, weder `src`, `currentTime`, `load()` noch `play()`.
+„Vollbild“ bedeutet zuerst App-Viewport mit absolut positioniertem Player und
+ausgeblendeter Bibliothek, keine Voraussetzung für die Browser-Fullscreen-API.
+Native Video-Controls dürfen zentrale Tasten nicht parallel verarbeiten; deren
+Ersetzung durch getestete minimale Play/Pause/Stop-Bedienung erfolgt erst in Paket B.
+
+Zustände trennen: `browse` (Medientyp/Gruppe/Suche/Fenster), `playback` (spielender
+Deskriptor und Gruppenanker), `focus` (Zone/logische Identität), `overlay` und
+`sync` (bestehende Operation). Eine Fokusbewegung bestätigt weder Gruppe noch Sender.
+Overlay-Zeitablauf pausiert während Navigation/Abfrage/Dialog; Fokus fällt vor dem
+Ausblenden kontrolliert auf die noch gültige Vollbildzone zurück.
+
+**Gruppenvertrag:** Kein Sammelschalter „Alle“, kein Nullgruppen-Fallback auf eine
+Gesamtliste in UI-Abfragen, auch nicht bei Filmen, Serien, Xtream und Overlays.
+Erste nichtleere echte Gruppe nach kanonischer Reihenfolge ist Fallback. Ohne
+Gruppen: leerer Zustand mit erreichbaren Tabs/Einstellungen. Einträge ohne Kategorie
+bleiben in ihrer bestehenden Fallback-Inhaltsgruppe sichtbar. Keine Records oder
+echten Gruppen nur wegen eines gleichlautenden Anbieternamens aus dem Katalog
+entfernen; die künstliche Aggregation wird abgeschafft, keine Inhaltsmigration.
+
+Suche gilt für die ausdrücklich ausgewählte Gruppe des aktuellen Medientyps. Beim
+Gruppenwechsel Suchtext erhalten und neu in dieser Gruppe auswerten; klar anzeigen,
+dass dort gesucht wird. Null Treffer ersetzen keine Gruppe. Vollbild-Zapping folgt
+der ausgewählten Gruppe in kanonischer Reihenfolge, unabhängig von Suchfilter und
+gerade geladenem Fenster. Kein Sprung in andere Gruppen, kein Wrap am Listenende;
+Grenzmeldung statt Retune. Nach Gruppenbestätigung bleibt das Video unverändert.
+Gehört der spielende Sender nicht zur neuen Gruppe, erst bewusst einen Sender
+bestätigen; Up/Down öffnet solange die Gruppen-Senderliste statt einen fremden
+Anker oder heimlich den ersten Sender zu benutzen.
+
+## 4. Daten-, Modul- und API-Verträge
+
+Neue Module bleiben ES5/Callback-basiert, ohne Produktionsabhängigkeiten. Namen sind
+Planvorschläge, nicht bereits vorhandene Exporte. Bestehende Repositorymethoden und
+Antwortformen bleiben unverändert. Erweiterungen sind additiv und rein lesend.
+
+| Schnittstelle / Modul | Verbindlicher Vertrag |
+| --- | --- |
+| Vorhandenes Repository | `init`, `getActive`, `getMetadata`, `getGroup(s)`, `getById`, `query`, `sync`, `getConfiguration`, `get/setLiveGroup`, `cleanup`, `close` bleiben kompatibel. `query` bleibt Keyset-basiert, limit ≤250, scanLimit ≤1000, leere Trefferseite mit `done:false` möglich. Keine Vollvalidierung bei jeder Pfeiltaste. |
+| Neue additive `readWindow(options,cb)` | `kind:'entries'|'groups'`, `catalogId`, `type`, echte `groupId` für Entries, `anchorSequence` (null für Richtungsanfang), `direction:'next'|'prev'`, `limit`, `scanLimit`, optional `search` nur für Entries. Strikt exklusiver Anker; Antwort `{catalogId,items,nextAnchor,done,scanned,direction}`. `items` immer in kanonisch aufsteigender Reihenfolge; `nextAnchor` ist letzte tatsächlich gescannte Position in Leserichtung, auch bei leerer Suchseite. `done` gilt nur für diese Richtung. Alte `query`-Semantik nicht umdeuten. |
+| Umsetzung `readWindow` | Bestehende `byGroup`-/`byGroupOrder`-Indizes, gebundene KeyRanges und Cursor `next`/`prev`; bei rückwärtigem Lesen nur begrenzten Antwortbatch umdrehen. Ein Vorgriff fürs Richtungsende, kein erneutes Vollzählen. Gleiche aktive Paar-/Generationsprüfung und sichere Fehler wie bestehende Abfragen. Kein Schemawechsel und kein `getAll`/`continuePrimaryKey` vorausgesetzt. Vor Nutzung Cursor-Richtung im Hostmodell ergänzen und nativ regressionsprüfen. |
+| Neues `getAdjacent(options,cb)` | Aktive Generation, `type:'live'`, echte Gruppe, `stableId` des Ankers, Richtung. Identität und Gruppenzugehörigkeit prüfen, dann streng vor/nach Sequenz über vorhandenen Index höchstens einen Nachbarn lesen. Ergebnis `{catalogId,item:null|record,boundary}`. Fehlender/veralteter Anker ist eigener fester Fehler; niemals als Gesamtliste oder automatischer Gruppenwechsel behandeln. |
+| Prepare-Capability | Wenn neue Fensterabfrage dort benötigt wird, dieselbe additive rein lesende Methode an validierter Preview mit bestehender Lease-/Revision-/Lebensdauerprüfung anbieten. Kein Rückgriff auf Active zur Kandidatenvorbereitung. Nach Commit/Abort geschlossen; alte Nutzer bleiben kompatibel. |
+| `list-data.js` | Einheitliche `open(context)`, `readWindow(request,cb)`, `adjacent(request,cb)`, `cancel(token)`, `dispose()`. Kontext enthält Generation, Medientyp, echte Gruppe, Suchrevision. Read-only Adapter für Repository bzw. vorhandene Xtream-/Episodenarrays. Abbruch verwirft logisch späte Antworten, behauptet keinen nativen Request-Abbruch. |
+| `virtual-list.js` | `setContext`, `setWindow`, `move`, `focusKey`, `resize`, `destroy`. Behält logische Auswahl/Anker unabhängig von DOM-Knoten. Wiederverwendete Zeile erhält Bindungsrevision; alte Handler dürfen neuen Eintrag nicht versehentlich bestätigen. Keine ungeprüfte HTML-Injektion. |
+| `remote-controller.js` | Eine Aktivierungsroute für Tabs, Gruppen, Sender, Suche/Settings, Overlays, Messansicht und Sync/Abbruch. Erfasster Gesture-Token + semantisches Ziel + Bindungsrevision + Kontext. Automatisches Fokussieren aktiviert nie. |
+| `playback-ui.js` | Overlay-/Moduszustand und Nachbarabfrage; eigentliche bestehende Wiedergabe nur nach bewusst bestätigter Sender-/Medienaktion. Serialisierte/überholbare Zappinganfragen verhindern späten Wechsel zum alten Nachbarn. Video-Lebenszyklus bleibt separat. |
+| `logo-loader.js` | `request(key,url,binding,cb)`, `release(binding)`, `clearContext()`, `destroy()`, nur interne Daten. Zähler/Fehlercodes statt URL-Logging. Regeln in Abschnitt 5. |
+| `performance-metrics.js` | `begin(phase)`, `end(handle,fixedOutcome,counters)`, `snapshot`, `clear`. Phasen-/Zähler-Positivliste statt beliebiger Records/Exceptions. Keine DB-/Konfigurationsschreiboperation. Regeln in Abschnitt 7. |
+
+Ein neuer Generationstoken invalidiert alle alten Fenster, Seitenanker, Suchantworten
+und Vorabladungen. Spielender Deskriptor bleibt davon unabhängig. Benutzerabsicht
+während Sync wird vor/nach Commit mit aktueller Revision reconciliert. Keine
+Aufweichung von Prepare-Fehlern oder Wiedergabeschutz zugunsten schneller Darstellung.
+
+Xtream-Adapter darf bestehende Sessiondaten einmal kooperativ nach Gruppen/Typen
+indizieren; keine wiederholten Vollfilter pro Taste oder zweite vollständige
+Recordkopie. Der vorhandene volle Anbieterantwort-/Sessionarray wird dadurch nicht
+zu einem Streamingimport. Diese verbleibende RAM-Grenze separat ausweisen.
+
+## 5. Virtualisierung, Abfragen und Logos
+
+Startbudgets (Implementierungsgrenzen für Tests, keine gemessenen TV-Optimalwerte):
+
+- Höchstens **40 Sender-/Medienzeilen und 24 Gruppenzeilen je gemounteter Liste**,
+  einschließlich sichtbarem Bereich und Puffer. Bibliothek und Overlays teilen die
+  Komponenten; verdeckte Listen lösen ihre Pools oder bleiben innerhalb einer
+  globalen Grenze von **80 Eintrags- und 48 Gruppenzeilen**. Feste UI-Controls
+  separat zählen; auch detached Altansichten dürfen nicht unbegrenzt anwachsen.
+- Datenfenster: maximal drei Seiten à 100 Einträge je aktivem Kontext, insgesamt
+  höchstens **600 gecachte Eintragsreferenzen**, **150 Gruppenmetadaten** und 32
+  Rücksprunganker. Kein vollständiger Senderarray für Repositorygruppen. LRU und
+  Kontext-/Generationsinvalidierung sind Teil der Abnahme, nicht nur Hinweise.
+- Ein Demand-Read und höchstens ein Prefetch pro Listencontroller; global höchstens
+  zwei gestartete Listenreads. Tastennavigation innerhalb des Puffers braucht keine
+  Repositoryabfrage. Bei laufendem Read nur neuesten Bedarf vormerken, keine Queue
+  für jede Repeat-Taste; alte Antwort darf keinen neuen Kontext überschreiben.
+- Feste Zeilenhöhe und logische Position, Puffer etwa eine zusätzliche Bildschirm-
+  höhe ober-/unterhalb, gekappt durch Poollimit. Keyset-Fenster nachführen; Fokus
+  vor Recycling des fokussierten Knotens auf gültigen gebundenen Nachfolger setzen.
+  Bei unbekannter Suchtrefferzahl keine erfundene Gesamthöhe/-trefferzahl anzeigen.
+- Keine unbeschränkte globale Scrollbar mit behauptetem O(1)-Random-Seek planen:
+  globale Sequenzen sind innerhalb einer Gruppe nicht lückenlos. Ankerbasiertes
+  Fenster, Up/Down und begrenzte Abschnittsschritte sind der Primärpfad. Beliebige
+  weite Sprünge benötigen später eigene begrenzte Cursorarbeit und ehrlichen
+  Ladezustand, niemals versteckten Vollscan pro Taste.
+- Neue Gruppe: Cache prüfen, sonst kleine erste Seite, keine neue aktive Vollprüfung.
+  Gruppenmetadaten nur bei Typ-/Generationswechsel neu lesen. Suche zunächst
+  150–250 ms entprellen; `input`/IME nicht unterdrücken. Sparse Suchabschnitte mit
+  Yield fortsetzen und Fortschritt/Abbruch zulassen; kein „keine Treffer“ vor `done`.
+
+Logos erst nach kurzer stabiler Fensterlage, zuerst sichtbare Zeilen, danach kleiner
+Puffer; höchstens **drei eigene parallele Ladevorgänge**, Queue höchstens 40 und
+LRU höchstens **64 Logo-Einträge** über Bibliothek und Overlays gemeinsam.
+Gleiche Logoquelle zusammenfassen, Fehler für die Sitzung begrenzt negativ cachen,
+keine automatischen Endlosschleifen. Gruppenwechsel entfernt nicht mehr benötigte
+Queueeinträge; späte Bildereignisse prüfen Kontext und Bindungsrevision.
+
+`Image`/`img` plus `load/error` und bestehende DOM-/Timerfunktionen; kein
+`loading="lazy"`, IntersectionObserver, Fetch-Blob-/Canvascache, Service Worker oder
+persistenter Bildspeicher als Voraussetzung. Zeilen besitzen feste Logogröße, damit
+Bildankunft keine Layoutverschiebung auslöst. Beim Evict Handler/Referenzen lösen,
+DOM-Bild bei Recycling entfernen, Fallbackbuchstabe/-symbol sofort verfügbar.
+
+Ein Bildtimeout beweist keinen Netzwerkabbruch. Slot nicht blind freigeben und
+unbegrenzt weitere hängende Requests erzeugen: bis Terminalereignis mitrechnen bzw.
+bei drei blockierten Slots Nachladen für diese Sitzung aussetzen und Fallbacks
+behalten. Browser-HTTP-/Dekodiercache und große Anbieterdateien lassen sich durch
+64 Einträge nicht auf eine garantierte Bytezahl begrenzen; RAM/Netzabbruch unbekannt
+lassen. Kein Proxy, keine Zugangsdatenlogs und kein Quotaexperiment.
+
+## 6. Zentrale Smart-Remote- und Fokusregeln
+
+Basis: Steuerkreuz 37–40, OK 13 und Zurück 10009; optionale Medienkeys nur über
+bestehende defensive Registrierung. Keine Pflicht für Farbtasten/Ziffern, die eine
+Smart Remote nicht direkt bietet. Keynamen ergänzen, Keycodes bleiben ausreichend.
+
+| Zone | Pfeile / OK / Zurück |
+| --- | --- |
+| Hauptnavigation | Links/rechts verschiebt Fokus zwischen Live TV, Filme, Serien; OK bestätigt Bereich; unten geht zur gemerkten gültigen Listenposition. Fokus allein wechselt keinen Bereich. |
+| Gruppenliste | Oben/unten bewegt logisch; OK bestätigt Gruppe, speichert bei Live die echte Präferenz; rechts führt zur aktuellen Senderliste. Am oberen Ende ist die Hauptnavigation erreichbar. |
+| Sender-/Medienliste | Oben/unten virtualisiert; links zur Gruppenliste; OK spielt den bestätigten Sender im Vollbild bzw. führt die bisherige Film-/Serienaktion aus. Leere Listen lassen Gruppen/Tabs/Einstellungen erreichbar. |
+| Vollbild Live | Up/Down vorheriger/nächster Sender nur mit gültigem Anker in ausgewählter Gruppe; OK öffnet Senderoverlay, links Gruppenoverlay. Grenzen ohne Wrap; abweichende neue Gruppe erfordert erst Senderbestätigung. |
+| Senderoverlay | Up/Down Fokus, OK bewusst retunen und Overlay schließen; links Gruppenoverlay. Zurück schließt nur oberste Ebene und hält Video unverändert. |
+| Gruppenoverlay | Up/Down Fokus; OK bestätigt neue Gruppe und öffnet deren Senderliste, ohne Video neu zu laden. Zurück stellt vorigen Overlay-/Fokuskontext her. |
+| Settings/Suche | Modalbesitz hat Vorrang; native Eingabe/IME einschließlich Enter/Backspace erhalten. Zurück schließt oberste Eingabe-/Dialogebene, kein zufälliger Sync-Abbruch. Sync-/Abbruchaktionen bleiben erreichbar. |
+
+Priorität: Dialog/Eingabe → aktives Overlay → Vollbild → Bibliothekszone. Kein
+zusätzlicher Video-/DOM-Handler darf dieselbe Bestätigung parallel ausführen.
+Medienkeys bleiben explizite Play/Pause/Stop-Aktionen; Overlay öffnen/schließen,
+Gruppennavigation und Bibliotheksrückkehr verändern die Videoquelle nicht.
+
+Ein OK-Keydown erfasst semantisches Ziel und dessen Bindung **vor** einer Aktion.
+Weitere keydowns derselben Geste und nachlaufende native Clicks werden auch nach
+Fokuswechsel/Recycling verworfen. `preventDefault` nur für selbst verarbeitete
+Aktionen, keine zweite native Buttonaktivierung; Pointer läuft durch dieselbe
+Route. Interne Einzelaktivierung darf nicht vom eigenen Clickguard verschluckt werden.
+Keyup beendet die Geste, Click-Nachlauf bleibt begrenzt unterdrückt. Fehlendes/
+verspätetes keyup braucht Ruhezeit-/Repeat-Fallback und eine dokumentierte Grenze:
+technisch identische Ereignisfolgen sind nicht zuverlässig als neue/alte Geste
+unterscheidbar. Kein Versprechen perfekter Entdopplung aller denkbaren TV-Folgen.
+
+Pfeilrepeat weiter zulassen, aber überholte Bewegungsbedarfe bündeln und niemals
+als OK interpretieren. Beim Async-Rand fokussierte Zeile behalten und Laden melden;
+kein Sprung auf inzwischen anders gebundenen Button. Kein globaler Geometriescan
+pro Taste. Layoutmessung nur beim Resize/Zeilenwechsel mit gebündeltem Read.
+Fokusziele als Zone + interne Identität/Anker, nicht nur DOM-Referenz, führen.
+Deaktivierung, Kontextwechsel und Auto-Hide haben definierten sichtbaren Nachfolger.
+Diese internen IDs dürfen wegen möglicher URL-Inhalte nicht in Diagnoseausgaben.
+
+## 7. Getrennte Performanceinstrumentierung
+
+Instrumentierung in Paket A vorbereiten, während B unverändert mitführen und erst
+nach gemeinsamer UI-Optimierung in C für Ursachenbewertung verwenden. Keine parallele
+Bootstrap-Reparatur oder Startvalidierungsänderung, sonst wäre der Vergleich unklar.
+
+| Messbereich | Start / Ende | Aussage und Einschränkung |
+| --- | --- | --- |
+| Frühester App-Marker | Erstes ausführbares öffentliches JS vor Appinitialisierung; optional DOM-ready gesondert | TV-App-Launch bis JS liegt außerhalb dieses Markers. Ein bereits angehängter Inspector sieht frühen Start nicht zwingend. Manueller Launchzeitpunkt separat. |
+| DB-Öffnung | Vor `indexedDB.open` bis Open-Erfolg/Fehler; Schemaanlage/-prüfung als Unterspan | Native Öffnung nicht mit dem ganzen `repository.init` gleichsetzen. Erfolg erst bei verbindlichem Event/Schemaergebnis, Blocked/Timeout getrennt zählen. |
+| Katalogprüfung | Vor aktiver Inhaltsprüfung bis akzeptiertem Paar; Unterspans Einträge, Duplikatchecks, Gruppen, gegebenenfalls Recovery | Gezählt werden Cursorabschnitte, Records, Requests und Outcome, keine Datensätze/IDs. Für `getActive` Wall-Time messen; kein bloßer Metadata-get als Vollprüfung ausgeben. |
+| Repositoryabfragen | Aufruf bis Callback, je Methodenklasse; Queuewartezeit des UI-Adapters separat | Gruppenauswahl, Fenster/Suche, Nachbar, Präferenz und Wartung unterscheiden. Transaktionsdauer separat vom gesamten API-Aufruf; native I/O-/CPU-Zerlegung ohne Trace unbekannt. |
+| DOM-Rendering | Start Binden/Erzeugen bis Ende gebündeltem Einfügen/Aktualisieren | Pool-/Knoten-/Bildanzahl notieren; kein Paint und keine Bedienbereitschaft nur aufgrund eines angehängten Knotens. |
+| Layoutbeobachtung | Nach DOM-Schreiben einmal gebündelte Rechteckmessung; sofern vorhanden anschließende Frame-Callbacks separat | Geometrieprobe kann Style/Layout erzwingen und enthält JS-Overhead. Kein exakter isolierter Browser-Layout-/Paint-Zeitwert. Echte Layout-/Paintanteile nur mit unterstütztem Inspector-Timeline-Nachweis; sonst unbekannt. |
+| Bedienbereitschaft | Datenfenster gebunden + sichtbarer gültiger Fokus + aktiver Router; erste erfolgreiche Navigation/OK-Reaktion gesondert | Sichtbare Bereitmarke und Eingabe→Fokus-/Aktionslatenz. Logo-/Streambereitschaft nicht als Vorbedingung. Programmatischer Test ist kein menschlicher TV-Nachweis. |
+| Nachlauf | Logoqueue/-dekodierung und Cleanup nach erster nutzbarer Ansicht | Darf nicht heimlich zur Startmessung addiert oder daraus entfernt werden. Überlappungen markieren; Summen verschachtelter Spans sind keine Gesamtzeit. |
+
+Clock: `performance.now()` nur nach Laufzeitprüfung, sonst `Date.now()` mit
+Clock-Bezeichnung und Erkennung rückwärts springender Uhr (Messung ungültig, keine
+negativen oder auf null schöngerechneten Ergebnisse). Framebeobachtung per
+`requestAnimationFrame` nur falls Funktion vorhanden; Timerfallback wird als solcher
+beschriftet und nicht als gemessener Paint gewertet. Keine Voraussetzung für User
+Timing, Long Tasks, PerformanceObserver oder native RAM-/Quota-APIs.
+
+Kleines beobachtendes Metrics-Interface in Adapter/Repository/IDB-Driver optional
+injizieren, standardmäßig minimale Aggregation oder deaktiviert. Hooks dürfen keine
+neuen DB-Requests erzeugen, keine laufende IDB-Transaktion durch Timer/Promise
+auseinanderziehen und weder Commit, Abort noch Lease-Lebensdauer verändern.
+Fehler der Messung beeinflussen kein Produktivergebnis. Vergleich ein/aus prüft
+Aufrufzahlen und Outcomes, Overhead separat messen.
+
+Maximal 256 rohe Spans/Ereignisse im RAM plus feste aggregierte Zähler; Run-ID aus
+unabhängigem Sitzungszähler, keine Ableitung aus URL/Katalog-/Sender-/Gruppen-ID.
+Nur Phasen, Zeiten, feste Fehlercodes, Mengen und unkritische Viewportmaße. Keine
+Namen, Suchtexte, URLs, Tokens, rohe Exceptions, Netzwerkantworten oder persistente
+Diagnoseaufzeichnung. Benutzer öffnet bei Bedarf eine kompakte Messansicht;
+keine Übertragung, keine automatischen CI-Artefakte vom realen TV.
+
+Nach UI-Optimierung: mindestens fünf normale App-Neustarts mit demselben lokalen
+Katalog und festem Ablauf, davon Offlinefälle, erster Lauf separat von Wiederholungen.
+Inspectorstatus, Netzwerkzustand und Clock notieren; Medienstart nicht in Appstart
+vermischen. 1.1.0 hat nur die grobe Beobachtung „15 Sekunden und länger“, keine
+instrumentierte Referenz. Deshalb keine erfundene Vorher/Nachher-Aufteilung und
+kein Beweis, dass eine gemessene Restdauer exakt dieselbe alte Ursache hat.
+Dominante Phase erst aus echten Spans/Trace begründen, sonst Ergebnis „ungeklärt“.
+RAM, freie Kapazität und physische DB-Größe bleiben unbekannt, bis eine tatsächlich
+unterstützte Methode gesondert nachgewiesen ist.
+
+## 8. Drei zusammenhängende Arbeitspakete
+
+Alle Dateinamen unten bezeichnen **erst später zu ändernde/anzulegende Dateien**.
+Dieser Auftrag erstellt nur Dokumente. Wenige Quellpakete bedeuten nicht mehrere
+Pflichtinstallationen; gemeinsame reale Abnahme nach grüner Integration.
+
+### P2-A – Messgrundlage, Datenfenster und kompakte Bibliothek
+
+Umfang: Metrics-Hooks ohne Semantikänderung, additive Window-/Neighbor-Lesemethoden,
+Repository-/Sessionadapter, VirtualList, horizontale Tabs und vertikale Gruppen/
+kompakte Medienlisten ohne Sammelgruppe. Grundfokus nach logischer Position; noch
+keine isolierte neue App-Version. Abhängig nur von unverändertem Phase-1-Bestand.
+
+Dateien: `app.js`, `index.html`, `styles.css`, `js/catalog-browser.js`, nötigenfalls
+`js/catalog-repository.js`/`js/idb-store.js` ausschließlich für additive Reads/Hooks;
+neu `js/list-data.js`, `js/virtual-list.js`, `js/performance-metrics.js`. Passende
+Tests/Modelle, ES5-/Struktur-/Privacyvalidatoren und Release-Positivliste erweitern.
+
+Abnahme: bestehenden Katalog ohne Schreiben/Neuimport anzeigen; alle Medien und
+Fallbackgruppen erreichbar; kein künstliches „Alle“/Nullgruppen-Gesamtergebnis.
+Vorwärts/rückwärts keine Verluste/Duplikate, limit/scanLimit/Cache-/DOM-Budgets aus
+Abschnitt 5 eingehalten. Neue Gruppe ohne Vollscan/Vollvalidierung und ohne alle
+Sender zu laden. Stale-Generation und schnelle Wechsel dürfen nicht neuere UI
+überschreiben. Metriken unterscheiden die Phasen ohne Records/URLs und ohne Änderung
+von Transaktionsrequests oder Commitresultaten. Bestehende Phase-1-Tests bleiben grün.
+
+Automatisiert: 2k/10k/50k/100k synthetisch, zusätzlich synthetische 74.799er-Größe;
+große Einzelgruppe, viele Gruppen, leere Typen, identische Namen/IDs und Duplikate,
+Sparse-Suche, prev/next an Grenzen, Cache-Eviction, 1.000 simulierte Scroll-/Wechsel-
+Schritte mit konstanten Pools, Wiederherstellung gespeicherter echter Live-Gruppe.
+Vorhandene 212 Fälle beibehalten; UI-Assertions bei geplanter „Alle“-/Pagerentfernung
+auf neuen Vertrag umstellen, nicht streichen oder skippen.
+
+### P2-B – Logo-Lebenszyklus, zentrale Remote und Wiedergabe-Overlays
+
+Auf A aufbauen: gemeinsamer Router/Fokusmanager, entkoppelte Wiedergabe-/Gruppenanker,
+Viewport-Vollbild, kleine virtuelle Sender-/Gruppen-Overlays und begrenzter Logo-
+Scheduler. Bestehende Player-/Xtream-Episodenfunktionen integrieren, kein Decoder-
+oder Backendwechsel. Sync/Settings bleiben über dieselbe Aktionsroute erreichbar.
+
+Dateien: `app.js`, `index.html`, `styles.css`; neu `js/remote-controller.js`,
+`js/playback-ui.js`, `js/logo-loader.js`; A-Module gezielt anbinden, keine erneute
+Storageimplementierung. Tests, Host-Eventmodell, Release-/ES5-/Privacychecks ergänzen.
+
+Abnahme: ein OK genau eine beabsichtigte Aktion im unterscheidbaren Ereignismodell,
+Pfeilrepeat ohne Requestflut, sichtbarer Fokus trotz Recycling/deaktivierter Controls,
+Settings/Overlay/Back-Reihenfolge eindeutig. Keine unkontrollierte Dauer-Tastensperre.
+Kein erneutes Video-`src/load/play` bei Overlay-/Gruppen-/Layoutwechsel oder Sync.
+Senderwechsel über Fenstergrenzen ausschließlich innerhalb ausgewählter Gruppe,
+Rand ohne Wrap, alte Nachbarantwort kann neuere Wahl nicht überschreiben. Logo-
+Parallelität/Queue/LRU und Freigabe sämtlicher Timer/Listener/Zeilenbindungen begrenzt.
+
+Automatisiert mit echten DOM-Handlern: einzelne/gehaltene OKs, native Zusatzclicks,
+Fokus-/Bindungswechsel innerhalb einer Geste, fehlendes/spätes keyup, Pointer und
+IME; volle Up/Down/OK/Back-Routen. Kein direkter Aktionsfunktionsaufruf als Ersatz.
+Wiedergabespies prüfen Quellen-/Load-/Play-/Pause-/Positionsänderungen nur bei
+beabsichtigter Wiedergabeaktion. Gruppenwechsel ohne Retune, Beginn/Ende/fehlender
+Anker, Katalogwechsel bei offenem Overlay, Film-/Serien-/Episodenregression und
+Sync-Abbruch aus Dialog. Logos: Race nach Recycling, Fehler-/Timeout/Circuit-Stop,
+keine Quellen außerhalb Sichtfenster/Puffer, gemeinsamer LRU bei zwei Ansichten.
+
+### P2-C – Gemeinsame Integration, Messauswertung und Geräteabnahme
+
+Beide Pakete gemeinsam prüfen, Regressionen korrigieren, neue Module in Release-
+Positivliste/HTML/CI nachweisen und **einen integrierten Kandidaten** für spätere
+gesondert freigegebene Build-/Installationsaktion vorbereiten. Keine automatische
+Version 1.1.1 und kein Build in dieser Planung. Version erst für gemeinsamen
+Phase-2-Kandidaten festlegen; App-/Speicheridentitäten unverändert.
+
+Dateien: ergänzende Integrations-/Ressourcenbudgettests, synthetische Benchmarks,
+`.github/workflows/validate.yml`, Validatoren, `scripts/prepare-release.js`, README
+und zukünftiger Phase-2-Bericht; Produktivkorrekturen nur für nachgewiesene A/B-Fehler.
+
+Automatische Abnahme: gesamte fortgeschriebene 212er-Suite plus neue Fälle, ES5 und
+Syntax aller Produktionsmodule, XML/IDs/Privilegien, Struktur, Datenschutz, genaue
+Release-Dateiliste und Whitespace. Normaler lokaler Start exakt null Playlistrequests,
+vollständige Generation/URL bei allen bisherigen Fehler-/Commitgrenzen; Prefetch und
+Logos dürfen keine Playlist-Synchronisierung verstecken. Keine Fixtures aus realen
+Einträgen. Tatsächliche Remote-CI gesondert prüfen, Modelle nicht als Browser ausgeben.
+
+Erst nach UI-Integration vorhandene Messspans auswerten: UI-/Gruppen-/Tastenlatenz
+von Storage-/Validierungszeit trennen, verbleibende Startursachen mit Evidenz
+einordnen oder unbekannt lassen. Keine zusätzliche Startoptimierung oder Bootstrap-
+Korrektur in C einschleusen. Spätere Änderung daran benötigt eigenen Auftrag und
+Fehlernachweis. Ein schlechtes Messresultat darf nicht durch Weglassen von Arbeit
+oder irreführende Definition der Bedienbereitschaft verbessert werden.
+
+## 9. Gemeinsame tatsächliche TV-Abnahme und Abschlusskriterien
+
+Nach separater Freigabe auf Samsung GQ55Q8FNG/Tizen 4.0, Update ohne Deinstallation
+über bestehenden 1.1.0-Katalog. Einen erfolgreichen Paket-/Autorencheck durchführen,
+keine Zertifikatsänderung oder Datenlöschung. Erneutes `118012` nur als Beobachtung
+festhalten; keine bestätigte Ursachenlösung aus dem bisherigen Neustart ableiten.
+
+1. Vorhandener lokaler Katalog bleibt nach Update nutzbar; kein neuer Bootstrap,
+   keine automatische Playlist-Synchronisierung. App-Neustart und Offline-Start
+   öffnen Live TV mit gültiger letzter Gruppe/Fallback. Zunächst nur Counts/
+   Verhalten, keine privaten Inhalte exportieren.
+2. Horizontale Hauptnavigation, vertikale Gruppen, kompakte Listen, alle Einträge
+   gruppenbasiert erreichbar, kein Sammelschalter. CSS-Viewport/Breakpoints,
+   sichtbare Fokusrechtecke/Scrollenden, lange Texte und Settings auf dem TV prüfen.
+3. Lange Listen/mehrere Gruppen zügig durchlaufen: DOM-/Cache-/Read-/Logobudgets
+   beobachten, kein anhaltendes Wachstum, keine verlorenen oder doppelten Einträge.
+   Medien-/Serien-/Xtreampfad im tatsächlich verfügbaren Umfang separat bestätigen.
+4. Smart Remote: Einzel-/gehaltene Pfeile/OK, neue Geste nach Fokuswechsel, Back,
+   Eingabe/IME, Modalgrenzen, Paging über virtuelle Fenster; keine Doppelaktionen.
+   Native Ereignisfolgen nur begrenzt und ohne Inhaltsdaten beobachten.
+5. Live-Sender vollflächig, Up/Down nur in gewählter Gruppe, Randverhalten, Overlay
+   auf/zu und Gruppenwechsel ohne Quellenwechsel. Film-/Serienwiedergabe bleibt
+   funktional. Fehlender/entfernter Sender braucht bewusste Auswahl, kein Retune.
+6. Bewusster Sync bei laufendem Video, Gruppen-/Such-/Fokusänderungen dabei,
+   erfolgreicher Generationswechsel sowie sicherer kontrollierter Fehler/Abbruch:
+   alter Katalog/URL bleibt vor Commit, nach Commit das passende neue Paar;
+   Overlays/Player laufen ohne Sync-bedingten Neustart weiter. Nur synthetischer
+   Fehlerendpunkt oder sichere Netzunterbrechung, keine absichtliche Quota-Erschöpfung.
+7. Mindestens fünf klar definierte normale Starts und wiederholte Gruppen-/
+   Navigationsaktionen messen. Gesamtstart ab manueller Launchmarke und JS-Phasen
+   getrennt, Inspectorstatus vermerken. Als anfängliche Zielwerte: Navigation im
+   bereits geladenen Fenster ≤100 ms, erste Gruppenansicht ≤500 ms, Overlay aus
+   vorhandenem Fenster ≤200 ms (jeweils Median der definierten Gerätewiederholungen).
+   Ziele sind **keine gemessenen Ergebnisse oder garantierten Maxima**; verfehlte
+   Ziele samt Verteilung/Ausreißern und Ursache dokumentieren. Keine feste neue
+   Startzeit versprechen, solange deren bestimmender Anteil unbekannt ist.
+
+Phase-2-Abschluss verlangt funktionierende Zieloberfläche, eingehaltene messbare
+Budgets, grüne Host-/CI-Regressionen und dokumentierte reale Remote-/Playback-
+Abnahme. Fehlende Geräteevidenz bleibt offen und darf nur mit neuer ausdrücklicher
+Risikoentscheidung akzeptiert werden. Frühere Phase-1-Ausnahmen bleiben sichtbar;
+sie werden nicht automatisch zu bestandenen oder erneut verpflichtenden Probe-Tests.
+Die frühe Startursache darf weiter ungeklärt sein, aber die vorgesehenen Phasen
+müssen getrennt beobachtbar sein. Bootstrap-Restfehler bleibt im separaten Backlog.
+
+### Rückrollpunkt und Risiken
+
+Vergleichs-/Rückrollcheckpoint `5e60efe`, mit den ausdrücklich bekannten 1.1.0-
+Fehlern. UI-/Moduländerungen zusammen zurücknehmen, Persistenz unverändert lassen;
+kein Reset, Schema-Downgrade, Löschen des TV-Bestands oder angenommener WGT-Downgrade.
+Ein späterer Forward-Rollback braucht gleiche Identität/Autor und eine passende
+höhere Version, gesondert freigegeben. Keine Aktion dieses Auftrags.
+
+Hauptrisiken: native Layoutabweichungen, flexible Videolayer, Bilddekodierkosten und
+browserinterner Cache, verzögerte IDB-Antworten, lange Identitätsstrings, fehlende
+native Crash-/Quota-/RAM-Nachweise und schwer unterscheidbare Remote-Gesten.
+UI-Virtualisierung löst nicht automatisch Startvalidierungs-/Flashkosten oder den
+bestehenden Bootstrapkonflikt. Kein falscher Erfolg aus Hostmodellen ableiten.
+
+## 10. Anforderungen und geprüfte Quellen
+
+| Verbindliche Anforderung | Geplanter Nachweis |
+| --- | --- |
+| 1–3 Klassisch kompakt; horizontale Hauptnavigation; vertikale Gruppen/Sender | A, Abschnitt 3, Geometrie-/TV-Abnahme. |
+| 4 „Alle“ entfernen | A; alle Medien-/Session-/Overlaypfade, kein UI-Nullgruppen-Aggregat. |
+| 5 Virtuelle Listen / begrenzter DOM | A; Zahlenbudgets und Langlauf-/Recyclingtests. |
+| 6 Verzögerte Logos / begrenzter Cache | B; Scheduler-/LRU-/Timeouttests. |
+| 7 Effiziente Abfragen / Gruppenwechsel | A; Indexfenster, Read-/Cachegrenzen, keine Vollmaterialisierung. |
+| 8–9 Vollbild, gruppeninterner Wechsel, kompakte Overlays | B; Video-/Neighbor-/Grenz-/Overlaytests und TV. |
+| 10–11 Zentrale Remote, Fokus, Repeat/Entdopplung | B; tatsächliche Handler und Smart-Remote-Abnahme. |
+| 12 Live als Start | A–C; vorhandene Gruppenpräferenz und Null-Playlistrequest-Regression. |
+| 13 Kein EPG | Alle Pakete, Scope-/Releaseprüfung. |
+| 14 Tizen 4.0 / ES5 | Grammatik, konservative Layout-/APIpfade, Featurefallbacks, TV. |
+| 15 Katalog / Phase-1-Verträge erhalten | A–C; gleiche DB-/Recordversion und Identitäten, bestehende Suite, Update ohne Neuimport. |
+
+- [Samsung Web Engine Specifications](https://developer.samsung.com/smarttv/develop/specifications/web-engine-specifications.html): 2018/M56, Grid Level 1 und Featuretabellen. Keine Abhängigkeit von IntersectionObserver oder modernen Timing-/Layout-Erweiterungen; unklare Verfügbarkeit durch konservative Basispfade ersetzen.
+- [Samsung Remote Control](https://developer.samsung.com/smarttv/develop/guides/user-interaction/remote-control.html): TV-Tasten und Smart-Remote-Kontext; tatsächliche Gerätefolgen bleiben zu prüfen.
+- [Samsung Web Inspector](https://developer.samsung.com/smarttv/develop/getting-started/using-sdk/web-inspector.html): ergänzende Laufzeit-/Timelineanalyse, keine durch verspätetes Anhängen erfundene Startupabdeckung.
+- [Phase-1-Implementierungsplan](PHASE-1-IMPLEMENTATION-PLAN.md), [Repositorybericht](PHASE-1-PACKAGE-B-REPORT.md), [Integrationsbericht](PHASE-1-PACKAGE-C-REPORT.md), [D-Review](PHASE-1-PACKAGE-D-REPORT.md): bestehende Verträge und Modellgrenzen.
+
+Dieser Plan und die Quellenprüfung führen keinen Produktivcode, TV-Test, Build,
+Commit oder Push aus. Nächster Schritt ist ein gesondert beauftragtes P2-A, nicht
+eine stillschweigende Umsetzung während der Dokumentation.

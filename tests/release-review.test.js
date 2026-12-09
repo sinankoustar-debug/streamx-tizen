@@ -16,8 +16,8 @@ test('review: a newly playing channel during prepare cannot be replaced by an ol
  assert.equal(h.state.selected.stableId,chosen);assert.equal(h.el('video').src,h.state.selected.url);assert.equal(h.el('video').playCalls,2);
 });
 test('review: a focus move during prepare must reconcile the current logical row',async t=>{
- const h=await app(t);h.items()[50].focus();const wanted=h.items()[20].streamxKey;
- prepareInterleave(h,()=>h.items()[20].focus());h.start(url('new'));await h.settle();assert.equal(h.document.activeElement.streamxKey,wanted);
+ const h=await app(t);h.items()[12].focus();const wanted=h.items()[4].streamxKey;
+ prepareInterleave(h,()=>h.items()[4].focus());h.start(url('new'));await h.settle();assert.equal(h.document.activeElement.streamxKey,wanted);
 });
 test('review: repeated next clicks while a page is pending cannot duplicate back history',async t=>{
  const h=await app(t),first=h.items()[0].streamxKey;
@@ -27,7 +27,7 @@ test('review: repeated next clicks while a page is pending cannot duplicate back
 test('review: old page callbacks cannot repaint a newer search',async t=>{
  const h=await app(t),original=h.repo.query,pending=[];
  h.repo.query=(o,cb)=>original(o,(e,v)=>pending.push(()=>cb(e,v)));
- h.el('search').value='Fictional 1';h.el('search').emit('input');h.el('search').value='Fictional 2';h.el('search').emit('input');
+ h.el('search').value='Fictional 1';h.el('search').emit('input');await until(()=>pending.length===1);h.el('search').value='Fictional 2';h.el('search').emit('input');pending[0]();
  await until(()=>pending.length===2);pending[1]();pending[0]();await h.settle();assert(h.items().every(b=>b.textContent.includes('Fictional 2')));
 });
 test('review: legacy M56 URLSearchParams constructor needs no record overload',async t=>{
@@ -42,7 +42,7 @@ test('review: obsolete series response cannot replace a newer series selection',
  pending[2](response(22));await tick();await tick();pending[1](response(11));await h.settle();assert.equal(h.state.episodeList[0].id,'22');
 });
 test('review: old-engine positioning has physical edges instead of unsupported inset',()=>{
- const css=fs.readFileSync('styles.css','utf8');assert(!/\binset\s*:/.test(css));assert(!/\bplace-items\s*:/.test(css));assert(css.includes('grid-gap:'));
+ const css=fs.readFileSync('styles.css','utf8');assert(!/\binset\s*:/.test(css));assert(!/\bplace-items\s*:/.test(css));assert(css.includes('display:flex'));assert(!/\b(?:gap|grid-gap)\s*:/.test(css));
 });
 test('review: model abort event is asynchronous and store scope is enforced',async()=>{
  const db=model(),r=Repository.create({indexedDB:db,keyRange:db.keyRange});await call(r,'init');
@@ -57,7 +57,7 @@ test('review: repeated settings opening cannot restore focus to a hidden input',
  const h=await app(t);h.el('settings-btn').focus();h.el('settings-btn').click();h.key(406);h.el('close-settings').click();assert.equal(h.document.activeElement,h.el('settings-btn'));assert(h.document.activeElement.offsetWidth>0);
 });
 test('review: registered PlayPause key toggles video without changing its source',async t=>{
- const h=await app(t);h.items()[0].click();const source=h.el('video').src;h.key(10252);assert(h.el('video').paused);h.key(10252);assert(!h.el('video').paused);assert.equal(h.el('video').src,source);
+ const h=await app(t,{beforeStart(context){context.tizen={tvinputdevice:{getSupportedKeys:()=>[{name:'MediaPlayPause',code:10252}],registerKey(){}}};}});h.items()[0].click();const source=h.el('video').src;h.key(10252);assert(h.el('video').paused);h.key(10252);assert(!h.el('video').paused);assert.equal(h.el('video').src,source);
 });
 test('review: Back with temporarily absent focus remains safe',async t=>{
  const h=await app(t);h.document.activeElement=null;assert.doesNotThrow(()=>h.key(8));

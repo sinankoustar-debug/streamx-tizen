@@ -1,0 +1,91 @@
+{
+  "runtime": "v26.14.0",
+  "platform": "win32 x64",
+  "conditions": {
+    "runsPerSize": 1,
+    "explicitGc": false,
+    "source": "tests/phase2-a.test.js final 236-test run (129620.721 ms)",
+    "note": "Synthetic Node DOM/IDB model only. Import separately timed. Startup includes VM, unchanged full validation, bounded view and harness idle/maintenance. Date.now validation span has lower resolution. Heap includes complete in-memory test DB, inputs/runtime and prior allocations; snapshots are not peaks or TV RAM. No native TV performance, quota or crash proof.",
+    "sourceHashExceptions": "virtual-list.js resize ownership guard and its test assertions were finalized after this run, followed by 4 successful targeted tests. Scale cases do not invoke resize; these two files are intentionally excluded from measured-source hashes."
+  },
+  "sourceSha256": {
+    "app.js": "31d523b6359ee352eaa915d6ee1c9e090909ca7bf11800faf455d6f606b557d7",
+    "index.html": "e50b8285d1df84dcd7123e730c70413073a9740e2aa43febb8f0351a9c10f271",
+    "styles.css": "9a93f53e5772e8a3f4189cc9f834dbbcaec34264b8c2aabbe797f0ec52cd81f7",
+    "js/performance-metrics.js": "6d4dca82b4327c7fb4e76fa4fd7017893a9b4670e83925a6ba7bf2c0a00a0059",
+    "js/list-data.js": "bb6bb90715da2945505a5a38fc89da30cb4175704a1815fabb26a422fa52380f",
+    "js/catalog-browser.js": "9b81bc5f9816ef89929218055e61e424627229fc024168f16329110519fde666",
+    "js/catalog-repository.js": "f67cd8bfa70b1307da7a675d16f10d786d45ce376541077a4119a10967d6adb6",
+    "js/idb-store.js": "f717115d5d1578f9701e22bbc54f68429713b4f56bfc3e1e18da6f5eeda187b9",
+    "tests/helpers/app-model.js": "6f30ade75f0bec415225868b56ff07a6c1d06bb062711932ff06fd57ef29b195",
+    "tests/helpers/idb-model.js": "d6876476f8c89af4b7e66b8d46e14e66240e0298897fa161cadc5e13d8a01b6e"
+  },
+  "results": [
+    {
+      "entries": 2000,
+      "importMs": 224.926,
+      "hostStartupMs": 103.041,
+      "senderNodes": 16,
+      "groupNodes": 16,
+      "cachedEntries": 35,
+      "modelRequests": 2475,
+      "validationMs": 40,
+      "heapMiB": 29.542
+    },
+    {
+      "entries": 10000,
+      "importMs": 1061.681,
+      "hostStartupMs": 202.776,
+      "senderNodes": 16,
+      "groupNodes": 16,
+      "cachedEntries": 100,
+      "modelRequests": 10540,
+      "validationMs": 147,
+      "heapMiB": 48.905
+    },
+    {
+      "entries": 50000,
+      "importMs": 5149.601,
+      "hostStartupMs": 761.988,
+      "senderNodes": 16,
+      "groupNodes": 16,
+      "cachedEntries": 100,
+      "modelRequests": 50540,
+      "validationMs": 704,
+      "heapMiB": 178.931
+    },
+    {
+      "entries": 75000,
+      "importMs": 7551.434,
+      "hostStartupMs": 1135.824,
+      "senderNodes": 16,
+      "groupNodes": 16,
+      "cachedEntries": 100,
+      "modelRequests": 75540,
+      "validationMs": 1102,
+      "heapMiB": 448.734
+    },
+    {
+      "entries": 100000,
+      "importMs": 11128.237,
+      "hostStartupMs": 1587.622,
+      "senderNodes": 16,
+      "groupNodes": 16,
+      "cachedEntries": 100,
+      "modelRequests": 100540,
+      "validationMs": 1545,
+      "heapMiB": 601.298
+    },
+    {
+      "entries": 200000,
+      "importMs": 22441.581,
+      "hostStartupMs": 2999.762,
+      "senderNodes": 16,
+      "groupNodes": 16,
+      "cachedEntries": 100,
+      "modelRequests": 200540,
+      "validationMs": 2950,
+      "heapMiB": 930.75
+    }
+  ]
+}

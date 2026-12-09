@@ -45,6 +45,7 @@
     }
   }
   function create(options) {
+    function measure(action,phase,h,counts){try{if(options.metrics)return action==='begin'?options.metrics.begin(phase):options.metrics.end(h,phase,counts);}catch(ignore){}}
     var db = null, opening = false, pendingOpen = false, cancelOpen = null, waiters = [], fresh = false, epoch = 0;
     var schedule = options.setTimeout || setTimeout, unschedule = options.clearTimeout || clearTimeout;
     var timeout = options.timeoutMs || 15000;
@@ -55,12 +56,12 @@
       if (opening) return;
       opening = true;
       fresh = false;
-      var finished = false, request, reason = null;
+      var finished = false, request, reason = null, measured=measure('begin','db.open');
       var timer = schedule(function () { finish(error('REPO_OPEN_TIMEOUT')); }, timeout);
       cancelOpen = function () { finish(error('REPO_CLOSED')); };
       function finish(err) {
         if (finished) return;
-        finished = true; opening = false; cancelOpen = null; unschedule(timer);
+        finished = true; opening = false; cancelOpen = null; unschedule(timer);measure('end',err?'error':'ok',measured);
         var list = waiters; waiters = [];
         var i;
         for (i = 0; i < list.length; i += 1) list[i](err, err ? null : { fresh: fresh });
@@ -70,8 +71,10 @@
         request = options.indexedDB.open(NAME, VERSION); pendingOpen = true;
         request.onupgradeneeded = function () {
           if (finished) { try { request.transaction.abort(); } catch (ignore) {} return; }
+          var schemaTime=measure('begin','db.schema');
           try { schema(request.result, request.transaction); fresh = true; }
           catch (e) { reason = safeError(e, 'REPO_SCHEMA_UNSUPPORTED'); request.transaction.abort(); }
+          measure('end',reason?'error':'ok',schemaTime);
         };
         request.onblocked = function () { finish(error('REPO_OPEN_BLOCKED')); };
         request.onerror = function () { pendingOpen = false; finish(reason || safeError(request.error, 'REPO_OPEN_FAILED')); };
@@ -93,7 +96,7 @@
       } catch (e) { finish(safeError(e, 'REPO_OPEN_FAILED')); }
     }
     function run(names, mode, body, callback) {
-      var tx, finished = false, reason = null, result, timer, startEpoch = epoch;
+      var tx, finished = false, reason = null, result, timer, startEpoch = epoch,requests=0,measured=measure('begin','db.transaction');
       function abort(e) {
         if (finished) return;
         reason = safeError(e, 'REPO_TRANSACTION_ABORTED');
@@ -101,7 +104,7 @@
       }
       function finish(err) {
         if (finished) return;
-        finished = true; if (timer !== undefined) unschedule(timer);
+        finished = true; if (timer !== undefined) unschedule(timer);measure('end',err?'error':'ok',measured,{requests:requests});
         callback(err, err ? null : result);
       }
       try {
@@ -118,6 +121,7 @@
           request: function (request, handler) {
             request.onerror = function () { abort(safeError(request.error)); };
             request.onsuccess = function () {
+              requests+=1;
               if (finished || reason) return;
               if (startEpoch !== epoch) { abort(error('REPO_VERSION_CHANGED')); return; }
               try { handler(request.result); } catch (e) { abort(e); }

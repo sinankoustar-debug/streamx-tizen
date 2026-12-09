@@ -41,9 +41,9 @@ node scripts/prepare-release.js --stage $releaseProject --include-local-config
 
 Open that folder in VS Code and use **Tizen TV: Build Signed Package** with the existing StreamX signing profile. The optional `--include-local-config` copies an existing local config as opaque bytes; omit it to generate an empty seed file while preserving settings already on the TV. Staging never signs, builds, installs or modifies certificates. The folder and any later WGT containing an embedded seed are private; do not upload them or attach them to CI artifacts.
 
-The Bash build helper uses the same allow-list in a fresh external staging folder and retains the existing `TIZEN_CERT_PROFILE` selection. Its pre-package verification fails if the SDK output has unexpected files or changes public sources; investigate any SDK-specific difference before releasing. Neither that SDK behavior nor the VS Code packaging output has been exercised in D.1. After an authorized build, inspect the archive names: ten application source files plus the two signature files are expected. Verification of a separately extracted signed package is available through `--verify ABSOLUTE_EXTRACTED_DIRECTORY --signed`; it checks filenames and public bytes, not signature validity.
+The Bash build helper uses the same allow-list in a fresh external staging folder and retains the existing `TIZEN_CERT_PROFILE` selection. Its pre-package verification fails if the SDK output has unexpected files or changes public sources; investigate any SDK-specific difference before releasing. Neither that SDK behavior nor the VS Code packaging output has been exercised in D.1. After an authorized build, inspect the archive names: sixteen application source files plus the two signature files are expected. Verification of a separately extracted signed package is available through `--verify ABSOLUTE_EXTRACTED_DIRECTORY --signed`; it checks filenames and public bytes, not signature validity.
 
-Version **1.1.0** introduces the offline catalog while retaining the existing application identities and schema version 1. Update the installed application with the same author certificate, **without uninstalling**. A lower-version reinstall is not a guaranteed rollback. Retain the previous signed package and source checkpoint privately; if a downgrade is refused, prepare a separately approved forward rollback with a higher version, the same identities/certificate, and no catalog deletion or schema downgrade. Old application code does not understand the new catalog and resumes its previous startup behavior. See the [D.1 review and device acceptance plan](docs/PHASE-1-PACKAGE-D-REPORT.md) for limitations.
+Release candidate **1.2.0** adds the compact virtual UI, central remote controller and playback overlays to the offline catalog introduced in 1.1.0. All application identities and schema/record version 1 remain unchanged. Update the installed application with the same author certificate and existing profile, **without uninstalling**. A lower-version reinstall is not a guaranteed rollback. Retain the previous signed package and source checkpoint privately; if a downgrade is refused, prepare a separately approved forward rollback with a higher version, the same identities/certificate, and no catalog deletion or schema downgrade. Comparison checkpoint `5e60efe` supports the same catalog format and retains its known bootstrap/startup limitations. See the [C.1 review, release preparation and combined device acceptance plan](docs/PHASE-2-PACKAGE-C-REPORT.md). No 1.2.0 WGT has been built or tested on the TV in C.1.
 
 ## Known limitations
 - Provider servers must allow browser requests (CORS). Some providers block this.
@@ -122,11 +122,10 @@ library cancel pre-commit work. Back closes settings while the operation continu
 Network cancellation is logical: a pending legacy Fetch request may finish later,
 but its stale result is ignored. No unverified AbortController support is required.
 
-The existing cards, “Alle” selector and immediate logos for a committed page remain.
-Explicit next/back pages hold at most 100 sender records and 50 real groups per
-view, avoiding a full catalog array. A sparse search can require **Weiter** before
-finding matches. Virtualization, lazy logos and playback overlays remain Phase 2.
-Xtream and episode playback remain session-based; the offline catalog concerns M3U.
+At the C checkpoint, cards and the “Alle” selector remained. Phase 2 package A now
+replaces that presentation with the compact virtual lists described below. A sparse
+search can still require **Weiter** before finding matches. Xtream and episode
+playback remain session-based; the offline catalog concerns M3U.
 
 ```text
 node --test --test-concurrency=1 tests/parser-catalog.test.js tests/app-data.test.js tests/repository.test.js tests/offline-app.test.js
@@ -139,3 +138,143 @@ python scripts/validate-project.py
 See [package-C architecture, results, risks and D checklist](docs/PHASE-1-PACKAGE-C-REPORT.md)
 and [offline-startup host-model measurements](docs/PHASE-1-PACKAGE-C-BENCHMARK.json).
 Model event sequences and first-node timings are not Samsung remote or TV-paint evidence.
+
+## Phase 2, package A: compact virtual library
+
+Horizontal Live TV / Filme / Serien tabs sit above vertical groups and compact media
+rows. There is no aggregate “Alle” group or permanent video preview. Startup selects
+the remembered real Live group (or its deterministic fallback). The search control
+**Bereich durchsuchen** searches across groups of the current media type using bounded
+reads; switch it to **Gruppe durchsuchen** to limit the scope. It creates no synthetic
+group and does not request the playlist.
+
+Arrows move through recycled rows and continue across bounded data windows; focus
+alone never plays a stream. OK starts the selected item in full-viewport playback.
+Back returns without reloading the video. The complete remote controller, logo
+scheduler and playback overlays are implemented in package B below.
+
+Sender pools are capped at 40 rows, group pools at 24. Data pages contain at most
+100 entries / 50 groups, with an LRU of at most 300 entries / 150 group records.
+Reverse index cursors keep older content reachable without an unbounded page history.
+The saved catalog, database/schema/record identities, bootstrap policy, complete
+startup validation and atomic catalog/URL transaction remain intact. The known
+bootstrap conflict and 15+-second TV startup cause are not fixed or explained by A.
+
+Open **PLAYLIST → Messwerte** for numeric in-memory timings: app initialization,
+database open, full validation, queries, DOM work, layout probe and readiness.
+The last two are timer/geometry proxies, not actual paint measurements. No content,
+URLs, identities, searches or credentials are recorded. The raw ring holds at most
+256 events. No telemetry is sent or saved.
+
+```text
+node --test --test-concurrency=1 tests/parser-catalog.test.js tests/app-data.test.js tests/repository.test.js tests/offline-app.test.js tests/release-review.test.js tests/release-package.test.js tests/phase2-a.test.js tests/phase2-b.test.js tests/phase2-c.test.js
+node --expose-internals scripts/check-es5.js
+node scripts/validate-offline.js
+node scripts/prepare-release.js --check
+python scripts/validate-project.py
+```
+
+An optional installed Chromium/Edge host layout check uses a fresh temporary profile
+and synthetic DOM only, never the app or private configuration:
+
+```powershell
+node scripts/check-layout.js 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
+```
+
+Pass the actual installed browser path; no browser is downloaded. Host layout/model
+results do not prove Tizen behavior, decoder operation or TV memory. The release
+allow-list has 15 public files plus the local-config slot (16 source files;
+18 expected files after adding the two signatures). No WGT was built for A or B.
+See the [package-A implementation and results](docs/PHASE-2-PACKAGE-A-REPORT.md).
+
+## Phase 2, package B: remote, logos and playback overlays
+
+The single ES5 remote controller gives dialogs and native text/IME editing priority,
+then overlays, fullscreen playback and the library. Recycled rows retain semantic
+identity. One OK gesture activates one captured target; repeats and trailing native
+clicks are suppressed even after focus changes. A quiet gap of 1200 ms recovers a
+missing keyup. Pointer clicks within that ambiguity window are conservatively
+suppressed too; identical old/new TV event sequences cannot be perfectly separated.
+Arrow repeats remain enabled. Home, Power and volume stay with the system.
+
+| Context | Controls |
+| --- | --- |
+| Live fullscreen | Up previous / Down next in the actual group, no wrap. OK sender list; Left groups; Right info; Back overview. |
+| Sender overlay | Up/Down focus only, OK explicit retune, Left groups, Back fullscreen. Playing sender is marked. |
+| Group overlay | Up/Down focus, OK opens the chosen group's senders without retune; Back restores the previous overlay. |
+| Overlay header | Up beyond the first group/sender reaches Back; Right reaches Playlist; Down returns to rows. |
+| Movies/episodes fullscreen | Left/Right seek 15 seconds only inside native `seekable` ranges; OK Play/Pause; Up/Down information; Back previous list. |
+| Settings/error dialog | Explicit modal focus; Up/Down controls, Back closes the top dialog. Left/Right/Enter/Backspace remain native in text fields; active IME composition is untouched. |
+
+Channel/media keys and legacy color shortcuts are optional: only successful
+`getSupportedKeys`/`registerKey` results are used. A Smart Remote needs no optional
+key: Live OK → sender list → Up to header → Right → Playlist opens settings while
+the video continues. After selecting a different overlay group, a channel must be
+confirmed before zapping can resume. A missing/stale anchor opens a bounded list,
+never secretly starts the first channel or moves to another group.
+
+The video element stays in its original parent. Overlay, focus, group and sync
+actions do not change its source, seek position or Play/Pause state. A brief banner
+follows explicit retunes. Right opens four-second information with exact indexed
+relative position if available; dimensions come only from the actual video.
+Unavailable information stays unknown. No EPG, invented HD labels or new decoder.
+
+`logo-loader.js` schedules mounted viewport/buffer rows after 40/100 ms, at most
+3 owned Image jobs, 40 queued URLs and 64 combined positive/negative LRU entries.
+Sources share jobs, obsolete queues/subscribers are removed and recycled bindings
+reject late images. Eight-second timeouts keep their slots occupied until a real
+load/error event: three hung jobs stop further starts. Destroy detaches callbacks,
+but is not a proven network abort. Browser caching/revalidation and image byte/RAM
+costs remain outside these count bounds; decoded clones are limited by row pools.
+The initial UI does not wait for logos.
+
+The existing 40/24 pools are reused as components in overlays; the global ceiling
+is 80 sender/media and 48 group rows, with 100/50-record windows. Only one overlay
+list read and one latest pending intent are kept. Zapping has one request plus one
+latest direction. Repository `getPosition` adds a read-only indexed count; schema,
+record identities, full startup validation and atomic catalog/URL publication are
+unchanged. Xtream keeps its existing full in-memory provider data; its indexed
+windows do not turn it into a streaming importer.
+
+Messwerte additionally exposes numeric logo queue/cache counts, remote handler
+duration, overlay query+binding duration, neighbor query and source-dispatch timing.
+These are not network/image decode/first-video-frame or TV responsiveness measures.
+See [package-B architecture, acceptance results and remaining TV checks](docs/PHASE-2-PACKAGE-B-REPORT.md).
+
+## Phase 2, C.1: reviewed release candidate 1.2.0
+
+The optional **PLAYLIST → Performance / Messwerte** view needs no Inspector, CDP
+or PowerShell helper. Open it with OK, scroll using arrows, refresh using OK and
+close the view using Back; another Back closes settings. Focus stays visible.
+In the library, Search → Up reaches the group/global search-scope button while
+Left/Right remain native text editing. Local search is debounced by 180 ms.
+
+The performance view preserves the first startup values separately from later
+sync/navigation activity. It shows JS-start-to-ready, IndexedDB opening, full
+catalog validation, first group lookup/query and sender query, DOM work, layout
+and readiness proxies, latest group/remote/overlay/channel phases, records,
+current DOM/list counts, logo budgets and the app's playlist-download-start counter.
+Normal restored startup has zero app playlist starts. This counter measures app
+dispatches, not every browser packet or redirect. Nothing is sent or persisted.
+
+The TV launch time before the public JS marker, actual paint/video-first-frame,
+RAM and free storage remain explicitly **unknown**. Measure total TV launch time
+with an external stopwatch and compare it with these phases; overlapping spans
+must not be added as an invented total. The known bootstrap conflict and reported
+15+-second startup are not declared solved. Catalog integrity checks remain intact.
+
+C.1 regression corrections preserve overlay-selected Live preferences during
+sync, logical focus during scroll recycling, parent series context on episode
+return, first-entry reverse boundaries after earlier records of another media
+type, and safe logo/overlay cleanup. Global mounted pools stay capped at 80 media
+and 48 group rows; the existing transient prepare view adds at most 40/24 detached
+buttons and is released on apply. No full local catalog array is created.
+
+Before a later authorized signed build, run the complete local/CI validation.
+The release allow-list remains 15 public sources plus the private configuration
+slot, with 18 archive entries including signatures. Keep tests, probes, fixtures,
+benchmarks, docs, Debug and editor files outside the package. Do not change the
+signing profile or uninstall the existing app to address an installation failure.
+The report contains one combined TV session covering update/data retention,
+five starts, layouts, Smart Remote, playback/overlays, all media and manual sync.
+Previously skipped isolated crash/quota/UnlimitedStorage experiments are excluded.
