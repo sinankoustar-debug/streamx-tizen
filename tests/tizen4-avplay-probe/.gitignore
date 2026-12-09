@@ -1,0 +1,6 @@
+# Defense in depth; keep the actual configuration outside this repository.
+sources.private.js
+*.log
+*.tap
+Debug/
+*.wgt

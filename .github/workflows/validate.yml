@@ -50,6 +50,12 @@ jobs:
         run: node --test --test-concurrency=1 tests/parser-catalog.test.js tests/app-data.test.js tests/repository.test.js tests/offline-app.test.js tests/release-review.test.js tests/release-package.test.js tests/phase2-a.test.js tests/phase2-b.test.js tests/phase2-c.test.js tests/navigation-paging.test.js tests/phase2a-remediation.test.js
       - name: Validate offline structure and privacy
         run: node scripts/validate-offline.js
+      - name: Test isolated AVPlay lab models (no TV evidence)
+        run: node --expose-internals --test tests/tizen4-avplay-probe/host.test.js
+      - name: Validate isolated AVPlay lab ES5 and manifest
+        run: |
+          node --expose-internals tests/tizen4-avplay-probe/scripts/validate.js
+          python -c "import xml.etree.ElementTree as ET; ET.parse('tests/tizen4-avplay-probe/config.xml')"
       - name: Check release source allow-list (no local private config access)
         run: node scripts/prepare-release.js --check
       - name: Benchmark offline synthetic workloads

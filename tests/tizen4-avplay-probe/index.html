@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="de">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>StreamX Player Lab</title><link rel="stylesheet" href="lab.css"></head>
+<body>
+  <object id="avSurface" type="application/avplayer"></object>
+  <div id="htmlSurface"></div>
+  <div id="idleCover"></div>
+  <main id="panel">
+    <h1>StreamX Player Lab</h1>
+    <p>Isolierte Tizen-4.0-Probe – kein Katalogzugriff</p>
+    <p id="selection"></p>
+    <div class="row"><button data-action="sourcePrev">Quelle −</button><button data-action="sourceNext">Quelle +</button><button data-action="engine" id="engine">Engine: HTML5</button></div>
+    <div class="row"><button data-action="start" id="start">Start / Wiederholen</button><button data-action="play">Play</button><button data-action="pause">Pause</button><button data-action="stop">Stop</button></div>
+    <div class="row"><button data-action="seekBack">Seek −15 s</button><button data-action="seekForward">Seek +15 s</button><button data-action="mode4k" id="mode4k" aria-pressed="false">4K-Experiment: AUS</button></div>
+    <p>4K nur bei extern bestätigten fehlenden Manifest-Auflösungen. Keine allgemeine 4K-Reparatur.</p>
+    <div class="row"><button data-action="imageYes">Bild bestätigt</button><button data-action="audioOnly">Nur Ton</button><button data-action="imageNo">Bild fehlt</button></div>
+    <p id="status" role="status" aria-live="polite"></p>
+    <pre id="diagnostics"></pre>
+    <p>Vorbereitung / Fortschritt sind kein Bildnachweis. RAM, freie Kapazität, echter First Frame: unbekannt.</p>
+    <div class="row"><button data-action="tracksNext">Weitere Tracks</button><button data-action="logPrev">Protokoll älter</button><button data-action="logNext">Protokoll neuer</button></div>
+    <h2>Ergebnisliste (max. 200)</h2><pre id="events"></pre>
+  </main>
+  <button id="overlay" data-action="overlay">Overlay aus / an</button>
+  <div id="badge">UNBEKANNT – Bild manuell bestätigen</div>
+  <script src="$WEBAPIS/webapis/webapis.js"></script>
+  <script src="sources.js"></script><script src="core.js"></script><script src="engines.js"></script><script src="remote.js"></script><script src="lab.js"></script>
+</body>
+</html>
