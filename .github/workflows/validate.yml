@@ -29,6 +29,7 @@ jobs:
           node --check js/logo-loader.js
           node --check js/remote-controller.js
           node --check js/playback-ui.js
+          node --check js/player-avplay.js
           node --check js/m3u-parser.js
           node --check js/catalog.js
           node --check js/idb-store.js
@@ -50,6 +51,8 @@ jobs:
         run: node --test --test-concurrency=1 tests/parser-catalog.test.js tests/app-data.test.js tests/repository.test.js tests/offline-app.test.js tests/release-review.test.js tests/release-package.test.js tests/phase2-a.test.js tests/phase2-b.test.js tests/phase2-c.test.js tests/navigation-paging.test.js tests/phase2a-remediation.test.js
       - name: Validate offline structure and privacy
         run: node scripts/validate-offline.js
+      - name: Test productive native-only AVPlay lifecycle and integration
+        run: node --test tests/avplay.test.js
       - name: Test isolated AVPlay lab models (no TV evidence)
         run: node --expose-internals --test tests/tizen4-avplay-probe/host.test.js
       - name: Validate isolated AVPlay lab ES5 and manifest

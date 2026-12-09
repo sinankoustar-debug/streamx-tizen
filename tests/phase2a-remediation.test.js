@@ -41,7 +41,7 @@ for(const error of [false,true])test('R2: main page '+(error?'error':'success')+
  h.advance(1300);h.nativeClick(h.items()[0]);assert.deepEqual(videoState(h),before);assert.equal(h.document.activeElement.id,'playlist-url');
 });
 for(const context of ['fullscreen','error-dialog'])test('R2/R7: delayed main page error preserves newer '+context+' focus without retune',async t=>{
- const h=await app(t);h.items()[0].focus();const replies=await pendingBoundary(h,'query');press(h);const before=videoState(h);if(context==='error-dialog')h.el('video').emit('error');const target=h.document.activeElement;
+ const h=await app(t);h.items()[0].focus();const replies=await pendingBoundary(h,'query');press(h);if(context==='error-dialog')h.el('video').emit('error');const before=videoState(h),target=h.document.activeElement;
  replies.shift().send({code:'REPO_READ_FAILED'});await h.settle();assert.equal(h.document.activeElement.id,target.id);assert.equal(h.context.__testAPI.remote.context(),context==='fullscreen'?'live-fullscreen':'error-dialog');assert.deepEqual(videoState(h),before);
 });
 for(const error of [false,true])test('R3: overlay '+(error?'error':'success')+' after header focus preserves deliberate Settings OK target',async t=>{

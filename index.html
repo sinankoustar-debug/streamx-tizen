@@ -34,7 +34,8 @@
       </div>
     </main>
     <section id="player-panel" class="player-panel hidden" aria-label="Vollbildwiedergabe">
-      <div class="video-frame"><video id="video" tabindex="0" autoplay></video><div id="player-placeholder" class="hidden"></div></div>
+      <div class="video-frame"><object id="video" type="application/avplayer" tabindex="0" aria-label="Wiedergabe"></object><div id="player-placeholder" class="hidden"></div></div>
+      <p id="player-status" class="player-status" role="status" aria-live="polite"></p>
       <div class="now-playing"><span id="now-title"></span><span id="now-group"></span><button id="close-player" class="category">Zur Liste</button></div>
     </section>
     <section id="playback-overlay" class="playback-overlay hidden" aria-label="Wiedergabeliste">
@@ -45,7 +46,7 @@
       <div id="overlay-status" role="status"></div>
     </section>
     <section id="playback-info" class="playback-info hidden" aria-label="Wiedergabeinformation"><p id="playback-details"></p></section>
-    <div id="playback-error" class="modal hidden" role="alertdialog" aria-label="Wiedergabefehler"><div class="dialog"><p>Wiedergabe nicht möglich. Stream-Format oder Verbindung prüfen.</p><button id="dismiss-error" class="category">Zurück</button></div></div>
+    <div id="playback-error" class="modal hidden" role="alertdialog" aria-label="Wiedergabefehler"><div class="dialog"><p id="playback-error-message">Wiedergabe nicht möglich. Stream-Format oder Verbindung prüfen.</p><button id="dismiss-error" class="category">Zurück</button></div></div>
     <div id="settings" class="modal hidden">
       <div class="dialog">
         <div class="dialog-head">
@@ -75,6 +76,7 @@
 
     <div id="toast" class="toast" role="status"></div>
   </div>
+  <script src="$WEBAPIS/webapis/webapis.js"></script>
   <script src="playlist-config.js"></script>
   <script src="js/performance-metrics.js"></script>
   <script src="js/m3u-parser.js"></script>
@@ -86,6 +88,7 @@
   <script src="js/catalog-browser.js"></script>
   <script src="js/logo-loader.js"></script>
   <script src="js/remote-controller.js"></script>
+  <script src="js/player-avplay.js"></script>
   <script src="js/playback-ui.js"></script>
   <script src="app.js"></script>
 </body>

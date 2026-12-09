@@ -4,7 +4,7 @@
  function create(o){
   var doc=o.doc,clock=o.now||Date.now,held=false,last=0,guard=0,internal=false,composing=false,gesture=null,serial=0;
   function stop(e){e.preventDefault();e.stopPropagation();}
-  function target(el){while(el&&el!==doc){if(el.tagName==='BUTTON'||el.tagName==='INPUT'||el.tagName==='VIDEO')return el;el=el.parentNode;}return null;}
+  function target(el){while(el&&el!==doc){if(el.tagName==='BUTTON'||el.tagName==='INPUT'||el.id==='video')return el;el=el.parentNode;}return null;}
   function capture(el){return {element:el,key:el&&el.streamxKey,binding:el&&el.streamxBinding,context:o.context(),token:++serial};}
   function activate(g){var el=g.element;if(g.context!==o.context()||el&&el.disabled||el&&el.streamxBinding!==g.binding||el&&el.streamxKey!==g.key)return;
    if(o.ok&&o.ok(g.context,el))return;

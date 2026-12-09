@@ -1,5 +1,27 @@
 # StreamX Performance & Architecture Plan
 
+## Verbindlicher Nachtrag 09.12.2026 – produktives AVPlay / 1.2.2
+
+Der Projektinhaber hat nach fünf mit Bild und Ton bestandenen öffentlichen
+AVPlay-HLS-/MP4-Kontrollen auf Samsung GQ55Q8FNG/Tizen 4.0 entschieden:
+**AVPlay wird die einzige produktive Wiedergabe-Engine.** Kein HTML5-Fallback,
+keine Hybridwahl, Sender-Enginepräferenzen oder neue Playerbibliotheken.
+Die [aktualisierte Phase-2-Roadmap](PHASE-2-IMPLEMENTATION-PLAN.md) und der
+[AVPlay-Integrationsbericht](PHASE-2B-AVPLAY-INTEGRATION-REPORT.md) führen den
+jetzigen Implementierungsumfang für **1.2.2**, Basis `95170dc`, auf.
+Historische Phasenpläne/Probeberichte bleiben erhalten und gelten nicht als neue
+Geräteabnahme. [Probe-Ergebnisse](PHASE-2B-AVPLAY-PROBE-RESULTS.md): nur Grundmachbarkeit;
+HEVC/4K/echtes Live-TV/Lifecycle/Recovery/Langlauf bewusst zur produktiven Abnahme
+verschoben. Der begonnene lokale Source Selector wird nicht weiterverfolgt.
+Keine weitere Forschungs-/Vergleichsphase als Voraussetzung.
+
+IndexedDB, atomarer Katalog-/URL-Wechsel, manuelle Synchronisierung, Live-Start,
+Identitäten und Phase-2A-Korrekturen bleiben verbindlicher Bestandsschutz.
+Die 23-s-Startbeobachtung bleibt ungeklärt; weder Bootstrap noch Validierung werden
+für die Engineintegration geändert. Vor Berichtsprüfung keine Veröffentlichung,
+kein WGT-Build und keine TV-Aktion. Die nachfolgenden ursprünglichen Abschnitte
+bleiben als historische Entscheidungen und Messergebnisse erhalten.
+
 Status (2026-12-08): **Phase 1 / StreamX 1.1.0 closed by explicit owner decision with documented limitations; Phase 2 planned.** This revision changes documentation only. Phase-2 implementation, builds and device actions are not performed or implicitly authorized here.
 Target device: Samsung GQ55Q8FNG (2018), Tizen 4.0, Samsung TV Web Runtime.
 Repository branch at planning time: `ui-redesign`.

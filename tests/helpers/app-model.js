@@ -3,6 +3,7 @@
 const fs=require('node:fs');
 const vm=require('node:vm');
 const {model}=require('./idb-model');
+const {avplayModel}=require('./avplay-model');
 const makePlaylist=require('../../scripts/generate-synthetic-playlist').makePlaylist;
 const tick=()=>new Promise(resolve=>setTimeout(resolve,1));
 async function until(predicate,timeout=30000){const start=Date.now();while(!predicate()){if(Date.now()-start>timeout)throw new Error('HOST_MODEL_WAIT_TIMEOUT');await tick();}}
@@ -75,7 +76,13 @@ function harness(options={}){
   setTimeout(fn,delay){const timer=setTimeout(()=>{timers.delete(timer);if(!closed)fn();},delay);timers.add(timer);return timer;},
   clearTimeout(timer){timers.delete(timer);clearTimeout(timer);}});
  context.window=context;
- for(const name of ['performance-metrics','m3u-parser','catalog','idb-store','catalog-repository','list-data','virtual-list','catalog-browser','logo-loader','remote-controller','playback-ui'])vm.runInContext(fs.readFileSync('js/'+name+'.js','utf8'),context);
+ context.addEventListener=(name,fn)=>document.addEventListener(name,fn);context.removeEventListener=(name,fn)=>document.removeEventListener(name,fn);
+ const nativeView=document.getElementById('video'),native=avplayModel(nativeView,{useView:true,...options.avplay});
+ // Legacy observation fields describe native calls, NOT a working HTML5 player.
+ nativeView.play=nativeView.pause=nativeView.load=()=>{throw Error('HTML5_FALLBACK_FORBIDDEN');};
+ const originalEmit=nativeView.emit;nativeView.emit=(type,extra)=>type==='error'?native.error('PLAYER_ERROR_NOT_SUPPORTED_FORMAT'):originalEmit(type,extra);
+ context.webapis=options.noAVPlay?undefined:{avplay:native.api};
+ for(const name of ['performance-metrics','m3u-parser','catalog','idb-store','catalog-repository','list-data','virtual-list','catalog-browser','logo-loader','remote-controller','player-avplay','playback-ui'])vm.runInContext(fs.readFileSync('js/'+name+'.js','utf8'),context);
  const create=context.StreamXRepository.create;
  context.StreamXRepository.create=function(input){const repo=create({...input,...options.repoOptions});
   for(const method of ['init','sync','getActive','getMetadata','getConfiguration','claimBootstrap','getGroups','getGroup','query','readWindow','getAdjacent','getPosition','getById','getLiveGroup','setLiveGroup','cleanup']){
@@ -84,9 +91,9 @@ function harness(options={}){
  };
  if(options.beforeStart)options.beforeStart(context);
  // Explicit allow-list; no private config file is read or executed.
- const source=fs.readFileSync('app.js','utf8').replace(/\}\)\(\);\s*$/,'window.__testState=state;window.__testRepo=repository;window.__testAPI={setView:setView,render:render,cancel:cancelSync,busy:function(){return startupBusy||!!syncRun||xtreamBusy||searchTimer!==null||pagingTimer!==null||!!reading||!!pendingLocal||!!(playback&&playback.stats().reading)||!!(playback&&playback.stats().pending)||!!(playback&&playback.stats().zapping);},view:function(){return localSnapshot;},lists:{items:itemList,groups:groupList},playback:playback,remote:remote,logos:logos,cache:function(){return dataSource.stats();}};\n})();');
+ const source=fs.readFileSync('app.js','utf8').replace(/\}\)\(\);\s*$/,'window.__testState=state;window.__testRepo=repository;window.__testAPI={player:player,setView:setView,render:render,cancel:cancelSync,busy:function(){return startupBusy||!!syncRun||xtreamBusy||searchTimer!==null||pagingTimer!==null||!!reading||!!pendingLocal||!!(playback&&playback.stats().reading)||!!(playback&&playback.stats().pending)||!!(playback&&playback.stats().zapping);},view:function(){return localSnapshot;},lists:{items:itemList,groups:groupList},playback:playback,remote:remote,logos:logos,cache:function(){return dataSource.stats();}};\n})();');
  vm.runInContext(source,context);
- const api={db,store,mirror,images,requests,writes,timers,context,document,calls,state:context.__testState,repo:context.__testRepo,
+ const api={db,store,mirror,images,requests,writes,timers,context,document,calls,native,state:context.__testState,repo:context.__testRepo,
   el:id=>document.getElementById(id),items:()=>document.getElementById('items').children.filter(e=>e.tagName==='BUTTON'&&!e.disabled),groups:()=>document.getElementById('category-list').children.filter(e=>e.tagName==='BUTTON'&&!e.disabled),
   // An explicitly separate manual test action, outside a prior OK's click tail.
   start(url){offset+=1300;document.getElementById('playlist-url').value=url;document.getElementById('load-playlist').click();},
@@ -96,7 +103,7 @@ function harness(options={}){
   nativeClick(el){return dispatch(el,'click',{detail:0});},advance(ms){offset+=ms;},
   respond(fn){options.fetch=fn;},
   async settle(){let stable=0;await until(()=>{if(!context.__testAPI.busy()&&calls.pending===0){stable++;return stable>=3;}stable=0;return false;},options.waitMs||30000);},
-  close(){context.__testAPI.remote.destroy();context.__testAPI.playback.destroy();context.__testAPI.logos.destroy();context.__testRepo.close();closed=true;for(const timer of timers)clearTimeout(timer);timers.clear();}
+  close(){context.__testAPI.player.destroy();if(native.busy)native.complete();context.__testAPI.remote.destroy();context.__testAPI.playback.destroy();context.__testAPI.logos.destroy();context.__testRepo.close();closed=true;for(const timer of timers)clearTimeout(timer);timers.clear();}
  };return api;
 }
 module.exports={harness,until,tick};

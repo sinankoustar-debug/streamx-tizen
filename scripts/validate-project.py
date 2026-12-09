@@ -25,7 +25,7 @@ class IdParser(HTMLParser):
 try:
     manifest = ET.parse(ROOT / "config.xml").getroot()
     require(manifest.attrib.get("id") == "http://streamx.local/streamx", "config.xml: unexpected widget id")
-    require(manifest.attrib.get("version") == "1.2.1", "config.xml: release version must be 1.2.1")
+    require(manifest.attrib.get("version") == "1.2.2", "config.xml: release version must be 1.2.2")
     ns = {"tizen": "http://tizen.org/ns/widgets"}
     app = manifest.find("tizen:application", ns)
     require(app is not None, "config.xml: missing tizen:application")
@@ -96,11 +96,11 @@ except OSError as exc:
     errors.append(f"app.js: {exc}")
 
 try:
-    scripts = ["playlist-config.js","js/performance-metrics.js","js/m3u-parser.js","js/catalog.js","js/idb-store.js","js/catalog-repository.js","js/list-data.js","js/virtual-list.js","js/catalog-browser.js","js/logo-loader.js","js/remote-controller.js","js/playback-ui.js","app.js"]
+    scripts = ["$WEBAPIS/webapis/webapis.js","playlist-config.js","js/performance-metrics.js","js/m3u-parser.js","js/catalog.js","js/idb-store.js","js/catalog-repository.js","js/list-data.js","js/virtual-list.js","js/catalog-browser.js","js/logo-loader.js","js/remote-controller.js","js/player-avplay.js","js/playback-ui.js","app.js"]
     positions = [html.find('src="' + name + '"') for name in scripts]
     require(all(p >= 0 for p in positions) and positions == sorted(positions),
             "index.html: config/parser/catalog/app script order invalid")
-    for name in scripts[1:-1]:
+    for name in (name for name in scripts if name.startswith("js/")):
         require((ROOT / name).is_file(), "missing production module: " + name)
     for name in ("js/idb-store.js", "js/catalog-repository.js"):
         require((ROOT / name).is_file(), "missing standalone repository module: " + name)

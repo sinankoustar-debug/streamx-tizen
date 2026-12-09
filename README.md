@@ -2,11 +2,25 @@
 
 A lightweight, dependency-free Samsung Smart TV web app for M3U/M3U Plus playlists and Xtream Codes-compatible APIs.
 
+**Current local candidate: StreamX 1.2.2, native Samsung AVPlay only.**
+The owner approved this strategy after five public AVPlay HLS/MP4 controls with
+video and audio on the GQ55Q8FNG/Tizen 4.0. No HTML5 fallback, automatic engine
+selection or new player dependency. HEVC/4K, provider live streams, lifecycle and
+long-run stability remain for integrated TV acceptance; host models do not prove
+them. The existing offline catalog/schema and manual sync are unchanged.
+See [integration report](docs/PHASE-2B-AVPLAY-INTEGRATION-REPORT.md) and
+[reported device results](docs/PHASE-2B-AVPLAY-PROBE-RESULTS.md).
+The system `$WEBAPIS/webapis/webapis.js` is loaded from the TV; it is not copied
+into the package. The release list now contains 17 source files (including the
+private config slot), or 19 files after two signatures. No candidate WGT has
+been built or installed in this task.
+
 ## Features
 - M3U and M3U Plus parsing, Live TV categories, search, VOD and series catalogue
 - Xtream Codes-compatible API support
 - TV-first 1080p interface with large remote-control focus targets
 - Playlist URL can be stored on the TV or supplied privately at build time
+- Native Samsung AVPlay playback only, with bounded reconnect and serialized channel changes; no HTML5 fallback
 - No EPG
 
 ## Private playlist URL included in a local build
@@ -41,14 +55,14 @@ node scripts/prepare-release.js --stage $releaseProject --include-local-config
 
 Open that folder in VS Code and use **Tizen TV: Build Signed Package** with the existing StreamX signing profile. The optional `--include-local-config` copies an existing local config as opaque bytes; omit it to generate an empty seed file while preserving settings already on the TV. Staging never signs, builds, installs or modifies certificates. The folder and any later WGT containing an embedded seed are private; do not upload them or attach them to CI artifacts.
 
-The Bash build helper uses the same allow-list in a fresh external staging folder and retains the existing `TIZEN_CERT_PROFILE` selection. Its pre-package verification fails if the SDK output has unexpected files or changes public sources; investigate any SDK-specific difference before releasing. Neither that SDK behavior nor the VS Code packaging output has been exercised in D.1. After an authorized build, inspect the archive names: sixteen application source files plus the two signature files are expected. Verification of a separately extracted signed package is available through `--verify ABSOLUTE_EXTRACTED_DIRECTORY --signed`; it checks filenames and public bytes, not signature validity.
+The Bash build helper uses the same allow-list in a fresh external staging folder and retains the existing `TIZEN_CERT_PROFILE` selection. Its pre-package verification fails if the SDK output has unexpected files or changes public sources; investigate any SDK-specific difference before releasing. After an authorized 1.2.2 build, inspect the archive names: seventeen application source files plus the two signature files are expected. Verification of a separately extracted signed package is available through `--verify ABSOLUTE_EXTRACTED_DIRECTORY --signed`; it checks filenames and public bytes, not signature validity. No such candidate build is authorized in the current implementation task.
 
-Current TV test candidate **1.2.1** contains the Phase-2A navigation/paging fixes and all seven review corrections on top of installed 1.2.0. On 09.12.2026 the project owner explicitly waived another independent re-review and accepted the remaining risk **for this TV test candidate**. This is not a passed re-review or completed TV/release acceptance. See the [1.2.1 release preparation and risk decision](docs/PHASE-2A-RELEASE-1.2.1.md) for the exact file list, validation and device checklist. Historical C.1 reports remain scoped to 1.2.0. No WGT is produced in this preparation; Phase 2B remains unstarted.
+Historical TV candidate **1.2.1** contained the Phase-2A navigation/paging fixes and all seven review corrections on top of installed 1.2.0. The owner waived another independent re-review for that candidate and subsequently reported **13/13 TV acceptance points passed**. See the [historical release preparation](docs/PHASE-2A-RELEASE-1.2.1.md) and [TV acceptance](docs/PHASE-2A-TV-ACCEPTANCE.md). Historical C.1 reports remain scoped to 1.2.0. The current unbuilt 1.2.2 integrates native AVPlay; it has not received productive TV acceptance.
 
-All application identities and schema/record version 1 remain unchanged. Update the installed application with the same author certificate and existing profile, **without uninstalling**. A lower-version reinstall is not a guaranteed rollback. Retain the previous signed package and source checkpoint privately; if a downgrade is refused, prepare a separately approved forward rollback with a higher version, the same identities/certificate, and no catalog deletion or schema downgrade. Current source comparison/rollback point is `2614eba`, which retains the known original paging and R3 focus limitations. The older `5e60efe` supports the same catalog format and retains known bootstrap/startup limitations. No private configuration or certificate is changed by release preparation.
+All application identities and schema/record version 1 remain unchanged. Update the installed application with the same author certificate and existing profile, **without uninstalling**. A lower-version reinstall is not a guaranteed rollback. Retain the previous signed package and source checkpoint privately; if a downgrade is refused, prepare a separately approved forward rollback with a higher version, the same identities/certificate, and no catalog deletion or schema downgrade. Current comparison/rollback point is `95170dc` (StreamX 1.2.1 plus isolated lab), without product AVPlay. Older historical checkpoints `2614eba` and `5e60efe` retain the limitations documented in their reports. No private configuration or certificate is changed by release preparation.
 
 ## Known limitations
-- Provider servers must allow browser requests (CORS). Some providers block this.
+- Playlist and Xtream API downloads still use browser requests and are subject to CORS/provider limits. Native media playback is a separate AVPlay transport, without URL/header rewrites or TLS bypasses.
 - Playback depends on codecs and stream formats supported by the TV's Tizen version.
 - No EPG, favorites, parental controls, multi-profile management, or catch-up playback.
 

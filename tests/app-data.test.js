@@ -13,7 +13,7 @@ function harness(options={}){return offlineHarness(options);}
 test('module scripts ordered before app; existing config order, manifest and controls retained', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]);
-  assert.deepEqual(scripts, ['playlist-config.js','js/performance-metrics.js','js/m3u-parser.js','js/catalog.js','js/idb-store.js','js/catalog-repository.js','js/list-data.js','js/virtual-list.js','js/catalog-browser.js','js/logo-loader.js','js/remote-controller.js','js/playback-ui.js','app.js']);
+  assert.deepEqual(scripts, ['$WEBAPIS/webapis/webapis.js','playlist-config.js','js/performance-metrics.js','js/m3u-parser.js','js/catalog.js','js/idb-store.js','js/catalog-repository.js','js/list-data.js','js/virtual-list.js','js/catalog-browser.js','js/logo-loader.js','js/remote-controller.js','js/player-avplay.js','js/playback-ui.js','app.js']);
   const xml = fs.readFileSync(path.join(root, 'config.xml'), 'utf8');
   for (const value of ['StrmX2026A.StreamX','StrmX2026A','required_version="4.0"']) assert(xml.includes(value));
   assert(!xml.includes('unlimitedstorage'));

@@ -1,3 +1,36 @@
+# Strategieentscheidung 09.12.2026 — AVPlay produktiv, StreamX 1.2.2
+
+Diese Ergänzung ist für die weitere Arbeit verbindlich und ersetzt bei Widerspruch
+die frühere Hybrid-/Fallback-Planung. Der Projektinhaber entscheidet für **Samsung
+AVPlay als einzige produktive Engine**. Die fünf öffentlichen HLS-/MP4-Quellen
+wurden auf GQ55Q8FNG/Tizen 4.0 mit AVPlay mit Bild und Ton wiedergegeben;
+Grundmachbarkeit ist bestätigt, nicht alle Medien-/Lifecycle-Fälle. Einzelheiten:
+[Probe-Ergebnisse](PHASE-2B-AVPLAY-PROBE-RESULTS.md).
+
+- 2A bleibt abgenommen; alle Paging-/Fokus-/Readbudget-Korrekturen bleiben erhalten.
+- **2B jetzt implementieren:** nativer, exklusiver ES5-Player für Live/Filme/Serien,
+  serialisierte Prepare-/Seek-/Wechselabläufe, Token-/Timeout-/Retry-Schutz,
+  native Fläche, sanitierte Diagnosen und vorhandene Remote-/Overlayintegration.
+  Kandidat **1.2.2**, Basis `95170dc`; Umsetzung und Abnahme im
+  [Implementierungsbericht](PHASE-2B-AVPLAY-INTEGRATION-REPORT.md).
+- Keine automatische Enginewahl, kein HTML5-Fallback, keine Senderpräferenzen,
+  MSE/hls.js/mpegts.js/Shaka/dash.js oder weiteren Forschungsphasen. Der bereits
+  begonnene unversionierte Source Selector wird nicht weiterentwickelt oder
+  eingebunden; sein Zwischenstand bleibt erhalten und ist nicht freigegeben.
+- Verbleibende Codec-/HEVC-/4K-/Live-TV-/Lifecycle-/Recovery-/Stabilitätsprüfungen
+  werden bewusst in die **produktive Geräteabnahme** verschoben. Kein weiterer
+  isolierter Hardware-Gate blockiert die Implementierung. Kein ungetesteter Fall
+  wird PASS. Die 23-s-Startursache bleibt offen; Katalogprüfung nicht abschwächen.
+- 2C Rückkehr/Sessionoberfläche, 2D VOD-Timeline/Resume und 2F Startupanalyse bleiben
+  spätere Aufgaben. Die notwendige transparente native Videoebene und der
+  Surface-Fokus werden bereits in 2B hergestellt; übrige 2E-Arbeit nach Gerätebefund.
+- Keine DB-/Schema-/Katalog-/URL-Vertragsänderung, kein automatischer Sync, kein
+  EPG, keine neuen Privilegien/Abhängigkeiten. Live TV bleibt Startansicht.
+- **Vor Vorlage des Berichts kein Commit/Push, WGT-Build oder TV-Installation.**
+
+Die folgenden Abschnitte bleiben historische Planung; insbesondere deren Aussagen
+zu HTML5-Fallback und zusätzlichem isolierten Gate sind damit überholt.
+
 # Ergänzung 09.12.2026 — Gerätefeedback und Phase-2-Nachbesserung
 
 **Aktueller Arbeitsauftrag:** StreamX 1.2.0 ist installiert. Die folgenden Teilphasen 2A–2F sind die neue Reihenfolge für die Nachbesserung; sie sind nicht mit den historischen Paketen P2-A/B/C im unverändert erhaltenen ursprünglichen Plan zu verwechseln. Bei Konflikten gilt diese Ergänzung für die neuen Arbeiten. Codex bearbeitet zunächst ausschließlich 2A und stoppt nach Hosttests/CI und dokumentierter Geräte-Testanleitung zur Abnahme durch den Eigentümer. Keine automatische Umsetzung der Folgephasen.

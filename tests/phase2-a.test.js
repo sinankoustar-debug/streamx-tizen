@@ -12,7 +12,7 @@ test('P2A: horizontal Flex layout, physical edges and single permanent full-view
  const css=fs.readFileSync('styles.css','utf8'),html=fs.readFileSync('index.html','utf8');
  assert(!/\b(?:gap|grid-gap|inset|place-items|grid-template-columns)\s*:/.test(css));assert(!/display\s*:\s*grid/.test(css));
  assert(/\.main-nav\s*\{\s*display:flex;\s*flex-direction:row/.test(css));assert(/\.tv-layout\s*\{\s*display:flex/.test(css));assert(css.includes('min-height:0'));assert(!css.includes('min-height:720'));
- assert.equal((html.match(/<video\b/g)||[]).length,1);assert(html.includes('id="player-panel" class="player-panel hidden"'));assert(html.indexOf('id="main-nav"')<html.indexOf('<main'));assert(html.includes('id="search-scope"'));
+ assert.equal((html.match(/<object\b/g)||[]).length,1);assert(html.includes('id="player-panel" class="player-panel hidden"'));assert(html.indexOf('id="main-nav"')<html.indexOf('<main'));assert(html.includes('id="search-scope"'));
 });
 test('P2A: numeric-only bounded metrics ignore unknown phases/fields and report clock reversal',()=>{
  let clock=30;const m=Metrics.create({now:()=>clock});assert.equal(m.begin('https://streamx-test.invalid/private'),null);
