@@ -43,7 +43,9 @@ Open that folder in VS Code and use **Tizen TV: Build Signed Package** with the 
 
 The Bash build helper uses the same allow-list in a fresh external staging folder and retains the existing `TIZEN_CERT_PROFILE` selection. Its pre-package verification fails if the SDK output has unexpected files or changes public sources; investigate any SDK-specific difference before releasing. Neither that SDK behavior nor the VS Code packaging output has been exercised in D.1. After an authorized build, inspect the archive names: sixteen application source files plus the two signature files are expected. Verification of a separately extracted signed package is available through `--verify ABSOLUTE_EXTRACTED_DIRECTORY --signed`; it checks filenames and public bytes, not signature validity.
 
-Release candidate **1.2.0** adds the compact virtual UI, central remote controller and playback overlays to the offline catalog introduced in 1.1.0. All application identities and schema/record version 1 remain unchanged. Update the installed application with the same author certificate and existing profile, **without uninstalling**. A lower-version reinstall is not a guaranteed rollback. Retain the previous signed package and source checkpoint privately; if a downgrade is refused, prepare a separately approved forward rollback with a higher version, the same identities/certificate, and no catalog deletion or schema downgrade. Comparison checkpoint `5e60efe` supports the same catalog format and retains its known bootstrap/startup limitations. See the [C.1 review, release preparation and combined device acceptance plan](docs/PHASE-2-PACKAGE-C-REPORT.md). No 1.2.0 WGT has been built or tested on the TV in C.1.
+Current TV test candidate **1.2.1** contains the Phase-2A navigation/paging fixes and all seven review corrections on top of installed 1.2.0. On 09.12.2026 the project owner explicitly waived another independent re-review and accepted the remaining risk **for this TV test candidate**. This is not a passed re-review or completed TV/release acceptance. See the [1.2.1 release preparation and risk decision](docs/PHASE-2A-RELEASE-1.2.1.md) for the exact file list, validation and device checklist. Historical C.1 reports remain scoped to 1.2.0. No WGT is produced in this preparation; Phase 2B remains unstarted.
+
+All application identities and schema/record version 1 remain unchanged. Update the installed application with the same author certificate and existing profile, **without uninstalling**. A lower-version reinstall is not a guaranteed rollback. Retain the previous signed package and source checkpoint privately; if a downgrade is refused, prepare a separately approved forward rollback with a higher version, the same identities/certificate, and no catalog deletion or schema downgrade. Current source comparison/rollback point is `2614eba`, which retains the known original paging and R3 focus limitations. The older `5e60efe` supports the same catalog format and retains known bootstrap/startup limitations. No private configuration or certificate is changed by release preparation.
 
 ## Known limitations
 - Provider servers must allow browser requests (CORS). Some providers block this.
@@ -278,3 +280,61 @@ signing profile or uninstall the existing app to address an installation failure
 The report contains one combined TV session covering update/data retention,
 five starts, layouts, Smart Remote, playback/overlays, all media and manual sync.
 Previously skipped isolated crash/quota/UnlimitedStorage experiments are excluded.
+
+## Phase 2A (09.12.2026): navigation and paging correction
+
+This is the navigation-only follow-up to the installed 1.2.0, distinct from the
+historical P2-A/B/C packages. Up/Down crosses the 100-entry and 50-group windows
+directly through the paging action. It no longer emits a synthetic pager click
+that the existing OK/native-click guard can reject. That guard remains unchanged.
+Rows keep logical focus while a page is loading; repeated arrows at a pending
+boundary coalesce into one transition. Trailing native OK clicks remain subject
+to the existing guard and cannot bypass it through automatic paging.
+
+Near either page edge, a single speculative read can warm the next window. Main
+lists, playback lists and the synchronization preview share a two-read gate.
+The shared LRU keeps at most 300 entry references and one 50-record group page;
+the two mounted 50-group windows keep resident group metadata bounded to 150
+outside the separately bounded transient synchronization preview. No schema,
+catalog validation, URL publication or video-source lifecycle changes are needed.
+Session/Xtream data still uses its existing in-memory indexes, without extra
+speculative copies. Those full provider arrays retain their earlier RAM limitation.
+
+On a page error, the previous rows, focus, scroll and anchors remain usable.
+For media rows, **Right** reaches the relevant pager; for groups, **Left** at the
+window edge or after an error reaches it. **Right** from any group always enters
+the media list. **OK** retries deliberately, preserving a failed automatic step's
+direction and position. The pager fallback always focuses a button, not a spacer.
+From an empty search section, **Search → Down → Next → OK** continues the bounded
+search. Automatic navigation across empty sections yields between scans and keeps
+the previous matching row at the terminal boundary. Left/right between lists
+restores their logical positions. Pager buttons remain as a fallback.
+
+Run the complete command from `.github/workflows/validate.yml`, now including
+`tests/navigation-paging.test.js`. The added cases use the actual application
+Remote handlers, including OK before paging, held keys, delayed reads, failures,
+search/context/catalog changes, overlays and optional asynchronous scroll events.
+These are host models, not Samsung TV evidence.
+
+See [the Phase-2A cause, tests and device review checklist](docs/PHASE-2A-NAVIGATION-REPORT.md).
+The [remediation report](docs/PHASE-2A-REMEDIATION-REPORT.md) maps all seven review
+findings to permanent regression tests. Refresh invalidates old overlay bindings
+immediately, while the current video remains untouched. Empty and shortened
+groups cannot offer entries from the previous catalog. Async responses retain
+the latest modal/header focus, including across lookup and window-query stages;
+background controls cannot activate through an open dialog.
+
+All UI catalog reads now use the same gate: at most two active and four waiting
+requests. Saturation returns a fixed retryable error instead of growing the queue.
+Invalidated queued jobs are discarded; active jobs retain their slot until their
+callback returns. Position queries have one active and one latest pending need;
+closed/superseded Info requests are removed before repository dispatch. Cache and
+DOM limits above are unchanged. `tests/phase2a-remediation.test.js` is part of CI.
+
+The source manifest is now **1.2.1**, explicitly authorized as the Phase-2A TV test
+candidate. The owner waived the further independent re-review and accepted its
+remaining risk; the earlier review and remediation reports retain their original
+evidence. Source preparation, targeted commit and push to `origin/ui-redesign` are
+authorized; no WGT/build or installation is included. The next playback-engine
+phase 2B has not been started. Remote CI must be checked for the actual new commit
+and reported separately from local results.

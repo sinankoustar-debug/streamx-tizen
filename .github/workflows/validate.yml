@@ -47,7 +47,7 @@ jobs:
       - name: Check production ES5 grammar
         run: node --expose-internals scripts/check-es5.js
       - name: Test parser, catalog and app data integration
-        run: node --test --test-concurrency=1 tests/parser-catalog.test.js tests/app-data.test.js tests/repository.test.js tests/offline-app.test.js tests/release-review.test.js tests/release-package.test.js tests/phase2-a.test.js tests/phase2-b.test.js tests/phase2-c.test.js
+        run: node --test --test-concurrency=1 tests/parser-catalog.test.js tests/app-data.test.js tests/repository.test.js tests/offline-app.test.js tests/release-review.test.js tests/release-package.test.js tests/phase2-a.test.js tests/phase2-b.test.js tests/phase2-c.test.js tests/navigation-paging.test.js tests/phase2a-remediation.test.js
       - name: Validate offline structure and privacy
         run: node scripts/validate-offline.js
       - name: Check release source allow-list (no local private config access)

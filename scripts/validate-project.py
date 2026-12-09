@@ -25,7 +25,7 @@ class IdParser(HTMLParser):
 try:
     manifest = ET.parse(ROOT / "config.xml").getroot()
     require(manifest.attrib.get("id") == "http://streamx.local/streamx", "config.xml: unexpected widget id")
-    require(manifest.attrib.get("version") == "1.2.0", "config.xml: release version must be 1.2.0")
+    require(manifest.attrib.get("version") == "1.2.1", "config.xml: release version must be 1.2.1")
     ns = {"tizen": "http://tizen.org/ns/widgets"}
     app = manifest.find("tizen:application", ns)
     require(app is not None, "config.xml: missing tizen:application")

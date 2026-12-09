@@ -32,6 +32,9 @@ test('M3U app uses bounded repository views and keeps playback and movie/series 
   const app = harness();t.after(()=>app.close());await app.settle();app.start('https://streamx-test.invalid/list'); await app.settle();
   assert.equal(app.state.catalog.count, 10); assert.equal(app.state.entries.length, 0);
   assert.equal(app.items().length, 7); assert(app.groups().every(b=>b.textContent!=='Alle'));assert(app.state.groupId);
+  // A deliberate import leaves Settings open. Close it before activating content;
+  // background button clicks must remain blocked by the modal activation guard.
+  app.key(10009);assert(app.el('settings').classList.contains('hidden'));
   app.items()[0].click(); assert.equal(app.el('video').paused, false); assert(app.el('video').src.includes('.invalid/'));
   const pauses = app.el('video').pauseCalls;
   app.el('search').value = 'nonexistent'; app.el('search').emit('input');await app.settle(); assert.equal(app.items().length, 0); assert.equal(app.el('video').pauseCalls, pauses);
@@ -42,7 +45,9 @@ test('group selection and search do not require a flattened Live array', async t
   const app = harness({ fetch: () => Promise.resolve({ ok: true, text: async () => makePlaylist(200) }) });
   t.after(()=>app.close());await app.settle();
   app.start('https://streamx-test.invalid/list'); await app.settle();
-  const group = app.groups()[1]; group.click();await app.settle();
+  app.key(10009);assert(app.el('settings').classList.contains('hidden'));
+  const group = app.groups()[1],expectedGroup = group.streamxRecord.id; group.click();await app.settle();
+  assert.equal(app.state.groupId,expectedGroup);
   assert.equal(app.context.__testAPI.view().rows.length,app.context.__testAPI.view().group.count);assert(app.items().length<=40);
   assert.equal(app.state.entries.length, 0); app.el('search').value = '1'; app.el('search').emit('input');
   await app.settle();assert(app.items().length > 0);
@@ -51,7 +56,9 @@ test('failed or empty replacement keeps previously loaded catalog, URL and video
   let text = makePlaylist(10), ok = true;
   const app = harness({ fetch: () => Promise.resolve({ ok, text: async () => text }) });
   t.after(()=>app.close());await app.settle();
-  app.start('https://streamx-test.invalid/old'); await app.settle(); app.items()[0].click();
+  app.start('https://streamx-test.invalid/old'); await app.settle();
+  app.key(10009);assert(app.el('settings').classList.contains('hidden'));
+  app.items()[0].click();assert.equal(app.el('video').paused,false);
   const prior = app.state.catalog, source = app.el('video').src, writes = app.writes.length, pauses = app.el('video').pauseCalls;
   for (const mode of ['empty','http']) {
     text = ''; ok = mode !== 'http'; app.start('https://streamx-test.invalid/rejected'); await app.settle();
