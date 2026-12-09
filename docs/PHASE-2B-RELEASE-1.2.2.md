@@ -154,3 +154,62 @@ Bis tatsächliche Ergebnisse vorliegen, bleiben diese Punkte **offen / nicht
 nachgewiesen**, nicht PASS. Kein Release-Tag oder Merge in main in diesem Auftrag.
 Rückrollpunkt **95170dc / StreamX 1.2.1**; später ggf. gleicher Autor/Identitäten
 und höher versionierter Forward-Rollback ohne Schema-Downgrade/Datenlöschung.
+
+## 5. Tatsächlich veröffentlichter und geprüfter Releasekandidat
+
+Abschluss am **09.12.2026**, ohne Geräteinstallation:
+
+- **Quell-/Release-Commit:** `00f37f6c420d30b261421579eb756ceedf978e68`.
+  Nachricht: `Release StreamX 1.2.2 with native Samsung AVPlay playback`.
+  **26 Dateien**, ausschließlich die 25 geprüften Implementierungsdateien und
+  dieser Releasebericht. Auf **origin/ui-redesign** veröffentlicht; kein Tag,
+  kein Merge in main. Alle 25 öffentlichen Dateifingerprints nach Commit und
+  Paketbau unverändert.
+- **Tatsächliche GitHub Actions:** [StreamX validation, Lauf #26](https://github.com/sinankoustar-debug/streamx-tizen/actions/runs/48387757103),
+  Run-ID `48387757103`, Workflow-ID `444633797`, Job `148602785214`:
+  **completed / success** für genau diesen Quellcommit. Job-Logs bestätigen
+  **364/364 + 31/31 + 45/45** Tests, jeweils 0 Fehler, Skips und Abbrüche;
+  Syntax/ES5, XML/Python/Datenschutz/Releaseprüfung und alle drei Benchmarks
+  erfolgreich. Dies ist ein Remote-CI-Ergebnis, kein TV-Nachweis.
+- Der signierte Build wurde **erst nach erfolgreicher Remote-CI** im neuen,
+  isolierten temporären Releaseprojekt über den vorhandenen SDK-Signierprozess
+  mit dem aktiven Profil **StreamX-Samsung** ausgeführt. Öffentliche Quellen
+  entsprechen dem Releasecommit (übliche Git-Zeilenendennormalisierung); alle
+  Archivquellen stimmen byteweise mit dem vorbereiteten Projekt überein.
+  Private Konfiguration ausschließlich opak übernommen, danach unverändert;
+  Zertifikatsdateien, Schlüssel, Passwortdateien und Profil unverändert.
+
+**WGT-Datei:**
+
+```text
+C:\Users\Ipek.HOUSEIN\AppData\Local\Temp\StreamX-1.2.2-LJw4MW\project\StreamX-1.2.2.wgt
+```
+
+**Größe:** `74106` Bytes. **SHA256:**
+
+```text
+2B582947A4A07D0AE7F34F17F9DC78B20DCF661E17532060628AC886496EC565
+```
+
+| Prüfung am tatsächlichen WGT | Ergebnis |
+| --- | --- |
+| ZIP-Dateiliste / CRC | PASS, genau die **19 Dateien** aus Abschnitt 3, keine weiteren Einträge |
+| Quellen / private Konfiguration | PASS, 16 öffentliche Dateien plus unveränderter privater Slot; keine privaten Inhalte oder Einzelhashes veröffentlicht |
+| Manifest | PASS, **1.2.2**, App `StrmX2026A.StreamX`, Package `StrmX2026A`, Widget `http://streamx.local/streamx`, Profil `tv-samsung`, Tizen **4.0** |
+| Privilegien | PASS, unverändert `internet`, `tv.display`, `tv.inputdevice`; keine zusätzlichen Privilegien |
+| `author-signature.xml` | PASS, RSA-SHA256-Signaturwert, **17 Dateireferenzen** und Properties-Digest gültig |
+| `signature1.xml` | PASS, RSA-SHA256-Signaturwert, **18 Dateireferenzen** einschließlich Autorensignatur und Properties-Digest gültig |
+| Eingebettete Zertifikate | Je zwei Zertifikate; Signierzertifikat zum Prüfdatum gültig, je eine vorhandene Kettenverknüpfung kryptographisch bestätigt |
+| Ausschlüsse | PASS, keine Selector-/Test-/Probe-/Tool-/Dokumentationsdateien, Debugordner, Zertifikate, Schlüssel oder Profile im WGT |
+
+Die jeweilige Root-CA ist **nicht im Archiv eingebettet**. Daher wird keine
+vollständige Vertrauenskette oder Online-Sperrlistenprüfung behauptet. Die
+Signaturwerte und Referenzdigests sind unabhängig geprüft; endgültige
+Samsung-Geräteannahme, Update und produktive Wiedergabe bleiben Gegenstand der
+Abnahme aus Abschnitt 4. Das temporäre Paket enthält private Konfiguration und
+ist ausschließlich lokal zu behandeln, nicht als öffentliches CI-Artefakt.
+
+Der Source Selector bleibt unversioniert lokal erhalten und ist vollständig aus
+dem Releasecommit sowie WGT ausgeschlossen. Dieser Ergebnisnachtrag ändert nur
+Dokumentation; er verändert weder den veröffentlichten Player noch das geprüfte
+WGT. **Keine Installation, Deinstallation oder sonstige TV-Aktion ausgeführt.**
