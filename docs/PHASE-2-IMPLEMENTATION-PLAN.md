@@ -1,3 +1,49 @@
+# Ergänzung 09.12.2026 — Gerätefeedback und Phase-2-Nachbesserung
+
+**Aktueller Arbeitsauftrag:** StreamX 1.2.0 ist installiert. Die folgenden Teilphasen 2A–2F sind die neue Reihenfolge für die Nachbesserung; sie sind nicht mit den historischen Paketen P2-A/B/C im unverändert erhaltenen ursprünglichen Plan zu verwechseln. Bei Konflikten gilt diese Ergänzung für die neuen Arbeiten. Codex bearbeitet zunächst ausschließlich 2A und stoppt nach Hosttests/CI und dokumentierter Geräte-Testanleitung zur Abnahme durch den Eigentümer. Keine automatische Umsetzung der Folgephasen.
+
+## Gerätebefunde (Eigentümer, 09.12.2026)
+SD, HD, FHD, manche 4K und Filme funktionieren mit Bild und Ton; manche 4K nur Ton, einzelne Wiedergabefehler. Start ca. 5 s, ein Katalogladevorgang ca. 15 s. Gruppennavigation schnell. 35.467 Live-TV- und 7.553 Film-Einträge sichtbar; Gruppe mit 134 Einträgen: Navigation endet bei 100, Pager unerreichbar. Cyanfarbener Rand bei manchen Vollbildwiedergaben. VOD-Zeitbalken fehlt; beim Zurückgehen ins Menü läuft Ton weiter, Rückkehr zur aktiven Wiedergabe fehlt. Keine bestätigte Ursache aus diesen Beobachtungen ableiten.
+
+## 2A — Navigation und Paging (P0)
+- Aktuellen Stand, AGENTS.md, Tests und Release-Skripte lesen. app.js moveFocus und Pager-Handler, virtual-list, remote-controller, list-data, catalog-browser/repository sowie Session- und Overlaypfade untersuchen. Der Quellcode enthält bereits beabsichtigtes automatisches Paging; Ursache des Gerätefehlers erst reproduzieren (Fokus, pendingFocus, Anker, async render, Repeat, deaktivierte Buttons).
+- Nahtloses bidirektionales Paging 100→101 und 50→51 Gruppen, ohne Auslassen/Duplikate; Vorladen nahe Grenze, begrenzte Fenster und DOM-Pools gemäß ursprünglichem Plan. Kein vollständiger Katalogscan je Taste; kein unbeschränktes RAM-Wachstum. Sparse Suchseiten bis done korrekt behandeln.
+- Ein aktiver Bedarf pro Richtung/Kontext, bestehende globale Read-Budgets einhalten; alte Antworten nach Gruppe/Suche/Generation verwerfen. Bei Ladefehler Fokus halten, Wiederholung anbieten. Repeat bündeln, kein Wrap, logische Auswahl und Scrollposition wiederherstellen.
+- Sichtbare Zurück/Weiter-Pager erst entfernen, wenn Ersatzpfad funktioniert; sonst erreichbaren Fallback erhalten. Position/Gesamtzahl nur bei bekannten Werten. Gleiches Verhalten für Gruppen, Live, Filme, Serien/Episoden, Suche, Session/Xtream und Vollbildlisten.
+- Tests über echte Remote-Handler: 0/1/99/100/101/134/971/1000/10000 Einträge, 49/50/51 Gruppen, vor/zurück, gehaltene Tasten, verzögerte/fehlgeschlagene Reads, Kontextwechsel/Sync, erstes/letztes Element, DOM-/Cachegrenzen. Bestehende Tests nicht abschwächen.
+- TV-Abnahme: Gruppe 134, 99→100→101 und zurück, langes Scrollen, Gruppen 50→51 soweit vorhanden, keine verlorene Auswahl. Vor 2B Eigentümerfreigabe einholen.
+
+## 2B — Playback Engine (P0)
+Aktuelles app.js startVideo nutzt HTML5 video.src/play und generische Fehlermeldung. Zunächst isolierte AVPlay-Probe auf Samsung GQ55Q8FNG/Tizen 4.0 mit erlaubten bekannten funktionierenden und betroffenen Streams; gleiche Quellen mit HTML5 vergleichen. Samsung-Referenzen: https://developer.samsung.com/smarttv/develop/api-references/samsung-product-api-references/avplay-api.html und https://developer.samsung.com/smarttv/develop/specifications/media-specifications.html ; tatsächliche API-/Privilegien-/Formatunterstützung für 2018 prüfen. Keine privaten URLs in Repo/Logs. Audio-only kann Quelle, Codec, fehlender Videotrack oder Videoebene sein; keine automatische Schwarzbilderkennung versprechen.
+- Eigenständiger Controller/Adapter: open/prepare/play/pause/stop/close, seek/position/duration, Status, Fehler und Track-Fähigkeiten. AVPlay bevorzugen erst nach Gerätevalidierung, HTML5 gezielter Fallback; niemals beide Engines gleichzeitig aktiv.
+- Serialisierter Lebenszyklus mit Session-/Generationstoken, verspätete Callbacks verwerfen; schnelle Senderwechsel, Timeout, Stop/Exit und Suspend/Resume sicher handhaben. Native Videoebene/Displayrechteck und transparente Fläche prüfen.
+- Begrenzte Wiederverbindung bei transienten Fehlern (Vorschlag max. 2 mit Backoff), maximal ein geeigneter Engine-Fallback; bei Wechsel/Stop abbrechen. Keine Endlosschleife. Manuelles Retry, verständliche Fehlerkategorien. Diagnosen: Engine, Status, verfügbare Tracks/Codec/Auflösung, Buffering, Startdauer, sanitierter Fehlercode; unbekannt bleibt unbekannt.
+- Hosttests für Lifecycle/Races/Fallback/Cleanup; TV-Gate SD/HD/FHD/4K/VOD einschließlich betroffener Streams, Overlays über Video, mindestens 50 Senderwechsel. Restfehler offen dokumentieren.
+
+## 2C — Navigation unabhängig von Wiedergabe (P0)
+Aktive Playback-Session getrennt von Browser-/Overlay-/Fokuszustand. Zurück schließt zunächst oberste Ebene, dann Vollbild→Menü bzw. Menü→aktive Wiedergabe. Erreichbarer Button „Zur Wiedergabe“ und Now-playing-Indikator. Auswahl desselben aktiven Eintrags öffnet Vollbild ohne Retune; neuer Eintrag ersetzt Session ausdrücklich. Expliziter Stop, normale Exit-Route ohne Session.
+- Live läuft im Menü weiter; VOD pausiert beim Menüöffnen und setzt nur fort, wenn zuvor spielend (vorgeschlagener Standard; manuelle Pause respektieren). Kein erneutes src/load/open/prepare/reconnect allein wegen Menü, Einstellungen, Navigation oder Sync; Position und Session erhalten. Native Videoebene darf Menü nicht verdecken.
+- Tests/TV-Gate: wiederholtes Menüwechseln, Live-Ton, VOD-Position, manuelle Pause, gleiche/neue Auswahl, Stop, Sync, Fehler. Open-Zähler/Session-ID und Position prüfen.
+
+## 2D — VOD-Steuerung (P0) und Fortsetzen (P1)
+Seekbarkeit aus Engine und Metadaten ermitteln, nicht allein aus Kategorie Filme (lineare Filmkanäle sind möglich). Unbekannte Dauer ehrlich anzeigen; kein Seek bei nicht seekbaren Streams.
+- Auto-hide Overlay mit Titel, aktueller/Gesamt-/Restzeit, Fortschritt, Play/Pause, ±10s Seek und beschleunigtem gehaltenem Tastendruck; Seek clamp/debounce; OK öffnet Steuerung, Back schließt zuerst Overlay. Pausierte Steuerung erreichbar halten.
+- Persistente kleine Resume-Datensätze nach stabiler Identität, separat von Katalogpublikation, ohne URL/Token in History-Schlüsseln oder Logs. Periodisch/bei Pause/Exit speichern, Fortsetzen/Von vorne anbieten; abgeschlossene/ersetzte Inhalte behandeln. Keine destruktive Migration. Audio/Subtitel nur bei nachgewiesener Unterstützung.
+- TV-Gate echter seekbarer Film/Episode: beide Seek-Richtungen, Pause, Menü-Rückkehr, Wiederöffnung; linearer Filmkanal ohne falschen Zeitbalken.
+
+## 2E — Randloses Vollbild/Fokus (P0)
+CSS/DOM-Fokusquelle des cyanfarbenen Randes lokalisieren. Nur Video-/Vollbildcontainer von border/outline/shadow befreien, sichtbaren Fokus aktiver Menü-/Overlay-Controls erhalten; keine globale Outline-Abschaltung. Verdeckte Controls nicht fokussierbar, Fokus bei Schließen wiederherstellen. TV-Gate Live und VOD mit HTML5/AVPlay sowie Dialogen/Overlays.
+
+## 2F — Performance und Stabilität (P1)
+Kalt-/Warmstart getrennt messen, Katalogöffnung/-prüfung, erstes sichtbares bedienbares Fenster, Logos und Playlistrequests separat. Beobachtete 5–15 s erklären, warm etwa 5 s als Ziel, keine Garantie. Bestehende Startvalidierung nicht zur kosmetischen Messverbesserung umgehen. Normaler Start null Playlist-Downloads. Manuelle Sync und atomare Publikation erhalten. 50k+ synthetische Einträge, Ressourcenbudgets, Stresswechsel, 60 min Wiedergabe, Suspend/Resume und Netzwerkunterbrechung testen. Bestehende CI plus neue Tests; reale Gerätebefunde separat. 
+
+## Lieferregeln
+Katalog/Schema/IDs, ES5/Tizen 4.0, private Konfiguration, manuelle Sync, Live-Start und vorhandene Funktionen unverändert erhalten. Keine neuen Abhängigkeiten, kein Datenreset oder private Testdaten. Kein EPG/Favoriten/großes Redesign/Timeshift in diesem Auftrag. Version je freigegebenem Kandidaten nach Prüfung des aktuellen Manifestes; 1.2.1 als vorgeschlagener Navigation-Hotfix, falls frei. Rückrollpfad mit gleicher Identität und höherer Versionsnummer statt angenommenem Downgrade. Pro Teilphase separate überprüfbare Änderung, Build erst nach vereinbarter Freigabe. Codex berichtet für 2A Ursache, Diff, Tests/CI, offene Grenzen und genaue Geräte-Testschritte; danach stoppen.
+
+---
+
+## Historischer ursprünglicher Phase-2-Plan (08.12.2026, unverändert)
+
 # Phase 2 – Kompakte Gruppenoberfläche, virtuelle Listen und TV-Bedienung
 
 Stand: 08.12.2026. **Technischer Plan, noch keine Implementierung.** Grundlage ist
