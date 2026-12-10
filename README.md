@@ -2,7 +2,21 @@
 
 A lightweight, dependency-free Samsung Smart TV web app for M3U/M3U Plus playlists and Xtream Codes-compatible APIs.
 
-**Current device-acceptance candidate: StreamX 1.3.0, native Samsung AVPlay only.**
+**Current release candidate: StreamX 1.3.1, native Samsung AVPlay only.**
+The owner reported **61/62** combined TV form points passed for 1.3.0 plus a
+series-search issue in the notes. See [actual device results](docs/PHASE-2-TV-ACCEPTANCE-1.3.0.md)
+and the [1.3.1 implementation report](docs/STREAMX-1.3.1-IMPLEMENTATION-REPORT.md).
+Startup now restores the last valid area/group/title/series hierarchy without
+autoplay; Live TV is the fallback. Full cold-start integrity remains mandatory.
+Manual-sync preflight may retire an older rollback generation only after fully
+validating the active one; it never deletes the active catalogue for space.
+The owner has authorized release preparation, commit/push and signing after
+successful remote CI. The release record is
+[StreamX 1.3.1](docs/STREAMX-1.3.1-RELEASE.md). Startup/overlay targets and native
+quota still need measurements in one combined TV acceptance; no TV installation
+is part of release preparation.
+
+Historical 1.3.0 release preparation:
 The owner now requires one combined Phase-2 TV acceptance, including performance
 and stability, instead of further intermediate releases or separate 1.2.3 testing.
 Startup validation retains every integrity check; optional bounded bulk reads have
@@ -153,8 +167,9 @@ and [reproducible host-model measurements](docs/PHASE-1-PACKAGE-B-BENCHMARK.json
 
 ## Phase 1, package C: offline startup and manual synchronization
 
-StreamX opens the validated local M3U catalog in Live TV and restores its last real
-Live group. A missing group falls back deterministically. Startup does not download
+Since 1.3.1 StreamX opens the validated local M3U catalog at the last valid area,
+group, title and series hierarchy, without autoplay. Live TV and its legacy group
+are the fallback without saved navigation. Missing targets fall back deterministically. Startup does not download
 the playlist once a catalog exists. A failed initial import, existing empty/corrupt
 database or storage error requires an explicit retry through **PLAYLIST → Synchronisieren**.
 
@@ -185,8 +200,8 @@ Model event sequences and first-node timings are not Samsung remote or TV-paint 
 ## Phase 2, package A: compact virtual library
 
 Horizontal Live TV / Filme / Serien tabs sit above vertical groups and compact media
-rows. There is no aggregate “Alle” group or permanent video preview. Startup selects
-the remembered real Live group (or its deterministic fallback). The search control
+rows. There is no aggregate “Alle” group or permanent video preview. Startup restores
+the last valid selection, with Live TV as fallback since 1.3.1. The search control
 **Bereich durchsuchen** searches across groups of the current media type using bounded
 reads; switch it to **Gruppe durchsuchen** to limit the scope. It creates no synthetic
 group and does not request the playlist.

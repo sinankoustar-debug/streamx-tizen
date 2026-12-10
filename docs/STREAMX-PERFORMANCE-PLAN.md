@@ -1,5 +1,30 @@
 # StreamX Performance & Architecture Plan
 
+## Verbindlicher Korrekturauftrag 10.12.2026 – StreamX 1.3.1
+
+Gemeldete gemeinsame TV-Abnahme 1.3.0: **61/62 Formularpunkte bestanden**,
+zusätzlich Seriensuche in den Anmerkungen als fehlerhaft gemeldet. Die
+[Gerätebefunde](PHASE-2-TV-ACCEPTANCE-1.3.0.md) sind keine Abnahme der neuen
+Korrekturen. Startprüfung ca. 15 s, anschließendes Laden ca. 1 s; native Leseroute
+und Speicherquote unbekannt. Manuelle Sync scheitert mit Speichermeldung.
+
+Der Eigentümer beauftragt gemeinsam sichere Speicherpflege/Quota-Analyse,
+unverändert vollständige Startintegrität mit gezielter Optimierung, korrekte
+Serientitelsuche und Wiederherstellung der letzten Auswahl. **Die bisherige
+Live-TV-Startpflicht ist ersetzt:** letzten Bereich, Gruppe, Titel und ggf.
+Staffel/Episode datensparsam wiederherstellen, niemals automatisch abspielen.
+Live TV bleibt Fallback ohne gültige Auswahl. [Implementierung](STREAMX-1.3.1-IMPLEMENTATION-REPORT.md).
+Keine Markierung als alleiniger Integritätsbeweis, keine Schemaänderung,
+Privilegfreigabe, Datenbanklöschung oder Löschung aktiver Daten für einen Import.
+Vor einem manuellen Import darf eine ältere Recoverygeneration erst nach voller
+Prüfung der aktuellen aktiven Generation atomar abgetrennt und dann gelöscht
+werden. Aktiver Katalog und URL bleiben bei Fehlern erhalten; fehlgeschlagene
+Stagingdaten werden begrenzt bereinigt, nicht nur bis zum nächsten Import gehalten.
+
+Nur lokale Implementierung und Gesamtprüfung: **kein Commit, Push, WGT oder
+TV-Zugriff**, keine Zwischenabnahmen, **Phase 3 nicht beginnen**. Nachfolgende
+Freigaben/Live-Startregeln bleiben als historische Stände erkennbar.
+
 ## Verbindlicher Auftrag 10.12.2026 – Phase 2 lokal mit 1.3.0 integrieren
 
 Der Eigentümer bündelt **2F Performance/Stabilität und 2G Integration** auf Basis
@@ -131,7 +156,7 @@ The historical measured host baseline remains in [Phase 0](PHASE-0-REPORT.md). C
 - Keep only the visible list window plus a small buffer in the DOM.
 - Preserve Samsung remote navigation, focus visibility, Back behavior, and video playback.
 - Keep the classic compact TV interface; remove the synthetic aggregate group “Alle” in Phase 2 and navigate actual content groups instead.
-- Always start in Live TV and restore the last valid Live-TV group, with a deterministic nonempty-group fallback.
+- Restore the last valid area/group/title and series hierarchy without autoplay; Live TV is the fallback without valid saved navigation (1.3.1 owner decision).
 - Centralize remote activation and focus handling; a single OK press must not activate a second action after focus moves or a native click follows. Arrow-key repeat remains usable for navigation.
 - Do not add EPG.
 - Do not log, commit, or expose playlist URLs, Xtream credentials, or provider data.
@@ -192,7 +217,7 @@ Implement a TV-friendly virtualized list/window:
 - Do not overwrite a URL already saved by the user on the TV with the build-time example config.
 - Implement IndexedDB as the canonical local catalog in Phase 1, using the Baseline evidence and explicitly accepted gaps. Normal startup is local; after successful initial loading only explicit **Synchronisieren** downloads the playlist again.
 - A newly entered source URL remains in memory until the final catalog transaction commits; retain the old catalog and URL on any pre-commit failure. Update the existing URL mirror only afterward, with nonfatal mirror repair from the committed pair on restart.
-- Store the last selected valid Live-TV group as a small preference separately from catalog publication. A normal app update/restart preserves it; missing groups use a deterministic fallback. Always open Live TV regardless of the previous view.
+- Retain the legacy Live-group preference and a bounded last-selection preference. Persist hashes and numeric references, no URL-bearing identities; remap selection during atomic publication. Restore the last area/title without autoplay; missing targets use deterministic fallbacks.
 - Do not put private playlist configuration into Git or GitHub Actions artifacts.
 
 ## 4. Delivery phases
@@ -240,7 +265,7 @@ Authoritative detail: [Phase-2 implementation plan](PHASE-2-IMPLEMENTATION-PLAN.
 - Use one **central remote-control/focus route** for normal lists, group selection, overlays, settings and sync. Capture the activation target, suppress repeated OK keydowns and trailing native clicks even after focus changes, retain arrow repeats and recover safely from missing/late keyup. Automatic focus changes never activate controls. Verify with the Samsung Smart Remote; do not claim a host event model as real-TV proof.
 - No EPG.
 
-- Preserve the existing local catalog, schema/record versions, stable identities, active/previous catalog-URL pairs, preferences and all Phase-1 API contracts. Add only compatible read/window APIs where needed; no deletion, reimport requirement, new privileges or automatic sync. Live TV remains the default start view. ES5/Tizen 4.0 remain mandatory.
+- Preserve the existing local catalog, schema/record versions, stable identities, active/previous catalog-URL pairs, preferences and all Phase-1 API contracts. Add only compatible read/window APIs where needed; no deletion, reimport requirement, new privileges or automatic sync. Restore the last selection without autoplay; Live TV is the fallback since 1.3.1. ES5/Tizen 4.0 remain mandatory.
 - Introduce **separate timing spans** for database opening, catalog validation, repository queries, DOM rendering, layout observation and input readiness; track logo/cleanup follow-up separately. Distinguish frame/layout proxies from actual paint and JS start from TV launch. Use only supported/feature-checked clocks with fallback, bounded in-memory counts/timings and no private data. Evaluate after UI optimization before attributing the 15+ second delay; do not reduce validation or patch bootstrap as a measurement shortcut.
 
 **Exit criteria:** horizontal primary navigation and compact vertical lists work on the target TV; no synthetic “Alle” selector; every entry remains reachable through a content group. DOM, data caches, logo jobs and image cache have explicit tested bounds. Group navigation/search are responsive, focus survives virtualization, one distinguishable OK gesture produces one intended activation, overlays preserve the existing video, and channel switching stays within the selected group with defined boundaries. Existing 212 host regressions are retained/adapted for intentional UI changes, extended and run in actual CI; real remote/layout/playback acceptance is separate. Instrumentation must separate the stages; unknown startup causes and accepted Phase-1 gaps remain unknown, not an implied full performance fix.
@@ -314,13 +339,13 @@ When the user selects a live channel from a group, switch to a dedicated full-sc
 
 ## 5.3 Startup destination
 
-- After restoring the locally saved catalogue, StreamX must open **Live TV** by default on every launch.
-- Restore the last selected valid Live-TV group. If it no longer exists or has no channels, select the first nonempty Live group in canonical order; if none exists, show the compact empty state. A legacy “Alle” preference is not a valid group to restore.
-- Do not restore the last-used Movies or Series view as the startup destination.
+- After fully validating the local catalogue, restore the last valid **Live TV, Movies or Series** area, group, focused title and series hierarchy. No autoplay; VOD still requires an explicit selection and any resume decision.
+- Resolve hashed entry/group identities through bounded generation/sequence references and verified native indexes. Remap references during publication; no extra full catalogue scan just for navigation restoration.
+- With no valid saved area use Live TV and the valid legacy Live group. Missing titles retain their group; missing groups choose the first real nonempty group in canonical order, or the compact empty state. Invalid preferences/storage errors must not block startup. No virtual “Alle”.
 - If no local catalogue exists yet, guide the user through the initial playlist load; after a successful load, open Live TV.
 - If the local catalogue is available but empty or invalid, show a clear recoverable state rather than attempting an automatic network refresh.
 
-**Acceptance criteria:** every normal launch with a valid local catalogue opens Live TV in the last valid group (or documented fallback), with no automatic playlist request, including after an ordinary app update or prior Movies/Series use.
+**Acceptance criteria:** normal launch restores the last valid selection, including beyond paging boundaries and within Series, with no automatic playlist/media request. Missing/invalid state falls back safely; preference failure does not block the app. Updates preserve catalogue data and identities.
 
 
 ## 5.4 UI direction: classic and compact IPTV receiver

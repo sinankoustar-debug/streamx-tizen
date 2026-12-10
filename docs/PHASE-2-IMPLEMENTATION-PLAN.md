@@ -1,3 +1,24 @@
+# Verbindliche Korrekturfreigabe 10.12.2026 — gemeinsamer lokaler Kandidat 1.3.1
+
+1.3.0 wurde gemeinsam am GQ55Q8FNG/Tizen 4.0 geprüft: **61/62** Formularpunkte,
+zusätzlicher Serien-Suchfehler, Startprüfung ca. 15 s, Sync-Speicherfehler.
+[Tatsächliche Abnahme](PHASE-2-TV-ACCEPTANCE-1.3.0.md).
+Neue letzte-Auswahl-Regel ersetzt ausdrücklich „immer Live TV“: Bereich,
+Gruppe, Titel und Serienpfad ohne Autoplay wiederherstellen; Live nur Fallback.
+Kleine gehashte/numerische Präferenz im bestehenden appState, kein Schemawechsel.
+Neuimport voll prüfen, atomare aktive Katalog-/URL-Publikation erhalten, erst
+nach vollständiger aktiver Prüfung veraltete vorige Generation freigeben.
+Failed-Staging und verwaiste Daten sicher begrenzt entfernen; keine aktive
+Generation für Platz löschen. Native Quote/UnlimitedStorage-Nutzen nicht erfinden.
+Kaltstart-Fast-Path nur bei mehr als einem gespeicherten Prüfmarker; andernfalls
+vollständige Prüfung erhalten und gezielt optimieren. Serientitel nach Aggregation
+filtern, keine Episoden einer gefundenen Serie wegfiltern; Read-/DOMbudgets erhalten.
+
+[Quota](PHASE-2-QUOTA-ANALYSIS.md), [Startup](PHASE-2-STARTUP-OPTIMIZATION.md),
+[Implementierung/Prüfstatus](STREAMX-1.3.1-IMPLEMENTATION-REPORT.md).
+Alle Korrekturen gemeinsam lokal prüfen, danach stoppen. **Kein Commit, Push,
+WGT, TV-Zugriff oder Phase 3.** Die folgenden Abschnitte sind historische Stände.
+
 # Verbindliche Strategie 10.12.2026 — Phase 2F/2G, gemeinsamer Kandidat 1.3.0
 
 Ausgangspunkt `da172894456188db7adfd8f3401d8e54d9a99529`, Branch `ui-redesign`.
@@ -563,7 +584,8 @@ festhalten; keine bestätigte Ursachenlösung aus dem bisherigen Neustart ableit
 
 1. Vorhandener lokaler Katalog bleibt nach Update nutzbar; kein neuer Bootstrap,
    keine automatische Playlist-Synchronisierung. App-Neustart und Offline-Start
-   öffnen Live TV mit gültiger letzter Gruppe/Fallback. Zunächst nur Counts/
+   stellen seit 1.3.1 letzte Bereichs-/Gruppen-/Titel-/Serienauswahl ohne Autoplay
+   wieder her; ohne gültigen Zustand Live TV/Fallback. Zunächst nur Counts/
    Verhalten, keine privaten Inhalte exportieren.
 2. Horizontale Hauptnavigation, vertikale Gruppen, kompakte Listen, alle Einträge
    gruppenbasiert erreichbar, kein Sammelschalter. CSS-Viewport/Breakpoints,

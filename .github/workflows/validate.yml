@@ -53,8 +53,10 @@ jobs:
           node --check scripts/check-layout.js
       - name: Check production ES5 grammar
         run: node --expose-internals scripts/check-es5.js
+      - name: Fetch published integrity reference for shallow checkout
+        run: git fetch --no-tags --depth=1 origin 370c03b7ff53053d9ec2b7fea79923726c36b881
       - name: Test parser, catalog and app data integration
-        run: node --test --test-concurrency=1 tests/parser-catalog.test.js tests/app-data.test.js tests/repository.test.js tests/offline-app.test.js tests/release-review.test.js tests/release-package.test.js tests/phase2-a.test.js tests/phase2-b.test.js tests/phase2-c.test.js tests/navigation-paging.test.js tests/phase2a-remediation.test.js tests/phase2f-performance.test.js
+        run: node --test --test-concurrency=1 tests/parser-catalog.test.js tests/app-data.test.js tests/repository.test.js tests/offline-app.test.js tests/release-review.test.js tests/release-package.test.js tests/phase2-a.test.js tests/phase2-b.test.js tests/phase2-c.test.js tests/navigation-paging.test.js tests/phase2a-remediation.test.js tests/phase2f-performance.test.js tests/phase2-final-fixes.test.js
       - name: Validate offline structure and privacy
         run: node scripts/validate-offline.js
       - name: Test productive native-only AVPlay lifecycle and integration

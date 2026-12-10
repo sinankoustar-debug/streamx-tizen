@@ -287,7 +287,7 @@ test('cleanup retains active and previous complete generations, removes older an
 });
 test('cleanup failure is safe and stale generation can be retried later',async()=>{
  const h=harness();const current=await h.sync(10,url('old'));let job;
- await assert.rejects(new Promise((resolve,reject)=>{job=h.repo.sync({sourceUrl:url('new'),text:makePlaylist(600),onProgress(p){if(p.phase==='staging')job.cancel();}},(e,v)=>e?reject(e):resolve(v));}),{code:'REPO_CANCELLED'});
+ await assert.rejects(new Promise((resolve,reject)=>{job=h.repo.sync({sourceUrl:url('new'),text:makePlaylist(600),onProgress(p){if(p.phase==='staging'){h.db.onRequest=r=>r.store==='catalogEntries'&&r.method==='delete'?'QuotaExceededError':null;job.cancel();}}},(e,v)=>e?reject(e):resolve(v));}),{code:'REPO_CANCELLED'});
  h.db.onRequest=r=>r.store==='catalogEntries'&&r.method==='delete'?'QuotaExceededError':null;
  await assert.rejects(call(h.repo,'cleanup'),{code:'REPO_QUOTA'});h.db.onRequest=null;
  await assertPair(h,current.catalog.catalogId,url('old'));await call(h.repo,'cleanup');assert.equal(h.rows('catalogEntries').length,10);

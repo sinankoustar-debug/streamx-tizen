@@ -19,7 +19,7 @@ function check(){
  const refs=[...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(v=>v[1]);
  if(refs.some(v=>!PUBLIC.includes(v)&&v!==CONFIG&&v!=='$WEBAPIS/webapis/webapis.js'))fail('RELEASE_REFERENCE_NOT_ALLOWED');
  const manifest=fs.readFileSync(path.join(ROOT,'config.xml'),'utf8');
- if(!manifest.includes('version="1.3.0"')||!manifest.includes('StrmX2026A.StreamX')||!manifest.includes('package="StrmX2026A"'))fail('RELEASE_IDENTITY_INVALID');
+ if(!manifest.includes('version="1.3.1"')||!manifest.includes('StrmX2026A.StreamX')||!manifest.includes('package="StrmX2026A"'))fail('RELEASE_IDENTITY_INVALID');
  return [...PUBLIC,CONFIG];
 }
 function verify(directory,{signed=false}={}){

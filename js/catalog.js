@@ -25,14 +25,20 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
   }
   function validateStored(record, catalogId, sequence) {
     try {
-      var clean = normalize(record);
+      // Same checks as normalization, without allocating a second record for
+      // every persisted entry during startup. Never trust a validation marker.
+      if (!record || typeof record !== 'object' || Array.isArray(record)) throw error('CATALOG_RECORD_INVALID');
+      if (!typeValid(record.type)) throw error('CATALOG_TYPE_INVALID');
+      if (typeof record.url !== 'string' || !record.url.trim() || /[\r\n]/.test(record.url)) throw error('CATALOG_URL_INVALID');
+      if (typeof record.name !== 'string' || typeof record.group !== 'string' ||
+          (record.id !== undefined && typeof record.id !== 'string') || (record.logo !== undefined && typeof record.logo !== 'string')) throw error('CATALOG_FIELDS_INVALID');
       if (record.formatVersion !== FORMAT_VERSION) throw error('CATALOG_FORMAT_INVALID');
       if (typeof record.catalogId !== 'string' || !record.catalogId || record.catalogId !== catalogId) throw error('CATALOG_GENERATION_INVALID');
       if (!integer(record.sequence) || record.sequence !== sequence || !integer(record.duplicateIndex)) throw error('CATALOG_SEQUENCE_INVALID');
-      if (record.name !== clean.name || record.group !== clean.group || record.url !== clean.url ||
-          record.id !== clean.id || record.logo !== clean.logo || record.groupId !== groupId(clean.type, clean.group) ||
-          record.searchName !== clean.name.toLowerCase() || record.searchGroup !== clean.group.toLowerCase() ||
-          record.stableId !== identity(clean) + ':' + record.duplicateIndex) throw error('CATALOG_DERIVED_FIELDS_INVALID');
+      if (record.name !== (record.name.trim() || 'Unbekannt') || record.group !== (record.group.trim() || 'Ohne Kategorie') || record.url !== record.url.trim() ||
+          record.id !== (record.id || '') || record.logo !== (record.logo || '') || record.groupId !== groupId(record.type, record.group) ||
+          record.searchName !== record.name.toLowerCase() || record.searchGroup !== record.group.toLowerCase() ||
+          record.stableId !== identity(record) + ':' + record.duplicateIndex) throw error('CATALOG_DERIVED_FIELDS_INVALID');
       return { valid: true };
     } catch (e) { return { valid: false, code: e.code || 'CATALOG_RECORD_INVALID' }; }
   }

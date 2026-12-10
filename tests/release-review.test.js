@@ -62,9 +62,9 @@ test('review: registered PlayPause key toggles video without changing its source
 test('review: Back with temporarily absent focus remains safe',async t=>{
  const h=await app(t);h.document.activeElement=null;assert.doesNotThrow(()=>h.key(8));
 });
-test('review: startup restores matching Live TV navigation after an early view change',async t=>{
+test('review: startup preserves a newer explicit Movies selection instead of overwriting it with the startup default',async t=>{
  const h=harness(await seed());t.after(()=>h.close());h.context.__testAPI.setView('movies');await h.settle();
- assert.equal(h.state.view,'live');const buttons=h.document.querySelectorAll('.nav-btn');assert.deepEqual(buttons.filter(b=>b.classList.contains('active')).map(b=>b.getAttribute('data-view')),['live']);
+ assert.equal(h.state.view,'movies');const buttons=h.document.querySelectorAll('.nav-btn');assert.deepEqual(buttons.filter(b=>b.classList.contains('active')).map(b=>b.getAttribute('data-view')),['movies']);
 });
 test('review: complete paginated identity traversal has no duplicates or losses, including identical records',async()=>{
  const text=list(350)+list(1).repeat(5),data=await seed(text),r=Repository.create({indexedDB:data.db,keyRange:data.db.keyRange});let after=-1,all=[];

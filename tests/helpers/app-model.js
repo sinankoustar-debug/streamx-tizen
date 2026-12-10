@@ -30,7 +30,7 @@ function harness(options={}){
    setAttribute(key,v){if(key==='class')el.className=v;else el[key]=v;},getAttribute(key){return key==='class'?el.className:el[key];},removeAttribute(key){if(key==='src')el.src='';else delete el[key];},
    querySelectorAll(selector){const result=[];function visit(n){for(const c of n.children){if(matches(c,selector))result.push(c);visit(c);}}visit(el);return result;},
    querySelector(selector){return el.querySelectorAll(selector)[0]||null;},
-   focus(){if(!el.disabled&&document.documentElement.contains(el)){document.activeElement=el;}}
+   focus(){if(!el.disabled&&document.documentElement.contains(el)&&document.activeElement!==el){document.activeElement=el;dispatch(el,'focus',{});}}
    ,cloneNode(){const clone=element(tag);clone.src=el.src;return clone;},
    pause(){el.pauseCalls++;el.paused=true;},play(){el.playCalls++;el.paused=false;return Promise.resolve();},load(){el.loadCalls++;},
    getBoundingClientRect(){const i=el.streamxIndex||0;return el.rect||{left:el.streamxKind==='item'?300:0,top:100+i*100,width:100,height:60};}
@@ -88,7 +88,10 @@ function harness(options={}){
  if(options.repositoryCreate)context.StreamXRepository.create=options.repositoryCreate;
  const create=context.StreamXRepository.create;
  context.StreamXRepository.create=function(input){const repo=create({...input,...options.repoOptions});
-  for(const method of ['init','sync','getActive','getMetadata','getConfiguration','claimBootstrap','getGroups','getGroup','query','readWindow','getAdjacent','getPosition','getById','getEntries','getLiveGroup','setLiveGroup','cleanup']){
+  // Published comparison repositories predate optional selection persistence.
+  // Only that explicit benchmark injection gets a no-state compatibility shim.
+  if(options.repositoryCreate){if(!repo.getSelection)repo.getSelection=cb=>cb(null,null);if(!repo.setSelection)repo.setSelection=(o,cb)=>cb(null);}
+  for(const method of ['init','sync','getActive','getMetadata','getConfiguration','claimBootstrap','getGroups','getGroup','query','readWindow','getAdjacent','getPosition','getById','getEntries','getLiveGroup','setLiveGroup','getSelection','setSelection','cleanup']){
    const original=repo[method];repo[method]=function(...args){calls.pending++;calls.methods[method]=(calls.methods[method]||0)+1;const cb=args.pop();return original(...args,(...result)=>{calls.pending--;if(options.onCall)options.onCall(method,result[0]);cb(...result);});};
   }return repo;
  };

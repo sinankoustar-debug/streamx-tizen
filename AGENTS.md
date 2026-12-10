@@ -8,6 +8,7 @@ Before changing StreamX, read `docs/STREAMX-PERFORMANCE-PLAN.md`.
 - Keep the implementation dependency-free unless a dependency is clearly justified and verified to work on Tizen 4.0.
 - Preserve the current app ID, package ID, Tizen profile, and `required_version="4.0"` unless the user explicitly approves a change.
 - Preserve M3U/M3U Plus support, current Live TV / Movies / Series behavior, remote-control navigation, and playback.
+- Startup restores the last valid area, group, title and series hierarchy without autoplay. Live TV is the fallback only (owner decision for 1.3.1). Persist bounded hashes/numeric references, never raw URL-bearing entry identities; resolve catalog changes atomically and fail optional preferences without blocking startup/playback.
 - No EPG.
 - Do not commit or request private playlist URLs, provider credentials, local `playlist-config.js`, or real user playlist data.
 - Never put credentials into fixtures, test output, screenshots, logs, or CI artifacts.
