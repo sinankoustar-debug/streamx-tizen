@@ -1,5 +1,48 @@
 # StreamX Performance & Architecture Plan
 
+## Freigabe 10.12.2026 – Releasevorbereitung 1.2.3
+
+Der Projektinhaber beauftragt abschließende Prüfung, vollständige lokale
+Validierung, Commit und Push des abgeschlossenen Arbeitsstands ausschließlich
+auf `origin/ui-redesign`. Frühere Commit-/Push-Sperren bleiben als historische
+Auftragsgrenzen erhalten. [Release-Prüfung](PHASE-2CDE-IMPLEMENTATION-REPORT.md).
+Keine neuen Funktionen, Optimierung, Migration, WGT-Builds oder TV-Installation.
+Die neuen 1.2.3-Funktionen brauchen weiterhin Geräteabnahme. Die Ursache des
+30-Sekunden-Starts wird erst aus den realen Geräte-Messwerten untersucht;
+Integritätsprüfungen, Katalogdaten und private Konfiguration bleiben unverändert.
+
+## Verbindlicher Nachtrag 10.12.2026 – TV-Abnahme 1.2.2, Serien/Startdiagnose 1.2.3
+
+Der Projektinhaber meldet **18/19 bestanden** auf GQ55Q8FNG/Tizen 4.0;
+**AVPlay produktiv erfolgreich abgenommen**. [Tatsächliche Gerätebefunde](PHASE-2B-TV-ACCEPTANCE-1.2.2.md):
+auch zuvor problematische 4K-/Senderquellen nun Bild und Ton, kein Cyanrahmen,
+ca. 2 s Wechsel, 15 Minuten störungsfrei. Keine pauschale Codec-/Recoveryzusage.
+Offen sind lokale M3U-Serienauflösung und zuletzt **30 s App-Start** ohne bewiesene
+Ursache. Die nachfolgenden „Abnahme noch offen“-Aussagen sind historische Stände.
+
+Der laufende **lokale 1.2.3-Auftrag** erhält zwei Zusatzaufgaben: abgeleitete
+Serien-/Staffel-/Episodenansichten mit bestehendem Schema und tatsächlichen URLs;
+vollständiger beobachtender Startup-Zeitpfad bis erster verarbeiteter Eingabe.
+Alle Session-/VOD-/2A-Funktionen erhalten; keine erzwungene Sync, Migration oder
+Abschwächung der Katalogprüfung. Details und neue Grenzen im
+[Implementierungsbericht](PHASE-2CDE-IMPLEMENTATION-REPORT.md).
+Kein Commit/Push/WGT/TV-Zugriff. 2F-Tuning und großes Redesign bleiben zurückgestellt.
+
+## Verbindlicher Nachtrag 09.12.2026 – lokale Umsetzung 2C/2D/2E / 1.2.3
+
+Der neue Auftrag erlaubt Sessionentkopplung, kompakte VOD-Steuerung/Resume sowie
+Video-/Overlayfokus auf Basis des veröffentlichten AVPlay 1.2.2. Einzelheiten in
+der [Roadmap](PHASE-2-IMPLEMENTATION-PLAN.md) und im
+[Implementierungsbericht](PHASE-2CDE-IMPLEMENTATION-REPORT.md).
+Die parallele TV-Abnahme von **1.2.2 ist noch offen**; **1.2.3 ist lokal und
+releasegesperrt**, bis deren Befunde ausgewertet sind. Kein Commit, Push, WGT oder
+TV-Aufruf. **2F/Startupoptimierung und Phase-3-Redesign nicht beginnen.**
+IndexedDB, private Konfiguration, Katalog-/URL-Wechsel und sämtliche 2A-Korrekturen
+bleiben geschützt. Optionaler begrenzter Resume-Slot ist unabhängig vom Katalog.
+Nachfolgende historische Aussagen zum Verlassen der Wiedergabe werden durch die
+neue Sessionregel konkretisiert: interner Menüwechsel hält Live am Leben und
+pausiert VOD; tatsächlicher App-Hintergrund fordert weiterhin sichere Freigabe an.
+
 ## Verbindlicher Nachtrag 09.12.2026 – produktives AVPlay / 1.2.2
 
 Der Projektinhaber hat nach fünf mit Bild und Ton bestandenen öffentlichen

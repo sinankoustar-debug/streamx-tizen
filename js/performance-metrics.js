@@ -1,10 +1,11 @@
+try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoot.enter("performance-metrics"); } catch (streamxTraceIgnored) {}
 /* ES5, bounded numeric-only instrumentation. No persistence or network. */
 (function(root,factory){
  if(typeof module==='object'&&module.exports)module.exports=factory();
  else {root.StreamXMetrics=factory();root.StreamXMetrics.session=root.StreamXMetrics.create();root.StreamXMetrics.start=root.StreamXMetrics.session.begin('app.initialization');}
 }(this,function(){
  'use strict';
- var phases=['app.initialization','db.open','db.schema','db.transaction','catalog.validation','groups.query','senders.query','dom.create','dom.update','layout.probe','render.ready','list.ready','group.change','logo.queue','logo.cache','logo.load','remote.response','overlay.build','channel.query','channel.change','playlist.request'];
+ var phases=['app.initialization','avplay.controller','catalog.active','catalog.pointer','app.configuration','app.preference','startup.background','db.open','db.schema','db.transaction','catalog.validation','groups.query','senders.query','dom.create','dom.update','layout.probe','render.ready','list.ready','group.change','logo.queue','logo.cache','logo.load','remote.response','overlay.build','channel.query','channel.change','playlist.request'];
  var counters=['records','requests','nodes','rows','groups','width','height','queued','active','cache','hits','misses','timeouts'];
  function create(options){
   options=options||{};var clock=options.now||Date.now,serial=0,events=[],totals={},live=[],startup=null;
@@ -24,6 +25,7 @@
   function number(n){return typeof n==='number'&&isFinite(n)&&n>=0?String(Math.round(n*10)/10):'unbekannt';}
   function phase(label,key,initial,sum){var t=(initial?start:all)[key],value=t?(sum?t.invalid?null:t.ms:initial?t.firstMs:t.lastMs):null;lines.push(label+': '+number(value)+(t&&t.errors?' / Fehler: '+number(t.errors):''));}
   phase('JS-Start bis bereit','app.initialization',true);phase('IndexedDB offen','db.open',true);phase('Katalogpruefung','catalog.validation',true);
+  phase('AVPlay Controller (lazy, kein nativer Open)','avplay.controller',true);phase('Aktiver Generationszeiger','catalog.pointer',true);phase('Aktive Generation inkl. Pruefung','catalog.active',true);phase('Konfiguration aus lokalem Paar','app.configuration',true);phase('Live-Gruppenpraeferenz','app.preference',true);phase('Hintergrundpflege zuletzt','startup.background');
   phase('Gruppen erste Abfrage/Lookup','groups.query',true);phase('Sender erste Abfrage','senders.query',true);phase('Sender-DOM-Erstellung gesamt','dom.create',true,true);phase('DOM-Aktualisierung gesamt','dom.update',true,true);phase('Layoutprobe (kein Paint)','layout.probe',true,true);phase('Render-Timer (kein Paint)','render.ready',true);phase('Erste bedienbare Liste (JS)','list.ready',true);
   phase('Gruppenwechsel zuletzt','group.change');phase('Remote-Handler zuletzt','remote.response');phase('Overlay Query+DOM zuletzt','overlay.build');phase('Sender-Nachbarquery zuletzt','channel.query');phase('Sender Quell-Dispatch zuletzt','channel.change');
   var validation=start['catalog.validation'],query=start['senders.query'],requests=all['db.transaction'];
@@ -38,3 +40,5 @@
  }
  return {create:create,describe:describe};
 }));
+
+try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoot.leave("performance-metrics"); } catch (streamxTraceIgnored) {}

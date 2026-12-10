@@ -1,3 +1,72 @@
+# Freigabe 10.12.2026 — 1.2.3 zur Geräteabnahme vorbereiten
+
+Der Projektinhaber gibt den abgeschlossenen 1.2.3-Arbeitsstand nach erneuter
+Prüfung ausdrücklich für einen zusammenhängenden Commit und Push ausschließlich
+auf `origin/ui-redesign` frei. Die nachfolgenden Commit-/Push-Sperren dokumentieren
+die früheren Implementierungsaufträge. Aktuelle Releasegrenze und Prüfergebnisse:
+[Gesamtbericht](PHASE-2CDE-IMPLEMENTATION-REPORT.md).
+Keine neuen Funktionen, Performanceoptimierungen, Migration, WGT-Builds oder
+TV-Aktionen. 1.2.3-Geräteabnahme weiterhin offen; die Ursache der gemeldeten 30 s
+Startzeit erst anhand der Geräte-Messwerte untersuchen. 2F bleibt zurückgestellt.
+
+# Verbindlicher Nachtrag 10.12.2026 — Serien und Startupdiagnose in 1.2.3
+
+Die produktive 1.2.2-AVPlay-Integration ist laut Eigentümer **18/19 erfolgreich
+abgenommen**; [Gerätebericht](PHASE-2B-TV-ACCEPTANCE-1.2.2.md). Die frühere
+Wartebedingung auf dessen Befunde ist damit erfüllt. Es folgt **keine** automatische
+Veröffentlichung: weiterhin ausschließlich lokale Implementierung, kein Commit,
+Push, Build, TV-Zugriff oder neue Engine. Zielversion unverändert **1.2.3**.
+
+- **Zusatz A:** bestehende lokale `type:series`-Records nach gebräuchlichem SxxExx /
+  NxNN im Namen gruppieren; keine erfundene Anbieterauflösung. Ein temporärer,
+  abbrechbarer Metadatenindex pro Gruppe/Suche, numerische Staffeln/Episoden,
+  bounded primäre Nachladeabfrage und vorhandene Virtualisierung/Pager. Ohne
+  zuverlässige Kennzeichnung direkt tatsächlichen Eintrag spielen. Katalogschema,
+  Identitäten und aktive/vorherige Generation nicht migrieren; Xtream erhalten.
+- **Zusatz B:** frühestes öffentliches JS vor CSS/SDK/Seed markieren, Modul-
+  Laden/Parsing und Ausführung soweit beobachtbar trennen, AVPlay-Controller/lazy
+  Native, IDB, aktiven Zeiger, Validierung, Gruppen/Sender, DOM/Layout, erste
+  verarbeitete Eingabe und Hintergrundpflege lokal anzeigen. Unmessbare Schritte
+  ausdrücklich unbekannt, keine Abschaltung der Validierung oder Startup-Umstellung.
+
+32 neue Serien-/Startupfälle ergänzen die zuvor implementierten 447 Produkttests
+und unveränderten 45 Labtests. Große synthetische Kataloge, numerisch vom
+Katalog abweichende Reihenfolge, 100/101-/50/51-Paging, Resume, Abbruch, spätes
+Ergebnis und Fehlerretry prüfen. Abschließende Ergebnisse im
+[Gesamtbericht](PHASE-2CDE-IMPLEMENTATION-REPORT.md). Die ursprünglichen Pläne und
+Ergebnisse bleiben unten als historische Entscheidungen erhalten.
+
+# Verbindlicher Auftrag 09.12.2026 — Phase 2C/2D/2E, lokal 1.2.3
+
+Implementierung auf `00f37f6`, Dokumentationsbasis `6baca9b`, Branch `ui-redesign`.
+Der Eigentümer führt parallel die produktive TV-Abnahme von **1.2.2** durch.
+**1.2.3 bleibt bis zur Auswertung dieser Befunde für Veröffentlichung und Build
+gesperrt.** Kein Commit/Push, WGT, Installation oder Beginn von 2F in diesem Auftrag.
+
+- **2C:** eigenständige Sessionabsicht über dem bestehenden exklusiven AVPlay-Owner;
+  Live-Audio im Menü, VOD-Menüpause mit Erhalt manueller Pause, Rückkehrknopf ohne
+  Open/Prepare, gleiche Quelle ohne Retune, expliziter Stop. Echter App-Hintergrund
+  bleibt sicherer Stop statt eines internen Menüwechsels.
+- **2D:** festes kompaktes Transportoverlay, Position/Dauer/Rest, bedienbarer Balken,
+  ±15 s (dieser Auftrag ersetzt die historische ±10-s-Idee), 180-ms-Bündelung und
+  weiterhin ein nativer Seek plus ein neuestes Ziel. Resume maximal 100 gehashte
+  Identitäten mit Zahlenwerten in separatem optionalem Slot, keine URL-History und
+  keine Änderung am Katalogschema. Expliziter Fortsetzen-/Neustartdialog. Optionale
+  Audio-/Textspuren und ausschließlich dokumentierte Displaymodi defensiv abfragen.
+- **2E:** feste transparente Videooberfläche, undurchsichtige Menüabdeckung,
+  rahmenlose Surface, sichtbarer Fokus bedienbarer Controls und modaler Vorrang.
+  Keine Überarbeitung der gruppenbasierten Sender-/Pagingalgorithmen.
+
+Implementierte Verträge und Abnahmegrenzen:
+[Session](PHASE-2C-PLAYBACK-SESSION.md), [VOD](PHASE-2D-VOD-CONTROLS.md),
+[Video/Fokus](PHASE-2E-VIDEO-OVERLAY-FOCUS.md),
+[gemeinsamer Bericht](PHASE-2CDE-IMPLEMENTATION-REPORT.md).
+AVPlay bleibt einzige Engine; Identitäten, Schema/Recordformat 1, aktives/vorheriges
+Katalog-/URL-Paar, manuelle Sync, lokale Live-Startansicht und 2A-Budgets bleiben
+erhalten. Keine neue Abhängigkeit, Berechtigung oder SET_MODE_4K. Neue Gerätebefunde
+vor späterer Freigabe berücksichtigen; keine Hostprüfung als TV-PASS ausgeben.
+Die folgenden Planstände bleiben historische Entscheidungen.
+
 # Strategieentscheidung 09.12.2026 — AVPlay produktiv, StreamX 1.2.2
 
 Diese Ergänzung ist für die weitere Arbeit verbindlich und ersetzt bei Widerspruch

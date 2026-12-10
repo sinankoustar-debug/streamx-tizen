@@ -82,16 +82,16 @@ function harness(options={}){
  nativeView.play=nativeView.pause=nativeView.load=()=>{throw Error('HTML5_FALLBACK_FORBIDDEN');};
  const originalEmit=nativeView.emit;nativeView.emit=(type,extra)=>type==='error'?native.error('PLAYER_ERROR_NOT_SUPPORTED_FORMAT'):originalEmit(type,extra);
  context.webapis=options.noAVPlay?undefined:{avplay:native.api};
- for(const name of ['performance-metrics','m3u-parser','catalog','idb-store','catalog-repository','list-data','virtual-list','catalog-browser','logo-loader','remote-controller','player-avplay','playback-ui'])vm.runInContext(fs.readFileSync('js/'+name+'.js','utf8'),context);
+ for(const name of ['startup-trace','performance-metrics','m3u-parser','catalog','idb-store','catalog-repository','list-data','series-browser','virtual-list','catalog-browser','logo-loader','remote-controller','player-avplay','resume-store','playback-session','vod-controls','playback-ui'])vm.runInContext(fs.readFileSync('js/'+name+'.js','utf8'),context);
  const create=context.StreamXRepository.create;
  context.StreamXRepository.create=function(input){const repo=create({...input,...options.repoOptions});
-  for(const method of ['init','sync','getActive','getMetadata','getConfiguration','claimBootstrap','getGroups','getGroup','query','readWindow','getAdjacent','getPosition','getById','getLiveGroup','setLiveGroup','cleanup']){
+  for(const method of ['init','sync','getActive','getMetadata','getConfiguration','claimBootstrap','getGroups','getGroup','query','readWindow','getAdjacent','getPosition','getById','getEntries','getLiveGroup','setLiveGroup','cleanup']){
    const original=repo[method];repo[method]=function(...args){calls.pending++;calls.methods[method]=(calls.methods[method]||0)+1;const cb=args.pop();return original(...args,(...result)=>{calls.pending--;if(options.onCall)options.onCall(method,result[0]);cb(...result);});};
   }return repo;
  };
  if(options.beforeStart)options.beforeStart(context);
  // Explicit allow-list; no private config file is read or executed.
- const source=fs.readFileSync('app.js','utf8').replace(/\}\)\(\);\s*$/,'window.__testState=state;window.__testRepo=repository;window.__testAPI={player:player,setView:setView,render:render,cancel:cancelSync,busy:function(){return startupBusy||!!syncRun||xtreamBusy||searchTimer!==null||pagingTimer!==null||!!reading||!!pendingLocal||!!(playback&&playback.stats().reading)||!!(playback&&playback.stats().pending)||!!(playback&&playback.stats().zapping);},view:function(){return localSnapshot;},lists:{items:itemList,groups:groupList},playback:playback,remote:remote,logos:logos,cache:function(){return dataSource.stats();}};\n})();');
+ const source=fs.readFileSync('app.js','utf8').replace(/\}\)\(\);\s*$/,'window.__testState=state;window.__testRepo=repository;window.__testAPI={player:player,vod:vod,seriesView:seriesView,resumeHistory:resumeHistory,setView:setView,render:render,cancel:cancelSync,busy:function(){return startupBusy||!!syncRun||xtreamBusy||searchTimer!==null||pagingTimer!==null||!!reading||!!pendingLocal||!!(playback&&playback.stats().reading)||!!(playback&&playback.stats().pending)||!!(playback&&playback.stats().zapping);},view:function(){return localSnapshot;},lists:{items:itemList,groups:groupList},playback:playback,remote:remote,logos:logos,cache:function(){return dataSource.stats();}};\n})();');
  vm.runInContext(source,context);
  const api={db,store,mirror,images,requests,writes,timers,context,document,calls,native,state:context.__testState,repo:context.__testRepo,
   el:id=>document.getElementById(id),items:()=>document.getElementById('items').children.filter(e=>e.tagName==='BUTTON'&&!e.disabled),groups:()=>document.getElementById('category-list').children.filter(e=>e.tagName==='BUTTON'&&!e.disabled),
@@ -103,7 +103,7 @@ function harness(options={}){
   nativeClick(el){return dispatch(el,'click',{detail:0});},advance(ms){offset+=ms;},
   respond(fn){options.fetch=fn;},
   async settle(){let stable=0;await until(()=>{if(!context.__testAPI.busy()&&calls.pending===0){stable++;return stable>=3;}stable=0;return false;},options.waitMs||30000);},
-  close(){context.__testAPI.player.destroy();if(native.busy)native.complete();context.__testAPI.remote.destroy();context.__testAPI.playback.destroy();context.__testAPI.logos.destroy();context.__testRepo.close();closed=true;for(const timer of timers)clearTimeout(timer);timers.clear();}
+  close(){context.__testAPI.seriesView.reset();context.__testAPI.vod.destroy();context.__testAPI.player.destroy();if(native.busy)native.complete();context.__testAPI.remote.destroy();context.__testAPI.playback.destroy();context.__testAPI.logos.destroy();context.__testRepo.close();closed=true;for(const timer of timers)clearTimeout(timer);timers.clear();}
  };return api;
 }
 module.exports={harness,until,tick};

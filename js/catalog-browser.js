@@ -1,3 +1,4 @@
+try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoot.enter("catalog-browser"); } catch (streamxTraceIgnored) {}
 /* Bounded catalog view preparation, ES5; no DOM, network or retained full catalog. */
 (function (root,factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -37,7 +38,7 @@
     }
     function groups() {
       if (request.ensureGroup && group) groupAfter = group.firstSequence - 1;
-      if (focused && focused.type === request.type && (request.search&&request.searchAll || !group || focused.groupId === group.id)) after = focused.sequence - 1;
+      if (!source.ordered && focused && focused.type === request.type && (request.search&&request.searchAll || !group || focused.groupId === group.id)) after = focused.sequence - 1;
       if(request.groupsBackward){read('readWindow',{kind:'groups',catalogId:catalogId,type:request.type,direction:'prev',anchorSequence:request.groupsBefore,limit:50},function(e,p){if(e){finish(e);return;}
        if(!p.items.length&&p.done){groupAfter=request.groupsBefore-1;read('getGroups',{type:request.type,catalogId:catalogId,afterSequence:groupAfter,limit:50},function(bad,page){if(bad){finish(bad);return;}page.previousDone=true;rows(page,false);});return;}
        groupAfter=p.items.length?p.items[0].firstSequence-1:-1;rows({items:p.items,afterSequence:p.items.length?p.items[p.items.length-1].firstSequence:request.groupsBefore,done:false,previousDone:p.done},false);});return;}
@@ -57,7 +58,8 @@
       read(request.backward?'readWindow':'query',query,function (e,p) {
         if (e) { finish(e); return; }
         if(request.backward&&!p.items.length&&p.done){after=request.before-1;read('query',{type:request.type,catalogId:catalogId,groupId:query.groupId,search:query.search,afterSequence:after,limit:100,scanLimit:1000},function(bad,page){if(bad){finish(bad);return;}page.previousDone=true;complete(page);});return;}
-        if(request.backward){p.previousDone=p.done;p.previousAnchor=p.nextAnchor;p.afterSequence=p.items.length?p.items[p.items.length-1].sequence:p.scanned?p.nextAnchor:request.before-1;p.done=false;after=p.items.length?p.items[0].sequence-1:p.afterSequence;}
+        if(p.viewOrdered)after=p.viewStart;
+        else if(request.backward){p.previousDone=p.done;p.previousAnchor=p.nextAnchor;p.afterSequence=p.items.length?p.items[p.items.length-1].sequence:p.scanned?p.nextAnchor:request.before-1;p.done=false;after=p.items.length?p.items[0].sequence-1:p.afterSequence;}
         if (!p.items.length && p.done && after !== -1 && request.reconcile && !retried) { after = -1; rows(g,true); return; }
         complete(p);
       });
@@ -66,3 +68,5 @@
   }
   return { load: load };
 }));
+
+try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoot.leave("catalog-browser"); } catch (streamxTraceIgnored) {}

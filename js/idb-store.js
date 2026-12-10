@@ -1,3 +1,4 @@
+try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoot.enter("idb-store"); } catch (streamxTraceIgnored) {}
 /* ES5 IndexedDB-1 callback adapter. No automatic open, deletion, network or logging. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -137,3 +138,5 @@
   }
   return { create: create, error: error, safeError: safeError, NAME: NAME, VERSION: VERSION };
 }));
+
+try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoot.leave("idb-store"); } catch (streamxTraceIgnored) {}

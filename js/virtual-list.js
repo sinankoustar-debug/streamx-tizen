@@ -1,3 +1,4 @@
+try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoot.enter("virtual-list"); } catch (streamxTraceIgnored) {}
 /* ES5 recycled fixed-height rows within a bounded keyset data page. */
 (function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory();else root.StreamXVirtualList=factory();}(this,function(){
  'use strict';
@@ -37,3 +38,5 @@
  }
  return {create:create};
 }));
+
+try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoot.leave("virtual-list"); } catch (streamxTraceIgnored) {}

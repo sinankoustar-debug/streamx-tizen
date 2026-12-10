@@ -97,7 +97,7 @@ test('2A actual Remote: bounded sparse scan can be superseded without continuing
 });
 for(const type of ['movies','series'])test('2A local '+type+' uses the same real remote paging without activation',async t=>{
  const db=model(),r=R.create({indexedDB:db,keyRange:db.keyRange});await call(r,'sync',{sourceUrl:'https://streamx-test.invalid/source',text:synthetic(134,1,type)});r.close();const h=harness({db});t.after(()=>h.close());await h.settle();
- const tab=h.document.querySelectorAll('.nav-btn').find(b=>b.getAttribute('data-view')===type);tab.focus();h.key(13);h.up();await h.settle();h.key(40);h.key(39);for(let i=1;i<134;i++){await arrow(h,40);assert.equal(h.document.activeElement.streamxRecord.sequence,i);}for(let i=132;i>=0;i--){await arrow(h,38);assert.equal(h.document.activeElement.streamxRecord.sequence,i);}bounds(h);assert.equal(h.el('video').playCalls,0);
+ const tab=h.document.querySelectorAll('.nav-btn').find(b=>b.getAttribute('data-view')===type);tab.focus();h.key(13);h.up();await h.settle();if(type==='series'){assert.equal(h.items().length,1);h.items()[0].focus();h.key(13);h.up();await h.settle();h.items()[0].focus();h.key(13);h.up();await h.settle();h.groups()[0].focus();}else h.key(40);h.key(39);for(let i=1;i<134;i++){await arrow(h,40);assert.equal(h.document.activeElement.streamxRecord.sequence,i);}for(let i=132;i>=0;i--){await arrow(h,38);assert.equal(h.document.activeElement.streamxRecord.sequence,i);}bounds(h);assert.equal(h.el('video').playCalls,0);
 });
 test('2A overlay 50-to-51 group boundary keeps selected group and playback independent',async t=>{
  const h=await app(t,51,51);h.items()[0].focus();h.key(13);h.up();h.key(37);await h.settle();const playing=h.state.selected.stableId;

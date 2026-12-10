@@ -278,7 +278,7 @@ button:focus,input:focus {
   width:100%;
   height:100%
 }
-#video { border:0;outline:none }
+#video { border:0;outline:0 }
 .playing-fullscreen { background:transparent!important }
 .player-status { position:absolute;bottom:24px;left:24px;max-width:80%;background:rgba(0,0,0,.8);padding:4px 10px }
 .player-status:empty { display:none }
@@ -389,6 +389,19 @@ button:focus,input:focus {
 .hidden {
   display:none!important
 }
+.vod-controls { position:fixed;left:4%;right:4%;bottom:4%;z-index:14;background:#101824;border:1px solid #34495e;padding:16px 22px }
+.vod-controls h2 { font-size:26px;margin:0 0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
+.vod-controls p { margin:8px 0;font-size:21px }
+#vod-track-status { white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
+.vod-progress { display:block;width:100%;height:28px;padding:4px;background:#34495e;margin:12px 0 }
+.vod-progress span { display:block;height:16px;width:0;background:#55e0bd;pointer-events:none }
+.vod-buttons { display:flex;flex-wrap:wrap }
+.vod-buttons button { margin:4px;font-size:20px;padding:8px 12px }
+#vod-resume { z-index:23 }
+#video,#video:focus,.video-frame,.player-panel { border:0;outline:0;box-shadow:none }
+.item.now-playing-entry .item-title:before { content:'▶ ';color:#55e0bd }
+.player-panel { padding:0 }
+#return-playback { margin:0 12px;font-size:20px }
 .playing-fullscreen>.topbar,.playing-fullscreen>.library { visibility:hidden }
 .playing-fullscreen .now-playing { display:none }
 .playback-overlay { position:fixed;top:6%;bottom:6%;left:3%;width:580px;max-width:85%;z-index:12;display:flex;flex-direction:column;background:#101824;border:2px solid #55e0bd;padding:12px;min-height:0 }

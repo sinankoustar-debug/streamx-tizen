@@ -1,3 +1,4 @@
+try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoot.enter("catalog"); } catch (streamxTraceIgnored) {}
 /* Validated in-memory catalog and repository record contract. ES5, no I/O. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -202,3 +203,5 @@
   }
   return { FORMAT_VERSION: FORMAT_VERSION, createBuilder: createBuilder, validateStored: validateStored, encodeRecord: encodeRecord };
 }));
+
+try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoot.leave("catalog"); } catch (streamxTraceIgnored) {}

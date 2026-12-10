@@ -2,7 +2,20 @@
 
 A lightweight, dependency-free Samsung Smart TV web app for M3U/M3U Plus playlists and Xtream Codes-compatible APIs.
 
-**Current local candidate: StreamX 1.2.2, native Samsung AVPlay only.**
+**Current device-acceptance candidate: StreamX 1.2.3, native Samsung AVPlay only.**
+Phase 2C/2D/2E adds an independent playback session, a return-to-playback button,
+live audio in the library, VOD menu pause respecting manual pause, compact transport
+controls, ±15-second coalesced Seek, and bounded optional resume history with hashed
+identities. See the [combined implementation report](docs/PHASE-2CDE-IMPLEMENTATION-REPORT.md).
+The owner reports **1.2.2 AVPlay TV acceptance: 18/19 passed**. See the
+[device report](docs/PHASE-2B-TV-ACCEPTANCE-1.2.2.md). Local M3U series resolution
+and the unexplained 30-second startup are separate follow-ups. This 1.2.3 candidate
+adds derived series/season/episode browsing and extended local startup diagnostics.
+On 10 December 2026 the owner authorized release preparation, validation, commit
+and push to `origin/ui-redesign`. Earlier local-only restrictions describe the
+implementation tasks. No 1.2.3 WGT build or TV installation is authorized here;
+the new features still require device acceptance. The 30-second startup cause
+will be investigated only from device measurements, without further tuning now.
 The owner approved this strategy after five public AVPlay HLS/MP4 controls with
 video and audio on the GQ55Q8FNG/Tizen 4.0. No HTML5 fallback, automatic engine
 selection or new player dependency. HEVC/4K, provider live streams, lifecycle and
@@ -11,8 +24,8 @@ them. The existing offline catalog/schema and manual sync are unchanged.
 See [integration report](docs/PHASE-2B-AVPLAY-INTEGRATION-REPORT.md) and
 [reported device results](docs/PHASE-2B-AVPLAY-PROBE-RESULTS.md).
 The system `$WEBAPIS/webapis/webapis.js` is loaded from the TV; it is not copied
-into the package. The release list now contains 17 source files (including the
-private config slot), or 19 files after two signatures. No candidate WGT has
+into the package. The release list now contains 22 source files (including the
+private config slot), or 24 files after two signatures. No 1.2.3 candidate WGT has
 been built or installed in this task.
 
 ## Features
@@ -55,11 +68,11 @@ node scripts/prepare-release.js --stage $releaseProject --include-local-config
 
 Open that folder in VS Code and use **Tizen TV: Build Signed Package** with the existing StreamX signing profile. The optional `--include-local-config` copies an existing local config as opaque bytes; omit it to generate an empty seed file while preserving settings already on the TV. Staging never signs, builds, installs or modifies certificates. The folder and any later WGT containing an embedded seed are private; do not upload them or attach them to CI artifacts.
 
-The Bash build helper uses the same allow-list in a fresh external staging folder and retains the existing `TIZEN_CERT_PROFILE` selection. Its pre-package verification fails if the SDK output has unexpected files or changes public sources; investigate any SDK-specific difference before releasing. After an authorized 1.2.2 build, inspect the archive names: seventeen application source files plus the two signature files are expected. Verification of a separately extracted signed package is available through `--verify ABSOLUTE_EXTRACTED_DIRECTORY --signed`; it checks filenames and public bytes, not signature validity. No such candidate build is authorized in the current implementation task.
+The Bash build helper uses the same allow-list in a fresh external staging folder and retains the existing `TIZEN_CERT_PROFILE` selection. Its pre-package verification fails if the SDK output has unexpected files or changes public sources; investigate any SDK-specific difference before releasing. After a later authorized 1.2.3 build, twenty-two application source files plus two signatures would be expected. Verification through `--verify ABSOLUTE_EXTRACTED_DIRECTORY --signed` checks filenames and public bytes, not signature validity. No 1.2.3 build is authorized now.
 
-Historical TV candidate **1.2.1** contained the Phase-2A navigation/paging fixes and all seven review corrections on top of installed 1.2.0. The owner waived another independent re-review for that candidate and subsequently reported **13/13 TV acceptance points passed**. See the [historical release preparation](docs/PHASE-2A-RELEASE-1.2.1.md) and [TV acceptance](docs/PHASE-2A-TV-ACCEPTANCE.md). Historical C.1 reports remain scoped to 1.2.0. The current unbuilt 1.2.2 integrates native AVPlay; it has not received productive TV acceptance.
+Historical TV candidate **1.2.1** contained the Phase-2A navigation/paging fixes and all seven review corrections on top of installed 1.2.0. The owner waived another independent re-review and reported **13/13 TV acceptance points passed**. See the [historical release preparation](docs/PHASE-2A-RELEASE-1.2.1.md) and [TV acceptance](docs/PHASE-2A-TV-ACCEPTANCE.md). The signed [1.2.2 candidate](docs/PHASE-2B-RELEASE-1.2.2.md) integrates AVPlay and has received the owner-reported AVPlay acceptance (18/19); 1.2.3 has no device results.
 
-All application identities and schema/record version 1 remain unchanged. Update the installed application with the same author certificate and existing profile, **without uninstalling**. A lower-version reinstall is not a guaranteed rollback. Retain the previous signed package and source checkpoint privately; if a downgrade is refused, prepare a separately approved forward rollback with a higher version, the same identities/certificate, and no catalog deletion or schema downgrade. Current comparison/rollback point is `95170dc` (StreamX 1.2.1 plus isolated lab), without product AVPlay. Older historical checkpoints `2614eba` and `5e60efe` retain the limitations documented in their reports. No private configuration or certificate is changed by release preparation.
+All application identities and schema/record version 1 remain unchanged. Update the installed application with the same author certificate and existing profile, **without uninstalling**. A lower-version reinstall is not a guaranteed rollback. Retain the previous signed package and source checkpoint privately; if a downgrade is refused, prepare a separately approved forward rollback with a higher version, the same identities/certificate, and no catalog deletion or schema downgrade. Current development rollback point is `00f37f6` (StreamX 1.2.2), documentation `6baca9b`. The earlier `95170dc` remains the historical 1.2.1/lab checkpoint without product AVPlay. Older historical checkpoints `2614eba` and `5e60efe` retain the limitations documented in their reports. No private configuration or certificate is changed by release preparation.
 
 ## Known limitations
 - Playlist and Xtream API downloads still use browser requests and are subject to CORS/provider limits. Native media playback is a separate AVPlay transport, without URL/header rewrites or TLS bypasses.

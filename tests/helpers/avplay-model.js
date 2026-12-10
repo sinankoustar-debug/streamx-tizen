@@ -20,7 +20,12 @@ function avplayModel(view={},options={}){
   seekTo(target,ok,fail){check('seekTo',['PLAYING','PAUSED']);pending={kind:'seek',target,ok,fail};callbacks.push(pending);if(!options.manual)complete(options.seekError);},
   getDuration(){check('getDuration',['PLAYING','PAUSED']);return options.useView?(typeof view.duration==='number'?view.duration*1000:view.seekable&&view.seekable.length?view.seekable.end(view.seekable.length-1)*1000:0):duration;},
   getCurrentTime(){check('getCurrentTime',['PLAYING','PAUSED']);return options.useView?(view.currentTime||0)*1000:position;},
-  getCurrentStreamInfo(){check('getCurrentStreamInfo',['PLAYING','PAUSED']);return options.tracks||(view.videoWidth>0?[{type:'VIDEO',index:0,extra_info:JSON.stringify({Width:view.videoWidth,Height:view.videoHeight})}]:[]);}
+  getCurrentStreamInfo(){check('getCurrentStreamInfo',['PLAYING','PAUSED']);return options.tracks||(view.videoWidth>0?[{type:'VIDEO',index:0,extra_info:JSON.stringify({Width:view.videoWidth,Height:view.videoHeight})}]:[]);},
+  getStreamingProperty(name){check('getStreamingProperty',['PLAYING','PAUSED']);assert.equal(name,'IS_LIVE');return options.live?'TRUE':'FALSE';},
+  getTotalTrackInfo(){check('getTotalTrackInfo',['PLAYING','PAUSED']);if(options.trackError)throw Error('synthetic-sensitive');return options.totalTracks||[];},
+  setSelectTrack(type,index){check('setSelectTrack',type==='AUDIO'?['PLAYING']:['PLAYING','PAUSED']);if(options.trackError)throw Error('synthetic-sensitive');view.selectedTrack={type,index};},
+  setSilentSubtitle(silent){check('setSilentSubtitle',['PLAYING','PAUSED']);if(options.trackError)throw Error('synthetic-sensitive');view.subtitlesSilent=silent;},
+  setDisplayMethod(mode){check('setDisplayMethod',['IDLE','READY','PLAYING','PAUSED']);if(options.displayError)throw Error('synthetic-sensitive');view.displayMode=mode;}
  };
  return{api,view,calls,callbacks,options,complete,get listener(){return listener;},get busy(){return !!pending;},get state(){return state;},get url(){return url;},time(ms){position=ms;view.currentTime=ms/1000;if(listener.oncurrentplaytime)listener.oncurrentplaytime(ms);},error(code){if(listener.onerror)listener.onerror(code);},ended(){if(listener.onstreamcompleted)listener.onstreamcompleted();}};
 }

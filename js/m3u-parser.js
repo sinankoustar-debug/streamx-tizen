@@ -1,3 +1,4 @@
+try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoot.enter("m3u-parser"); } catch (streamxTraceIgnored) {}
 /* StreamX M3U/M3U Plus reader. ES5; no I/O, DOM, storage, workers or Promises. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -206,3 +207,5 @@
   }
   return { createReader: createReader, parse: parse, parseAsync: parseAsync, classify: classify };
 }));
+
+try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoot.leave("m3u-parser"); } catch (streamxTraceIgnored) {}

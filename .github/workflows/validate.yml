@@ -25,11 +25,16 @@ jobs:
           python-version: "3.x"
       - name: Check JavaScript syntax
         run: |
+          node --check js/startup-trace.js
+          node --check js/series-browser.js
           node --check app.js
           node --check js/logo-loader.js
           node --check js/remote-controller.js
           node --check js/playback-ui.js
           node --check js/player-avplay.js
+          node --check js/resume-store.js
+          node --check js/playback-session.js
+          node --check js/vod-controls.js
           node --check js/m3u-parser.js
           node --check js/catalog.js
           node --check js/idb-store.js
@@ -52,7 +57,7 @@ jobs:
       - name: Validate offline structure and privacy
         run: node scripts/validate-offline.js
       - name: Test productive native-only AVPlay lifecycle and integration
-        run: node --test tests/avplay.test.js
+        run: node --test tests/avplay.test.js tests/playback-session.test.js tests/series-startup.test.js
       - name: Test isolated AVPlay lab models (no TV evidence)
         run: node --expose-internals --test tests/tizen4-avplay-probe/host.test.js
       - name: Validate isolated AVPlay lab ES5 and manifest

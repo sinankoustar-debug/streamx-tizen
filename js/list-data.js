@@ -1,3 +1,4 @@
+try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoot.enter("list-data"); } catch (streamxTraceIgnored) {}
 /* ES5 small LRU of immutable generation-bound pages. No full catalog copies. */
 (function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory();else root.StreamXListData=factory();}(this,function(){
  'use strict';
@@ -38,6 +39,7 @@
   }
   return {metadata:source.metadata,query:function(o,cb){read('query',o,cb);},getGroups:function(o,cb){read('getGroups',o,cb);},readWindow:function(o,cb){read('readWindow',o,cb);},
    getGroup:function(o,cb){invoke('getGroup',o,cb);},getById:function(o,cb){invoke('getById',o,cb);},
+   getEntries:function(o,cb){invoke('getEntries',o,cb);},
    getAdjacent:function(o,cb){invoke('getAdjacent',o,cb);},getPosition:function(o,cb,need){invoke('getPosition',o,cb,need);},
    prefetch:function(method,o){if(warming||pages.some(function(p){return p.key===keyFor(method,o);}))return;warming=true;read(method,o,function(){warming=false;});},
    clear:function(){pages=[];epoch+=1;gate.purge();},stats:function(){var entries=0,groups=0;pages.forEach(function(p){if(p.group)groups+=p.value.items.length;else entries+=p.value.items.length;});return {entries:entries,groups:groups,hits:hits,warming:warming,inflight:inflight.length,reads:gate.stats()};}};
@@ -59,3 +61,5 @@
  }
  return {create:create,session:session,budget:budget};
 }));
+
+try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoot.leave("list-data"); } catch (streamxTraceIgnored) {}

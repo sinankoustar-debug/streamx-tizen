@@ -111,6 +111,6 @@ test('P2A: session media windows traverse beyond 32 pages and back without aggre
 });
 test('P2A: Back closes episode fullscreen before leaving the episode list',async t=>{
  const h=await app(t);h.state.local=false;h.state.catalog=null;h.state.view='series';h.state.episodeList=[{id:'fiction',name:'Fictional Episode',group:'Season One',type:'episode',url:'https://streamx-test.invalid/episode'}];h.context.__testAPI.render();
- h.items()[0].click();const source=h.el('video').src;h.key(10009);assert(h.el('player-panel').classList.contains('hidden'));assert.equal(h.state.episodeList.length,1);assert.equal(h.el('video').src,source);assert.equal(h.el('video').paused,false);
+ h.items()[0].click();const source=h.el('video').src;h.key(10009);assert(h.el('player-panel').classList.contains('hidden'));assert.equal(h.state.episodeList.length,1);assert.equal(h.el('video').src,source);assert.equal(h.el('video').paused,true);assert.equal(h.native.calls.filter(x=>x==='prepareAsync').length,1);
  h.key(10009);assert.equal(h.state.episodeList,null);
 });

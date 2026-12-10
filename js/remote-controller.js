@@ -1,9 +1,11 @@
+try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoot.enter("remote-controller"); } catch (streamxTraceIgnored) {}
 /* ES5 single activation owner. Semantic gesture targets never follow new focus. */
 (function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory();else root.StreamXRemote=factory();}(this,function(){
  'use strict';
  function create(o){
   var doc=o.doc,clock=o.now||Date.now,held=false,last=0,guard=0,internal=false,composing=false,gesture=null,serial=0;
   function stop(e){e.preventDefault();e.stopPropagation();}
+  function processed(){if(o.onInput)try{o.onInput();}catch(ignore){}}
   function target(el){while(el&&el!==doc){if(el.tagName==='BUTTON'||el.tagName==='INPUT'||el.id==='video')return el;el=el.parentNode;}return null;}
   function capture(el){return {element:el,key:el&&el.streamxKey,binding:el&&el.streamxBinding,context:o.context(),token:++serial};}
   function activate(g){var el=g.element;if(g.context!==o.context()||el&&el.disabled||el&&el.streamxBinding!==g.binding||el&&el.streamxKey!==g.key)return;
@@ -16,12 +18,12 @@
    if(composing||e.isComposing||code===229)return;
    if(code===13||key==='Enter'){
     if(input)return;stop(e);var repeat=e.repeat||held&&now-last<1200;last=now;held=true;guard=now+1200;if(repeat)return;
-    gesture=capture(el);h=o.metrics&&o.metrics.begin('remote.response');activate(gesture);if(o.metrics)o.metrics.end(h,'ok',{requests:1});return;
+    gesture=capture(el);h=o.metrics&&o.metrics.begin('remote.response');activate(gesture);if(o.metrics)o.metrics.end(h,'ok',{requests:1});processed();return;
    }
    var arrow={37:'ArrowLeft',38:'ArrowUp',39:'ArrowRight',40:'ArrowDown'}[code]||(/^Arrow(Left|Right|Up|Down)$/.test(key||'')?key:null);
    if(input&&(arrow==='ArrowLeft'||arrow==='ArrowRight'||code===8))return;
    var back=code===10009||code===27||key==='Escape'||code===8&&!input;
-   if(arrow||back){stop(e);h=o.metrics&&o.metrics.begin('remote.response');o.navigate(back?'Back':arrow,o.context(),el);if(o.metrics)o.metrics.end(h,'ok',{requests:1});return;}
+   if(arrow||back){stop(e);h=o.metrics&&o.metrics.begin('remote.response');o.navigate(back?'Back':arrow,o.context(),el);if(o.metrics)o.metrics.end(h,'ok',{requests:1});processed();return;}
    var optional=o.keys&&o.keys[code];if(optional&&o.media(optional,o.context()))stop(e);
   }
   function up(e){if((e.keyCode===13||e.key==='Enter')&&held){held=false;guard=clock()+500;e.preventDefault();}}
@@ -34,3 +36,5 @@
  }
  return {create:create,register:register};
 }));
+
+try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoot.leave("remote-controller"); } catch (streamxTraceIgnored) {}

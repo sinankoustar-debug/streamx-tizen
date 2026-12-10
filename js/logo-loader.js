@@ -1,3 +1,4 @@
+try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoot.enter("logo-loader"); } catch (streamxTraceIgnored) {}
 /* ES5: bounded Image jobs. A timeout is NOT a network cancellation. */
 (function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory();else root.StreamXLogos=factory();}(this,function(){
  'use strict';
@@ -27,3 +28,5 @@
  }
  return {create:create};
 }));
+
+try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoot.leave("logo-loader"); } catch (streamxTraceIgnored) {}

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <meta name="theme-color" content="#070b12">
   <title>StreamX</title>
+  <script src="js/startup-trace.js"></script>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -16,6 +17,7 @@
         <button class="nav-btn" data-view="movies">Filme</button>
         <button class="nav-btn" data-view="series">Serien</button>
       </nav>
+      <button id="return-playback" class="category hidden" tabindex="-1">Zur Wiedergabe</button>
       <button id="settings-btn" class="playlist-btn">PLAYLIST</button>
     </header>
     <main class="library">
@@ -45,7 +47,14 @@
       <div class="catalog-pages"><button id="overlay-prev" class="category" disabled>Zurück</button><button id="overlay-next" class="category" disabled>Weiter</button></div>
       <div id="overlay-status" role="status"></div>
     </section>
-    <section id="playback-info" class="playback-info hidden" aria-label="Wiedergabeinformation"><p id="playback-details"></p></section>
+    <section id="playback-info" class="playback-info hidden" aria-label="Wiedergabeinformation"><p id="playback-details"></p><p>Oben: Wiedergabesteuerung</p></section>
+    <section id="vod-controls" class="vod-controls hidden" aria-label="Wiedergabesteuerung">
+      <h2 id="vod-title">Wiedergabe</h2><p id="vod-time" role="status">Position unbekannt</p>
+      <button id="vod-progress" class="vod-progress" role="slider" aria-label="Position: Links/Rechts spulen" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="-1"><span id="vod-fill"></span></button>
+      <div class="vod-buttons"><button id="vod-rewind" tabindex="-1">−15 s</button><button id="vod-play" tabindex="-1">Pause</button><button id="vod-forward" tabindex="-1">+15 s</button><button id="vod-audio" tabindex="-1">Audiospur</button><button id="vod-text" tabindex="-1">Untertitel</button><button id="vod-off" tabindex="-1">Untertitel aus</button><button id="vod-format" tabindex="-1">Bild: Original</button><button id="vod-menu" tabindex="-1">Zum Menü</button><button id="vod-stop" tabindex="-1">Stop</button></div>
+      <button id="vod-settings" tabindex="-1">Playlist-Einstellungen</button><p id="vod-track-status" role="status">Spurinformationen: unbekannt</p>
+    </section>
+    <section id="vod-resume" class="modal hidden" role="dialog" aria-modal="true" aria-label="Film fortsetzen"><div class="dialog"><h2>Wiedergabe fortsetzen</h2><p id="vod-resume-text"></p><button id="vod-continue" tabindex="-1">Fortsetzen</button><button id="vod-restart" tabindex="-1">Von vorne starten</button><button id="vod-cancel" tabindex="-1">Abbrechen</button></div></section>
     <div id="playback-error" class="modal hidden" role="alertdialog" aria-label="Wiedergabefehler"><div class="dialog"><p id="playback-error-message">Wiedergabe nicht möglich. Stream-Format oder Verbindung prüfen.</p><button id="dismiss-error" class="category">Zurück</button></div></div>
     <div id="settings" class="modal hidden">
       <div class="dialog">
@@ -69,6 +78,7 @@
           <input id="xtream-pass" type="password" autocomplete="off">
           <div class="dialog-actions"><button id="load-xtream" class="primary">MIT XTREAM VERBINDEN</button></div>
         </div>
+        <button id="clear-resume" class="category">Gespeicherte Filmpositionen löschen</button>
         <button id="metrics-btn" class="category">Performance / Messwerte</button><pre id="metrics-panel" class="hidden" tabindex="0" aria-label="Performancewerte: Pfeile scrollen, OK aktualisiert, Zurück schließt"></pre>
         <p id="settings-status" class="status">Der Katalog startet lokal. Eine neue Adresse wird erst nach erfolgreicher Synchronisierung aktiv. Für Fortschritt und Abbruch Einstellungen schließen.</p>
       </div>
@@ -76,20 +86,45 @@
 
     <div id="toast" class="toast" role="status"></div>
   </div>
+  <script>try { window.StreamXBoot.load("platform"); } catch (ignore) {}</script>
   <script src="$WEBAPIS/webapis/webapis.js"></script>
+  <script>try { window.StreamXBoot.finish("platform"); } catch (ignore) {}</script>
+  <script>try { window.StreamXBoot.load("seed"); } catch (ignore) {}</script>
   <script src="playlist-config.js"></script>
+  <script>try { window.StreamXBoot.finish("seed"); } catch (ignore) {}</script>
+  <script>try { window.StreamXBoot.load("performance-metrics"); } catch (ignore) {}</script>
   <script src="js/performance-metrics.js"></script>
+  <script>try { window.StreamXBoot.load("m3u-parser"); } catch (ignore) {}</script>
   <script src="js/m3u-parser.js"></script>
+  <script>try { window.StreamXBoot.load("catalog"); } catch (ignore) {}</script>
   <script src="js/catalog.js"></script>
+  <script>try { window.StreamXBoot.load("idb-store"); } catch (ignore) {}</script>
   <script src="js/idb-store.js"></script>
+  <script>try { window.StreamXBoot.load("catalog-repository"); } catch (ignore) {}</script>
   <script src="js/catalog-repository.js"></script>
+  <script>try { window.StreamXBoot.load("list-data"); } catch (ignore) {}</script>
   <script src="js/list-data.js"></script>
+  <script>try { window.StreamXBoot.load("series-browser"); } catch (ignore) {}</script>
+  <script src="js/series-browser.js"></script>
+  <script>try { window.StreamXBoot.load("virtual-list"); } catch (ignore) {}</script>
   <script src="js/virtual-list.js"></script>
+  <script>try { window.StreamXBoot.load("catalog-browser"); } catch (ignore) {}</script>
   <script src="js/catalog-browser.js"></script>
+  <script>try { window.StreamXBoot.load("logo-loader"); } catch (ignore) {}</script>
   <script src="js/logo-loader.js"></script>
+  <script>try { window.StreamXBoot.load("remote-controller"); } catch (ignore) {}</script>
   <script src="js/remote-controller.js"></script>
+  <script>try { window.StreamXBoot.load("player-avplay"); } catch (ignore) {}</script>
   <script src="js/player-avplay.js"></script>
+  <script>try { window.StreamXBoot.load("resume-store"); } catch (ignore) {}</script>
+  <script src="js/resume-store.js"></script>
+  <script>try { window.StreamXBoot.load("playback-session"); } catch (ignore) {}</script>
+  <script src="js/playback-session.js"></script>
+  <script>try { window.StreamXBoot.load("vod-controls"); } catch (ignore) {}</script>
+  <script src="js/vod-controls.js"></script>
+  <script>try { window.StreamXBoot.load("playback-ui"); } catch (ignore) {}</script>
   <script src="js/playback-ui.js"></script>
+  <script>try { window.StreamXBoot.load("app"); } catch (ignore) {}</script>
   <script src="app.js"></script>
 </body>
 </html>
