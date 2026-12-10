@@ -34,7 +34,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
     var now = options.now || Date.now;
     var schedule = options.setTimeout || setTimeout, unschedule = options.clearTimeout || clearTimeout;
     var leaseMs = options.leaseMs || 120000, downloadMs = options.downloadTimeoutMs || 60000;
-    var op = null, fresh = false, verified = null;
+    var op = null, fresh = false, verified = null, bulkUnavailable = false;
     var driver = Store.create({ indexedDB: options.indexedDB || root.indexedDB, timeoutMs: options.timeoutMs,
       setTimeout: schedule, clearTimeout: unschedule, metrics: options.metrics, onVersionChange: function () { verified = null; fresh = false; if (op) cancel(op, 'REPO_VERSION_CHANGED'); } });
     function measure(action,phase,handle,counts) { try { if(options.metrics)return action==='begin'?options.metrics.begin(phase):options.metrics.end(handle,phase,counts); } catch(ignore) {} }
@@ -116,8 +116,9 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
     }
     function validate(id, sealed, owner, callback) {
       var measured=measure('begin','catalog.validation'),originalCallback=callback;
-      callback=function(e,m){measure('end',e?'error':'ok',measured,{records:seen});originalCallback(e,m);};
+      callback=function(e,m){measure('end',e?'error':'ok',entryTime,{records:seen});measure('end',e?'error':'ok',groupTime,{groups:groupTotals.live+groupTotals.movies+groupTotals.series});measure('end',e?'error':'ok',measured,{records:seen});originalCallback(e,m);};
       var metadata, seen = 0, totals = emptyCounts(), groupTotals = emptyCounts(), groupRecords = 0;
+      var entryTime = null, groupTime = null;
       function part(body, cb) {
         run(owner, ['catalogMeta','catalogEntries','appState'], owner ? 'readwrite' : 'readonly', function (api) {
           if (owner) lease(api, owner, function () { body(api); }); else body(api);
@@ -125,29 +126,57 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
       }
       part(function (api) {
         api.request(api.store('catalogMeta').get(metaKey(id)), function (m) { validMeta(m, id, sealed); metadata = m; });
-      }, function (e) { if (e) callback(e); else entries(); });
+      }, function (e) { if (e) callback(e); else { entryTime=measure('begin','catalog.entries');entries(); } });
       function entries() {
-        var scanned = 0;
+        var scanned = 0, batchTime = null;
         part(function (api) {
           var store = api.store('catalogEntries');
-          api.request(store.openCursor(range.bound([id, seen], [id, MAX])), function (cursor) {
-            if (!cursor) return;
-            var record = cursor.value;
+          var bounds = range.bound([id, seen], [id, MAX]), request;
+          function inspect(record) {
             var result = Catalog.validateStored(record, id, seen);
             if (!result.valid) throw err(result.code);
             totals[record.type] += 1; seen += 1; scanned += 1;
-            function next() { if (scanned < 250) cursor.continue(); }
-            if (record.duplicateIndex > 0) {
-              var prefix = record.stableId.slice(0, record.stableId.lastIndexOf(':') + 1);
-              api.request(store.index('byIdentity').count(range.bound([id,prefix],[id,prefix+'\uffff'])), function (n) {
-                if (record.duplicateIndex >= n) throw err('REPO_DUPLICATE_INVALID'); next();
+          }
+          function duplicate(record,next) {
+            var prefix = record.stableId.slice(0, record.stableId.lastIndexOf(':') + 1);
+            api.request(store.index('byIdentity').count(range.bound([id,prefix],[id,prefix+'\uffff'])), function (n) {
+              if (record.duplicateIndex >= n) throw err('REPO_DUPLICATE_INVALID'); next();
+            });
+          }
+          // Optional Chrome 48+ API, bounded to the same 250-record transaction.
+          // Every record/duplicate/group check is retained. Old Samsung runtimes
+          // without getAll (or synchronously rejecting it) keep the IDB-1 cursor.
+          if (options.bulkValidation !== false && !bulkUnavailable && typeof store.getAll === 'function') {
+            try { request = store.getAll(bounds,250); }
+            catch (e) { if (e && e.name === 'NotSupportedError') bulkUnavailable=true; else throw e; }
+            if (request) {
+              batchTime=measure('begin','catalog.bulk');
+              api.request(request,function (rows) {
+                if (!Array.isArray(rows) || rows.length>250) throw err('REPO_CATALOG_INVALID');
+                function consume(at) {
+                  while (at<rows.length) {
+                    var record=rows[at++];inspect(record);
+                    if (record.duplicateIndex>0) { duplicate(record,function () { consume(at); });return; }
+                  }
+                }
+                consume(0);
               });
-            } else next();
+              return;
+            }
+          }
+          batchTime=measure('begin','catalog.cursor');
+          api.request(store.openCursor(bounds), function (cursor) {
+            if (!cursor) return;
+            var record=cursor.value;inspect(record);
+            function next() { if (scanned < 250) cursor.continue(); }
+            if (record.duplicateIndex>0) duplicate(record,next); else next();
           });
         }, function (e) {
+          measure('end',e?'error':'ok',batchTime,{records:scanned});
           if (e) { callback(e); return; }
           if (scanned === 250) { entries(); return; }
           if (seen !== metadata.committedCount || !countsEqual(totals, metadata.counts)) { callback(err('REPO_COUNT_MISMATCH')); return; }
+          measure('end','ok',entryTime,{records:seen});entryTime=null;groupTime=measure('begin','catalog.groups');
           groups(0, -1);
         });
       }

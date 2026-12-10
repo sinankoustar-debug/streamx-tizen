@@ -1,0 +1,1853 @@
+{
+  "label": "optimized",
+  "baselineCommit": "da172894456188db7adfd8f3401d8e54d9a99529",
+  "effectiveRepositorySha256": "65860db0ab20f3161cd7d2ded064e10b4b0949b7fbd4fc073b36394256053157",
+  "runtime": "v26.14.0",
+  "platform": "win32 x64",
+  "conditions": {
+    "repetitions": 1,
+    "explicitGcOutsideTiming": true,
+    "modelBulkCapability": true,
+    "parserExcludesFixtureGeneration": true,
+    "note": "Synthetic Node DOM/IDB API model, not native storage, actual paint, TV RAM/quota, crash recovery or decoder evidence. Both runs inject the same CommonJS repository adapter; baseline loads published repository source from git in RAM. Other runtime sources, metrics/harness and model are identical in the pair. Same harness supports bounded getAll in both runs; baseline production still uses cursors. JS ready is a handler/layout proxy. Timings overlap; memory includes entire model/input/runtime and sampled values are not peaks. Parser runs before sync; repeated sizes and process caches influence timings."
+  },
+  "sourceSha256": {
+    "app.js": "b8caf83389aaf67141d156f91b5f83adbb16ac00eca3a6267bc54b7123d9d591",
+    "js/catalog-repository.js": "65860db0ab20f3161cd7d2ded064e10b4b0949b7fbd4fc073b36394256053157",
+    "js/idb-store.js": "4befa06de17ea56a724c3db63b5208bd3dfa0912c04f7955f50935f63089d96e",
+    "js/catalog.js": "4ea9e38e84229307df736d2b667c7e7ce5058fafd225b7b6bfee8327780e72ab",
+    "js/m3u-parser.js": "941b5c362954428034cc233162cad70ee10e6aba268508f9bd7858738729c819",
+    "js/player-avplay.js": "3bd45ce19d4a34d162d76af19ce02b8388dd82ab345ef84dc566f03349ff2341",
+    "js/playback-session.js": "465d7d19bff9eadeb40697b034fae43951c7e302d20bcf45e9ea36c568e81ce1",
+    "js/resume-store.js": "415dfe45bf67bcad3ae7185f6b8a033acb3eacc9b56e93ac3a47dfc6e258fc9d",
+    "tests/helpers/idb-model.js": "4cd2de5177ee16a5ee9b1849bb4087f561872d2b430eaa70e58798a22fab1325",
+    "tests/helpers/app-model.js": "2ca7edf0e7a5dc567933c9f4fad93ce875393f9c797f62daf7cc2477d23a9058",
+    "scripts/benchmark-phase2f.js": "c2946484cf9f3ecf8a490dc166eb9ff041c5587ea9eec876aed266eef7e72184"
+  },
+  "results": [
+    {
+      "entries": 2000,
+      "timingsMs": {
+        "parser": 114.467,
+        "syncIncludingValidation": 890.011,
+        "firstSenderNode": 485.971,
+        "firstUsableFromEarlyJs": 485,
+        "startupIncludingMaintenance": 518.888,
+        "groupSwitch": 35.639,
+        "groupPage": 1.727,
+        "senderOverlay": 53.515
+      },
+      "startupPhases": {
+        "avplay.controller": {
+          "runs": 1,
+          "ms": 2,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 2,
+          "firstCounts": {},
+          "lastMs": 2,
+          "lastOutcome": "ok"
+        },
+        "dom.update": {
+          "runs": 2,
+          "ms": 29,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "rows": 16,
+            "groups": 16
+          },
+          "firstMs": 10,
+          "firstCounts": {
+            "rows": 0,
+            "groups": 0
+          },
+          "lastMs": 19,
+          "lastOutcome": "ok"
+        },
+        "layout.probe": {
+          "runs": 2,
+          "ms": 0,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "width": 200,
+            "height": 120
+          },
+          "firstMs": 0,
+          "firstCounts": {
+            "width": 100,
+            "height": 60
+          },
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "db.open": {
+          "runs": 1,
+          "ms": 1,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 1,
+          "firstCounts": {},
+          "lastMs": 1,
+          "lastOutcome": "ok"
+        },
+        "db.transaction": {
+          "runs": 25,
+          "ms": 144,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "requests": 471
+          },
+          "firstMs": 1,
+          "firstCounts": {
+            "requests": 1
+          },
+          "lastMs": 3,
+          "lastOutcome": "ok"
+        },
+        "catalog.pointer": {
+          "runs": 1,
+          "ms": 1,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 1,
+          "firstCounts": {},
+          "lastMs": 1,
+          "lastOutcome": "ok"
+        },
+        "catalog.bulk": {
+          "runs": 9,
+          "ms": 92,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "records": 2000
+          },
+          "firstMs": 11,
+          "firstCounts": {
+            "records": 250
+          },
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "catalog.entries": {
+          "runs": 1,
+          "ms": 94,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "records": 2000
+          },
+          "firstMs": 94,
+          "firstCounts": {
+            "records": 2000
+          },
+          "lastMs": 94,
+          "lastOutcome": "ok"
+        },
+        "catalog.groups": {
+          "runs": 1,
+          "ms": 36,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "groups": 120
+          },
+          "firstMs": 36,
+          "firstCounts": {
+            "groups": 120
+          },
+          "lastMs": 36,
+          "lastOutcome": "ok"
+        },
+        "catalog.validation": {
+          "runs": 1,
+          "ms": 131,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "records": 2000
+          },
+          "firstMs": 131,
+          "firstCounts": {
+            "records": 2000
+          },
+          "lastMs": 131,
+          "lastOutcome": "ok"
+        },
+        "catalog.active": {
+          "runs": 1,
+          "ms": 136,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 136,
+          "firstCounts": {},
+          "lastMs": 136,
+          "lastOutcome": "ok"
+        },
+        "app.configuration": {
+          "runs": 1,
+          "ms": 5,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 5,
+          "firstCounts": {},
+          "lastMs": 5,
+          "lastOutcome": "ok"
+        },
+        "app.preference": {
+          "runs": 1,
+          "ms": 6,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 6,
+          "firstCounts": {},
+          "lastMs": 6,
+          "lastOutcome": "ok"
+        },
+        "groups.query": {
+          "runs": 2,
+          "ms": 11,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "records": 41
+          },
+          "firstMs": 4,
+          "firstCounts": {
+            "records": 1
+          },
+          "lastMs": 7,
+          "lastOutcome": "ok"
+        },
+        "senders.query": {
+          "runs": 1,
+          "ms": 7,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "records": 35
+          },
+          "firstMs": 7,
+          "firstCounts": {
+            "records": 35
+          },
+          "lastMs": 7,
+          "lastOutcome": "ok"
+        },
+        "dom.create": {
+          "runs": 16,
+          "ms": 6,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "nodes": 80
+          },
+          "firstMs": 0,
+          "firstCounts": {
+            "nodes": 5
+          },
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "render.ready": {
+          "runs": 2,
+          "ms": 330,
+          "invalid": 0,
+          "errors": 1,
+          "counts": {},
+          "firstMs": 323,
+          "firstCounts": {},
+          "lastMs": 7,
+          "lastOutcome": "timer"
+        },
+        "list.ready": {
+          "runs": 1,
+          "ms": 361,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "nodes": 217,
+            "rows": 16
+          },
+          "firstMs": 361,
+          "firstCounts": {
+            "nodes": 217,
+            "rows": 16
+          },
+          "lastMs": 361,
+          "lastOutcome": "ok"
+        },
+        "app.initialization": {
+          "runs": 1,
+          "ms": 479,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 479,
+          "firstCounts": {},
+          "lastMs": 479,
+          "lastOutcome": "ok"
+        }
+      },
+      "startupReads": {
+        "transactions": 31,
+        "requests": 483,
+        "cursorVisits": 317,
+        "bulkRequests": 9,
+        "bulkRecords": 2000
+      },
+      "maxBulkRecords": 250,
+      "maxParserBatch": 215,
+      "playlistRequests": 0,
+      "materializedStateEntries": 0,
+      "nativeCallsBeforeSelection": 0,
+      "ui": {
+        "nodes": 298,
+        "senders": 32,
+        "groups": 16
+      },
+      "readGate": {
+        "active": 0,
+        "queued": 0,
+        "peak": 1,
+        "queueLimit": 4,
+        "peakQueued": 1
+      },
+      "memoryMiB": {
+        "heapBefore": 5.09,
+        "heapAfter": 18.95,
+        "maxSampledHeap": 22.42,
+        "rss": 82
+      }
+    },
+    {
+      "entries": 10000,
+      "timingsMs": {
+        "parser": 601.744,
+        "syncIncludingValidation": 1163.134,
+        "firstSenderNode": 182.163,
+        "firstUsableFromEarlyJs": 181,
+        "startupIncludingMaintenance": 205.387,
+        "groupSwitch": 26.159,
+        "groupPage": 3.028,
+        "senderOverlay": 61.298
+      },
+      "startupPhases": {
+        "avplay.controller": {
+          "runs": 1,
+          "ms": 0,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 0,
+          "firstCounts": {},
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "dom.update": {
+          "runs": 2,
+          "ms": 3,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "rows": 16,
+            "groups": 16
+          },
+          "firstMs": 0,
+          "firstCounts": {
+            "rows": 0,
+            "groups": 0
+          },
+          "lastMs": 3,
+          "lastOutcome": "ok"
+        },
+        "layout.probe": {
+          "runs": 2,
+          "ms": 1,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "width": 200,
+            "height": 120
+          },
+          "firstMs": 0,
+          "firstCounts": {
+            "width": 100,
+            "height": 60
+          },
+          "lastMs": 1,
+          "lastOutcome": "ok"
+        },
+        "db.open": {
+          "runs": 1,
+          "ms": 0,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 0,
+          "firstCounts": {},
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "db.transaction": {
+          "runs": 57,
+          "ms": 133,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "requests": 568
+          },
+          "firstMs": 0,
+          "firstCounts": {
+            "requests": 1
+          },
+          "lastMs": 2,
+          "lastOutcome": "ok"
+        },
+        "catalog.pointer": {
+          "runs": 1,
+          "ms": 0,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 0,
+          "firstCounts": {},
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "catalog.bulk": {
+          "runs": 41,
+          "ms": 114,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "records": 10000
+          },
+          "firstMs": 1,
+          "firstCounts": {
+            "records": 250
+          },
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "catalog.entries": {
+          "runs": 1,
+          "ms": 115,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "records": 10000
+          },
+          "firstMs": 115,
+          "firstCounts": {
+            "records": 10000
+          },
+          "lastMs": 115,
+          "lastOutcome": "ok"
+        },
+        "catalog.groups": {
+          "runs": 1,
+          "ms": 16,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "groups": 120
+          },
+          "firstMs": 16,
+          "firstCounts": {
+            "groups": 120
+          },
+          "lastMs": 16,
+          "lastOutcome": "ok"
+        },
+        "catalog.validation": {
+          "runs": 1,
+          "ms": 132,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "records": 10000
+          },
+          "firstMs": 132,
+          "firstCounts": {
+            "records": 10000
+          },
+          "lastMs": 132,
+          "lastOutcome": "ok"
+        },
+        "catalog.active": {
+          "runs": 1,
+          "ms": 132,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 132,
+          "firstCounts": {},
+          "lastMs": 132,
+          "lastOutcome": "ok"
+        },
+        "app.configuration": {
+          "runs": 1,
+          "ms": 0,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 0,
+          "firstCounts": {},
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "app.preference": {
+          "runs": 1,
+          "ms": 0,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 0,
+          "firstCounts": {},
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "groups.query": {
+          "runs": 2,
+          "ms": 1,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "records": 41
+          },
+          "firstMs": 0,
+          "firstCounts": {
+            "records": 1
+          },
+          "lastMs": 1,
+          "lastOutcome": "ok"
+        },
+        "senders.query": {
+          "runs": 1,
+          "ms": 3,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "records": 100
+          },
+          "firstMs": 3,
+          "firstCounts": {
+            "records": 100
+          },
+          "lastMs": 3,
+          "lastOutcome": "ok"
+        },
+        "dom.create": {
+          "runs": 16,
+          "ms": 1,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "nodes": 80
+          },
+          "firstMs": 0,
+          "firstCounts": {
+            "nodes": 5
+          },
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "render.ready": {
+          "runs": 2,
+          "ms": 146,
+          "invalid": 0,
+          "errors": 1,
+          "counts": {},
+          "firstMs": 142,
+          "firstCounts": {},
+          "lastMs": 4,
+          "lastOutcome": "timer"
+        },
+        "list.ready": {
+          "runs": 1,
+          "ms": 151,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "nodes": 217,
+            "rows": 16
+          },
+          "firstMs": 151,
+          "firstCounts": {
+            "nodes": 217,
+            "rows": 16
+          },
+          "lastMs": 151,
+          "lastOutcome": "ok"
+        },
+        "app.initialization": {
+          "runs": 1,
+          "ms": 179,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 179,
+          "firstCounts": {},
+          "lastMs": 179,
+          "lastOutcome": "ok"
+        }
+      },
+      "startupReads": {
+        "transactions": 63,
+        "requests": 580,
+        "cursorVisits": 383,
+        "bulkRequests": 41,
+        "bulkRecords": 10000
+      },
+      "maxBulkRecords": 250,
+      "maxParserBatch": 215,
+      "playlistRequests": 0,
+      "materializedStateEntries": 0,
+      "nativeCallsBeforeSelection": 0,
+      "ui": {
+        "nodes": 298,
+        "senders": 32,
+        "groups": 16
+      },
+      "readGate": {
+        "active": 0,
+        "queued": 0,
+        "peak": 1,
+        "queueLimit": 4,
+        "peakQueued": 1
+      },
+      "memoryMiB": {
+        "heapBefore": 12.44,
+        "heapAfter": 55.41,
+        "maxSampledHeap": 55.41,
+        "rss": 167.75
+      }
+    },
+    {
+      "entries": 50000,
+      "timingsMs": {
+        "parser": 2965.902,
+        "syncIncludingValidation": 6128.573,
+        "firstSenderNode": 547.952,
+        "firstUsableFromEarlyJs": 540,
+        "startupIncludingMaintenance": 577.527,
+        "groupSwitch": 20.104,
+        "groupPage": 2.164,
+        "senderOverlay": 108.244
+      },
+      "startupPhases": {
+        "avplay.controller": {
+          "runs": 1,
+          "ms": 0,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 0,
+          "firstCounts": {},
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "dom.update": {
+          "runs": 2,
+          "ms": 4,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "rows": 16,
+            "groups": 16
+          },
+          "firstMs": 2,
+          "firstCounts": {
+            "rows": 0,
+            "groups": 0
+          },
+          "lastMs": 2,
+          "lastOutcome": "ok"
+        },
+        "layout.probe": {
+          "runs": 2,
+          "ms": 0,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "width": 200,
+            "height": 120
+          },
+          "firstMs": 0,
+          "firstCounts": {
+            "width": 100,
+            "height": 60
+          },
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "db.open": {
+          "runs": 1,
+          "ms": 1,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 1,
+          "firstCounts": {},
+          "lastMs": 1,
+          "lastOutcome": "ok"
+        },
+        "db.transaction": {
+          "runs": 217,
+          "ms": 485,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "requests": 728
+          },
+          "firstMs": 0,
+          "firstCounts": {
+            "requests": 1
+          },
+          "lastMs": 3,
+          "lastOutcome": "ok"
+        },
+        "catalog.pointer": {
+          "runs": 1,
+          "ms": 0,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 0,
+          "firstCounts": {},
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "catalog.bulk": {
+          "runs": 201,
+          "ms": 473,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "records": 50000
+          },
+          "firstMs": 3,
+          "firstCounts": {
+            "records": 250
+          },
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "catalog.entries": {
+          "runs": 1,
+          "ms": 480,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "records": 50000
+          },
+          "firstMs": 480,
+          "firstCounts": {
+            "records": 50000
+          },
+          "lastMs": 480,
+          "lastOutcome": "ok"
+        },
+        "catalog.groups": {
+          "runs": 1,
+          "ms": 7,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "groups": 120
+          },
+          "firstMs": 7,
+          "firstCounts": {
+            "groups": 120
+          },
+          "lastMs": 7,
+          "lastOutcome": "ok"
+        },
+        "catalog.validation": {
+          "runs": 1,
+          "ms": 487,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "records": 50000
+          },
+          "firstMs": 487,
+          "firstCounts": {
+            "records": 50000
+          },
+          "lastMs": 487,
+          "lastOutcome": "ok"
+        },
+        "catalog.active": {
+          "runs": 1,
+          "ms": 487,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 487,
+          "firstCounts": {},
+          "lastMs": 487,
+          "lastOutcome": "ok"
+        },
+        "app.configuration": {
+          "runs": 1,
+          "ms": 0,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 0,
+          "firstCounts": {},
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "app.preference": {
+          "runs": 1,
+          "ms": 0,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 0,
+          "firstCounts": {},
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "groups.query": {
+          "runs": 2,
+          "ms": 1,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "records": 41
+          },
+          "firstMs": 0,
+          "firstCounts": {
+            "records": 1
+          },
+          "lastMs": 1,
+          "lastOutcome": "ok"
+        },
+        "senders.query": {
+          "runs": 1,
+          "ms": 3,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "records": 100
+          },
+          "firstMs": 3,
+          "firstCounts": {
+            "records": 100
+          },
+          "lastMs": 3,
+          "lastOutcome": "ok"
+        },
+        "dom.create": {
+          "runs": 16,
+          "ms": 1,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "nodes": 80
+          },
+          "firstMs": 0,
+          "firstCounts": {
+            "nodes": 5
+          },
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "render.ready": {
+          "runs": 2,
+          "ms": 496,
+          "invalid": 0,
+          "errors": 1,
+          "counts": {},
+          "firstMs": 496,
+          "firstCounts": {},
+          "lastMs": 0,
+          "lastOutcome": "timer"
+        },
+        "list.ready": {
+          "runs": 1,
+          "ms": 503,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "nodes": 217,
+            "rows": 16
+          },
+          "firstMs": 503,
+          "firstCounts": {
+            "nodes": 217,
+            "rows": 16
+          },
+          "lastMs": 503,
+          "lastOutcome": "ok"
+        },
+        "app.initialization": {
+          "runs": 1,
+          "ms": 537,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 537,
+          "firstCounts": {},
+          "lastMs": 537,
+          "lastOutcome": "ok"
+        }
+      },
+      "startupReads": {
+        "transactions": 223,
+        "requests": 740,
+        "cursorVisits": 383,
+        "bulkRequests": 201,
+        "bulkRecords": 50000
+      },
+      "maxBulkRecords": 250,
+      "maxParserBatch": 215,
+      "playlistRequests": 0,
+      "materializedStateEntries": 0,
+      "nativeCallsBeforeSelection": 0,
+      "ui": {
+        "nodes": 298,
+        "senders": 32,
+        "groups": 16
+      },
+      "readGate": {
+        "active": 0,
+        "queued": 0,
+        "peak": 1,
+        "queueLimit": 4,
+        "peakQueued": 1
+      },
+      "memoryMiB": {
+        "heapBefore": 36.71,
+        "heapAfter": 201.8,
+        "maxSampledHeap": 201.8,
+        "rss": 383.93
+      }
+    },
+    {
+      "entries": 75000,
+      "timingsMs": {
+        "parser": 4210.348,
+        "syncIncludingValidation": 11237.112,
+        "firstSenderNode": 813.932,
+        "firstUsableFromEarlyJs": 809,
+        "startupIncludingMaintenance": 830.928,
+        "groupSwitch": 28.077,
+        "groupPage": 1.819,
+        "senderOverlay": 157.485
+      },
+      "startupPhases": {
+        "avplay.controller": {
+          "runs": 1,
+          "ms": 1,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 1,
+          "firstCounts": {},
+          "lastMs": 1,
+          "lastOutcome": "ok"
+        },
+        "dom.update": {
+          "runs": 2,
+          "ms": 3,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "rows": 16,
+            "groups": 16
+          },
+          "firstMs": 1,
+          "firstCounts": {
+            "rows": 0,
+            "groups": 0
+          },
+          "lastMs": 2,
+          "lastOutcome": "ok"
+        },
+        "layout.probe": {
+          "runs": 2,
+          "ms": 0,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "width": 200,
+            "height": 120
+          },
+          "firstMs": 0,
+          "firstCounts": {
+            "width": 100,
+            "height": 60
+          },
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "db.open": {
+          "runs": 1,
+          "ms": 0,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 0,
+          "firstCounts": {},
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "db.transaction": {
+          "runs": 317,
+          "ms": 746,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "requests": 828
+          },
+          "firstMs": 0,
+          "firstCounts": {
+            "requests": 1
+          },
+          "lastMs": 2,
+          "lastOutcome": "ok"
+        },
+        "catalog.pointer": {
+          "runs": 1,
+          "ms": 0,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 0,
+          "firstCounts": {},
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "catalog.bulk": {
+          "runs": 301,
+          "ms": 725,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "records": 75000
+          },
+          "firstMs": 3,
+          "firstCounts": {
+            "records": 250
+          },
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "catalog.entries": {
+          "runs": 1,
+          "ms": 740,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "records": 75000
+          },
+          "firstMs": 740,
+          "firstCounts": {
+            "records": 75000
+          },
+          "lastMs": 740,
+          "lastOutcome": "ok"
+        },
+        "catalog.groups": {
+          "runs": 1,
+          "ms": 8,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "groups": 120
+          },
+          "firstMs": 8,
+          "firstCounts": {
+            "groups": 120
+          },
+          "lastMs": 8,
+          "lastOutcome": "ok"
+        },
+        "catalog.validation": {
+          "runs": 1,
+          "ms": 748,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "records": 75000
+          },
+          "firstMs": 748,
+          "firstCounts": {
+            "records": 75000
+          },
+          "lastMs": 748,
+          "lastOutcome": "ok"
+        },
+        "catalog.active": {
+          "runs": 1,
+          "ms": 748,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 748,
+          "firstCounts": {},
+          "lastMs": 748,
+          "lastOutcome": "ok"
+        },
+        "app.configuration": {
+          "runs": 1,
+          "ms": 0,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 0,
+          "firstCounts": {},
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "app.preference": {
+          "runs": 1,
+          "ms": 0,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 0,
+          "firstCounts": {},
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "groups.query": {
+          "runs": 2,
+          "ms": 1,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "records": 41
+          },
+          "firstMs": 0,
+          "firstCounts": {
+            "records": 1
+          },
+          "lastMs": 1,
+          "lastOutcome": "ok"
+        },
+        "senders.query": {
+          "runs": 1,
+          "ms": 2,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "records": 100
+          },
+          "firstMs": 2,
+          "firstCounts": {
+            "records": 100
+          },
+          "lastMs": 2,
+          "lastOutcome": "ok"
+        },
+        "dom.create": {
+          "runs": 16,
+          "ms": 1,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "nodes": 80
+          },
+          "firstMs": 0,
+          "firstCounts": {
+            "nodes": 5
+          },
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "render.ready": {
+          "runs": 2,
+          "ms": 761,
+          "invalid": 0,
+          "errors": 1,
+          "counts": {},
+          "firstMs": 756,
+          "firstCounts": {},
+          "lastMs": 5,
+          "lastOutcome": "timer"
+        },
+        "list.ready": {
+          "runs": 1,
+          "ms": 766,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "nodes": 217,
+            "rows": 16
+          },
+          "firstMs": 766,
+          "firstCounts": {
+            "nodes": 217,
+            "rows": 16
+          },
+          "lastMs": 766,
+          "lastOutcome": "ok"
+        },
+        "app.initialization": {
+          "runs": 1,
+          "ms": 806,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 806,
+          "firstCounts": {},
+          "lastMs": 806,
+          "lastOutcome": "ok"
+        }
+      },
+      "startupReads": {
+        "transactions": 323,
+        "requests": 840,
+        "cursorVisits": 383,
+        "bulkRequests": 301,
+        "bulkRecords": 75000
+      },
+      "maxBulkRecords": 250,
+      "maxParserBatch": 215,
+      "playlistRequests": 0,
+      "materializedStateEntries": 0,
+      "nativeCallsBeforeSelection": 0,
+      "ui": {
+        "nodes": 298,
+        "senders": 32,
+        "groups": 16
+      },
+      "readGate": {
+        "active": 0,
+        "queued": 0,
+        "peak": 1,
+        "queueLimit": 4,
+        "peakQueued": 1
+      },
+      "memoryMiB": {
+        "heapBefore": 150.84,
+        "heapAfter": 355.86,
+        "maxSampledHeap": 355.86,
+        "rss": 660.93
+      }
+    },
+    {
+      "entries": 100000,
+      "timingsMs": {
+        "parser": 6355.216,
+        "syncIncludingValidation": 12737.048,
+        "firstSenderNode": 1146.403,
+        "firstUsableFromEarlyJs": 1147,
+        "startupIncludingMaintenance": 1160.073,
+        "groupSwitch": 24.792,
+        "groupPage": 2.234,
+        "senderOverlay": 144.441
+      },
+      "startupPhases": {
+        "avplay.controller": {
+          "runs": 1,
+          "ms": 1,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 1,
+          "firstCounts": {},
+          "lastMs": 1,
+          "lastOutcome": "ok"
+        },
+        "dom.update": {
+          "runs": 2,
+          "ms": 4,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "rows": 16,
+            "groups": 16
+          },
+          "firstMs": 1,
+          "firstCounts": {
+            "rows": 0,
+            "groups": 0
+          },
+          "lastMs": 3,
+          "lastOutcome": "ok"
+        },
+        "layout.probe": {
+          "runs": 2,
+          "ms": 0,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "width": 200,
+            "height": 120
+          },
+          "firstMs": 0,
+          "firstCounts": {
+            "width": 100,
+            "height": 60
+          },
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "db.open": {
+          "runs": 1,
+          "ms": 0,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 0,
+          "firstCounts": {},
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "db.transaction": {
+          "runs": 417,
+          "ms": 1068,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "requests": 928
+          },
+          "firstMs": 0,
+          "firstCounts": {
+            "requests": 1
+          },
+          "lastMs": 3,
+          "lastOutcome": "ok"
+        },
+        "catalog.pointer": {
+          "runs": 1,
+          "ms": 0,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 0,
+          "firstCounts": {},
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "catalog.bulk": {
+          "runs": 401,
+          "ms": 1045,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "records": 100000
+          },
+          "firstMs": 3,
+          "firstCounts": {
+            "records": 250
+          },
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "catalog.entries": {
+          "runs": 1,
+          "ms": 1065,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "records": 100000
+          },
+          "firstMs": 1065,
+          "firstCounts": {
+            "records": 100000
+          },
+          "lastMs": 1065,
+          "lastOutcome": "ok"
+        },
+        "catalog.groups": {
+          "runs": 1,
+          "ms": 6,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "groups": 120
+          },
+          "firstMs": 6,
+          "firstCounts": {
+            "groups": 120
+          },
+          "lastMs": 6,
+          "lastOutcome": "ok"
+        },
+        "catalog.validation": {
+          "runs": 1,
+          "ms": 1071,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "records": 100000
+          },
+          "firstMs": 1071,
+          "firstCounts": {
+            "records": 100000
+          },
+          "lastMs": 1071,
+          "lastOutcome": "ok"
+        },
+        "catalog.active": {
+          "runs": 1,
+          "ms": 1071,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 1071,
+          "firstCounts": {},
+          "lastMs": 1071,
+          "lastOutcome": "ok"
+        },
+        "app.configuration": {
+          "runs": 1,
+          "ms": 1,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 1,
+          "firstCounts": {},
+          "lastMs": 1,
+          "lastOutcome": "ok"
+        },
+        "app.preference": {
+          "runs": 1,
+          "ms": 0,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 0,
+          "firstCounts": {},
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "groups.query": {
+          "runs": 2,
+          "ms": 1,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "records": 41
+          },
+          "firstMs": 0,
+          "firstCounts": {
+            "records": 1
+          },
+          "lastMs": 1,
+          "lastOutcome": "ok"
+        },
+        "senders.query": {
+          "runs": 1,
+          "ms": 3,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "records": 100
+          },
+          "firstMs": 3,
+          "firstCounts": {
+            "records": 100
+          },
+          "lastMs": 3,
+          "lastOutcome": "ok"
+        },
+        "dom.create": {
+          "runs": 16,
+          "ms": 1,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "nodes": 80
+          },
+          "firstMs": 0,
+          "firstCounts": {
+            "nodes": 5
+          },
+          "lastMs": 1,
+          "lastOutcome": "ok"
+        },
+        "render.ready": {
+          "runs": 2,
+          "ms": 1090,
+          "invalid": 0,
+          "errors": 1,
+          "counts": {},
+          "firstMs": 1081,
+          "firstCounts": {},
+          "lastMs": 9,
+          "lastOutcome": "timer"
+        },
+        "list.ready": {
+          "runs": 1,
+          "ms": 1096,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "nodes": 217,
+            "rows": 16
+          },
+          "firstMs": 1096,
+          "firstCounts": {
+            "nodes": 217,
+            "rows": 16
+          },
+          "lastMs": 1096,
+          "lastOutcome": "ok"
+        },
+        "app.initialization": {
+          "runs": 1,
+          "ms": 1144,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 1144,
+          "firstCounts": {},
+          "lastMs": 1144,
+          "lastOutcome": "ok"
+        }
+      },
+      "startupReads": {
+        "transactions": 423,
+        "requests": 940,
+        "cursorVisits": 383,
+        "bulkRequests": 401,
+        "bulkRecords": 100000
+      },
+      "maxBulkRecords": 250,
+      "maxParserBatch": 215,
+      "playlistRequests": 0,
+      "materializedStateEntries": 0,
+      "nativeCallsBeforeSelection": 0,
+      "ui": {
+        "nodes": 298,
+        "senders": 32,
+        "groups": 16
+      },
+      "readGate": {
+        "active": 0,
+        "queued": 0,
+        "peak": 1,
+        "queueLimit": 4,
+        "peakQueued": 1
+      },
+      "memoryMiB": {
+        "heapBefore": 323.07,
+        "heapAfter": 632.59,
+        "maxSampledHeap": 657.14,
+        "rss": 978.89
+      }
+    },
+    {
+      "entries": 200000,
+      "timingsMs": {
+        "parser": 10308.053,
+        "syncIncludingValidation": 27614.129,
+        "firstSenderNode": 2586.937,
+        "firstUsableFromEarlyJs": 2584,
+        "startupIncludingMaintenance": 2608.769,
+        "groupSwitch": 27.991,
+        "groupPage": 2.76,
+        "senderOverlay": 368.885
+      },
+      "startupPhases": {
+        "avplay.controller": {
+          "runs": 1,
+          "ms": 0,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 0,
+          "firstCounts": {},
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "dom.update": {
+          "runs": 2,
+          "ms": 6,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "rows": 16,
+            "groups": 16
+          },
+          "firstMs": 2,
+          "firstCounts": {
+            "rows": 0,
+            "groups": 0
+          },
+          "lastMs": 4,
+          "lastOutcome": "ok"
+        },
+        "layout.probe": {
+          "runs": 2,
+          "ms": 0,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "width": 200,
+            "height": 120
+          },
+          "firstMs": 0,
+          "firstCounts": {
+            "width": 100,
+            "height": 60
+          },
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "db.open": {
+          "runs": 1,
+          "ms": 0,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 0,
+          "firstCounts": {},
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "db.transaction": {
+          "runs": 817,
+          "ms": 2465,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "requests": 1328
+          },
+          "firstMs": 0,
+          "firstCounts": {
+            "requests": 1
+          },
+          "lastMs": 3,
+          "lastOutcome": "ok"
+        },
+        "catalog.pointer": {
+          "runs": 1,
+          "ms": 0,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 0,
+          "firstCounts": {},
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "catalog.bulk": {
+          "runs": 801,
+          "ms": 2431,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "records": 200000
+          },
+          "firstMs": 6,
+          "firstCounts": {
+            "records": 250
+          },
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "catalog.entries": {
+          "runs": 1,
+          "ms": 2474,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "records": 200000
+          },
+          "firstMs": 2474,
+          "firstCounts": {
+            "records": 200000
+          },
+          "lastMs": 2474,
+          "lastOutcome": "ok"
+        },
+        "catalog.groups": {
+          "runs": 1,
+          "ms": 10,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "groups": 120
+          },
+          "firstMs": 10,
+          "firstCounts": {
+            "groups": 120
+          },
+          "lastMs": 10,
+          "lastOutcome": "ok"
+        },
+        "catalog.validation": {
+          "runs": 1,
+          "ms": 2485,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "records": 200000
+          },
+          "firstMs": 2485,
+          "firstCounts": {
+            "records": 200000
+          },
+          "lastMs": 2485,
+          "lastOutcome": "ok"
+        },
+        "catalog.active": {
+          "runs": 1,
+          "ms": 2486,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 2486,
+          "firstCounts": {},
+          "lastMs": 2486,
+          "lastOutcome": "ok"
+        },
+        "app.configuration": {
+          "runs": 1,
+          "ms": 0,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 0,
+          "firstCounts": {},
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "app.preference": {
+          "runs": 1,
+          "ms": 0,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 0,
+          "firstCounts": {},
+          "lastMs": 0,
+          "lastOutcome": "ok"
+        },
+        "groups.query": {
+          "runs": 2,
+          "ms": 2,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "records": 41
+          },
+          "firstMs": 0,
+          "firstCounts": {
+            "records": 1
+          },
+          "lastMs": 2,
+          "lastOutcome": "ok"
+        },
+        "senders.query": {
+          "runs": 1,
+          "ms": 3,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "records": 100
+          },
+          "firstMs": 3,
+          "firstCounts": {
+            "records": 100
+          },
+          "lastMs": 3,
+          "lastOutcome": "ok"
+        },
+        "dom.create": {
+          "runs": 16,
+          "ms": 1,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "nodes": 80
+          },
+          "firstMs": 0,
+          "firstCounts": {
+            "nodes": 5
+          },
+          "lastMs": 1,
+          "lastOutcome": "ok"
+        },
+        "render.ready": {
+          "runs": 2,
+          "ms": 2508,
+          "invalid": 0,
+          "errors": 1,
+          "counts": {},
+          "firstMs": 2499,
+          "firstCounts": {},
+          "lastMs": 9,
+          "lastOutcome": "timer"
+        },
+        "list.ready": {
+          "runs": 1,
+          "ms": 2519,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {
+            "nodes": 217,
+            "rows": 16
+          },
+          "firstMs": 2519,
+          "firstCounts": {
+            "nodes": 217,
+            "rows": 16
+          },
+          "lastMs": 2519,
+          "lastOutcome": "ok"
+        },
+        "app.initialization": {
+          "runs": 1,
+          "ms": 2580,
+          "invalid": 0,
+          "errors": 0,
+          "counts": {},
+          "firstMs": 2580,
+          "firstCounts": {},
+          "lastMs": 2580,
+          "lastOutcome": "ok"
+        }
+      },
+      "startupReads": {
+        "transactions": 823,
+        "requests": 1340,
+        "cursorVisits": 383,
+        "bulkRequests": 801,
+        "bulkRecords": 200000
+      },
+      "maxBulkRecords": 250,
+      "maxParserBatch": 215,
+      "playlistRequests": 0,
+      "materializedStateEntries": 0,
+      "nativeCallsBeforeSelection": 0,
+      "ui": {
+        "nodes": 298,
+        "senders": 32,
+        "groups": 16
+      },
+      "readGate": {
+        "active": 0,
+        "queued": 0,
+        "peak": 1,
+        "queueLimit": 4,
+        "peakQueued": 1
+      },
+      "memoryMiB": {
+        "heapBefore": 549.96,
+        "heapAfter": 1187.29,
+        "maxSampledHeap": 1187.29,
+        "rss": 1320.79
+      }
+    }
+  ]
+}

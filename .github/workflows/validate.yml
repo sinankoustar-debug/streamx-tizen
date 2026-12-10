@@ -44,6 +44,7 @@ jobs:
           node --check js/list-data.js
           node --check js/virtual-list.js
           node --check scripts/benchmark-offline-app.js
+          node --check scripts/benchmark-phase2f.js
           node --check scripts/validate-offline.js
           node --check scripts/benchmark-repository.js
           node --check scripts/benchmark-playlist.js
@@ -53,7 +54,7 @@ jobs:
       - name: Check production ES5 grammar
         run: node --expose-internals scripts/check-es5.js
       - name: Test parser, catalog and app data integration
-        run: node --test --test-concurrency=1 tests/parser-catalog.test.js tests/app-data.test.js tests/repository.test.js tests/offline-app.test.js tests/release-review.test.js tests/release-package.test.js tests/phase2-a.test.js tests/phase2-b.test.js tests/phase2-c.test.js tests/navigation-paging.test.js tests/phase2a-remediation.test.js
+        run: node --test --test-concurrency=1 tests/parser-catalog.test.js tests/app-data.test.js tests/repository.test.js tests/offline-app.test.js tests/release-review.test.js tests/release-package.test.js tests/phase2-a.test.js tests/phase2-b.test.js tests/phase2-c.test.js tests/navigation-paging.test.js tests/phase2a-remediation.test.js tests/phase2f-performance.test.js
       - name: Validate offline structure and privacy
         run: node scripts/validate-offline.js
       - name: Test productive native-only AVPlay lifecycle and integration
@@ -74,3 +75,8 @@ jobs:
         run: python scripts/validate-project.py
       - name: Benchmark offline startup model (not native browser/TV)
         run: node --expose-gc scripts/benchmark-offline-app.js
+      - name: Compare Phase 2F against published repository (synthetic host only)
+        run: |
+          git fetch --no-tags --depth=1 origin da172894456188db7adfd8f3401d8e54d9a99529
+          node --expose-gc scripts/benchmark-phase2f.js baseline
+          node --expose-gc scripts/benchmark-phase2f.js optimized

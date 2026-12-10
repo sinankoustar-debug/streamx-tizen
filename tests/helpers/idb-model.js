@@ -16,9 +16,9 @@ const keyRange = {
 };
 function includes(r,k){return !r || ((cmp(k,r.lower)>0 || (!r.lowerOpen && cmp(k,r.lower)===0)) && (cmp(k,r.upper)<0 || (!r.upperOpen && cmp(k,r.upper)===0)));}
 function names(values){return Object.assign(values,{contains(v){return this.indexOf(v)>=0;}});}
-function model() {
+function model(options={}) {
   const databases=new Map(), queue=[]; let busy=false;
-  const metrics={transactions:0,commits:0,aborts:0,requests:0,maxWriteRecords:0,cursorVisits:0,serializedBytes:0};
+  const metrics={transactions:0,commits:0,aborts:0,requests:0,maxWriteRecords:0,cursorVisits:0,serializedBytes:0,bulkRequests:0,bulkRecords:0,maxBulkRecords:0};
   const factory={keyRange,metrics,onRequest:null,beforeCommit:null,afterCommit:null,openFault:null,blocked:false};
   function pump(){if(busy||!queue.length)return;busy=true;const tx=queue.shift();tx.started=true;tx.pump();}
   function transaction(db,storeNames,mode,upgrade,done){
@@ -125,6 +125,17 @@ function model() {
           function storeForPrimary(){return source(name);}
           return enqueue(step,req);
         }
+      };
+      // Opt-in IDB-2 read model. Existing IDB-1 fault/transaction tests retain
+      // their original cursor path. Like native IDB, results arrive only inside
+      // a request callback, as independent structured clones in primary order.
+      if(options.bulk)store.getAll=function(r,count){
+        if(options.bulkThrow)throw named(options.bulkThrow);
+        if(!Number.isInteger(count)||count<0||count>4294967295)throw new TypeError('synthetic count invalid');
+        return enqueue(()=>{fault('getAll',r,count);const view=list(r),result=[];
+          for(let i=view.start;i<Math.min(view.end,view.start+count);i++)result.push(clone(read(name,view.all[i].pk)));
+          metrics.bulkRequests++;metrics.bulkRecords+=result.length;metrics.maxBulkRecords=Math.max(metrics.maxBulkRecords,result.length);return options.bulkResult?options.bulkResult(result):result;
+        });
       };
       function write(value,add){
         const v=clone(value),k=getPath(v,schema.keyPath);

@@ -83,6 +83,9 @@ function harness(options={}){
  const originalEmit=nativeView.emit;nativeView.emit=(type,extra)=>type==='error'?native.error('PLAYER_ERROR_NOT_SUPPORTED_FORMAT'):originalEmit(type,extra);
  context.webapis=options.noAVPlay?undefined:{avplay:native.api};
  for(const name of ['startup-trace','performance-metrics','m3u-parser','catalog','idb-store','catalog-repository','list-data','series-browser','virtual-list','catalog-browser','logo-loader','remote-controller','player-avplay','resume-store','playback-session','vod-controls','playback-ui'])vm.runInContext(fs.readFileSync('js/'+name+'.js','utf8'),context);
+ // Paired benchmarks may inject a published repository implementation in RAM.
+ // Production/default tests still execute the actual browser module above.
+ if(options.repositoryCreate)context.StreamXRepository.create=options.repositoryCreate;
  const create=context.StreamXRepository.create;
  context.StreamXRepository.create=function(input){const repo=create({...input,...options.repoOptions});
   for(const method of ['init','sync','getActive','getMetadata','getConfiguration','claimBootstrap','getGroups','getGroup','query','readWindow','getAdjacent','getPosition','getById','getEntries','getLiveGroup','setLiveGroup','cleanup']){

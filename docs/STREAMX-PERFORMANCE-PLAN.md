@@ -1,5 +1,28 @@
 # StreamX Performance & Architecture Plan
 
+## Verbindlicher Auftrag 10.12.2026 – Phase 2 lokal mit 1.3.0 integrieren
+
+Der Eigentümer bündelt **2F Performance/Stabilität und 2G Integration** auf Basis
+`da17289` zu **einem Kandidaten 1.3.0** und einer gemeinsamen Geräteabnahme aller
+Phase-2-Funktionen. Keine weiteren Zwischenreleases oder Einzelabnahmen; 1.2.3
+wird nicht separat am TV installiert. Der davor bereits lokal erstellte signierte
+1.2.3-Build bleibt ein historischer Paketnachweis, kein Geräteergebnis.
+
+Vollständige Startintegrität erhalten, optional in begrenzten Bulk-Lesebatches
+mit Cursorfallback prüfen. Keine Migration, Datenlöschung oder erzwungene Sync.
+AVPlay bleibt einzige Engine, ihre Sicherheits-/Sessionregeln bleiben geschützt.
+Die 30-s-Startursache ist nicht nachgewiesen; Hardwareanteile und Ziele 2–5 s
+Start, <300 ms Gruppen, <200 ms Senderoverlay sowie ungefähr 2 s Senderwechsel
+erst am TV bewerten. Host- und TV-Ergebnisse ausdrücklich trennen.
+
+Aktuelle [Roadmap](PHASE-2-IMPLEMENTATION-PLAN.md),
+[Performancebericht](PHASE-2F-PERFORMANCE-REPORT.md),
+[Integration](PHASE-2G-INTEGRATION-REPORT.md),
+[Geräteplan](PHASE-2-FINAL-TV-ACCEPTANCE-PLAN.md) und
+[Releasebereitschaft](STREAMX-1.3.0-RELEASE-READINESS.md).
+Nur lokale Umsetzung und Prüfungen; **kein Commit/Push/Build/TV-Zugriff** vor dem
+Bericht. **Phase 3 nicht beginnen.** Historische Entscheidungen bleiben erhalten.
+
 ## Freigabe 10.12.2026 – Releasevorbereitung 1.2.3
 
 Der Projektinhaber beauftragt abschließende Prüfung, vollständige lokale

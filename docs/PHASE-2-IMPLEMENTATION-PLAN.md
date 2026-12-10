@@ -1,3 +1,42 @@
+# Verbindliche Strategie 10.12.2026 — Phase 2F/2G, gemeinsamer Kandidat 1.3.0
+
+Ausgangspunkt `da172894456188db7adfd8f3401d8e54d9a99529`, Branch `ui-redesign`.
+Der Projektinhaber bündelt die verbleibende Implementierung und Qualitätssicherung
+von **2A–2F in 2G**. **Eine gemeinsame Geräteabnahme mit 1.3.0**, keine zusätzlichen
+Zwischenreleases oder separaten Unterphasenabnahmen. Die bereits gemeldeten 13/13
+für 1.2.1 und 18/19 für AVPlay 1.2.2 bleiben historische Gerätebefunde; daraus folgt
+kein Geräte-PASS für Session, Resume, Serien oder die neue Optimierung.
+
+Die separate Auslieferung/Installation von 1.2.3 wird nicht weiterverfolgt. Im
+vorherigen freigegebenen Auftrag wurde bereits ein lokales signiertes 1.2.3-WGT
+erstellt; dieser historische Paketcheck wird nicht gelöscht oder zu einer
+Geräteabnahme umgedeutet. **In diesem Auftrag kein Build oder TV-Zugriff.**
+
+- **2F:** gesamten Startpfad messen; optionale begrenzte `getAll(range,250)`-Reads
+  statt eines Requestevents je Prüfdatensatz. Vollständige Inhalts-/Duplikat-/
+  Mengen-/Gruppenprüfung und aktive/vorherige Katalog-/URL-Paare erhalten. Bei
+  fehlender optionaler API weiterhin Cursor; kein Schemawechsel oder Prüfsiegel,
+  das unbekannte Inhalte ungeprüft freigibt. Neue Diagnose-Unterphasen und
+  reproduzierbarer Vergleich gegen das veröffentlichte Referenzmodul.
+- AVPlay-Open/Prepare und Resume-History sind schon lazy; keine zusätzliche
+  komplexe Playerinitialisierung ohne Messnachweis. Bereits verzögerte Logos,
+  Wartung, Reihen-/Read-/Cachebudgets bleiben bestehen. Kein Bootstrapumbau,
+  Neuimport, Datenreset, automatischer Sync oder Phase-3-Vorgriff.
+- **2G:** alle 479 Produkttests und 45 Labtests plus neue Bulk-, Fehler-, Remote-,
+  Sync-/Playback- und Langlaufmodelle. Syntax/ES5, XML/Python/Privacy, Releasegrenze,
+  Hostlayouts, bestehende Benchmarks und sechs Vergleichsgrößen 2k bis 200k.
+- Ziele am echten TV: Start 2–5 s, Gruppenwechsel <300 ms, Senderliste <200 ms,
+  Senderwechsel ungefähr 2 s erhalten. **Entwicklungsziele, keine zugesagten oder
+  aus Hostzeiten abgeleiteten TV-Ergebnisse.** Ursache der gemeldeten 30 s offen.
+
+Ergebnisse: [2F](PHASE-2F-PERFORMANCE-REPORT.md), [2G](PHASE-2G-INTEGRATION-REPORT.md),
+[gemeinsamer TV-Plan](PHASE-2-FINAL-TV-ACCEPTANCE-PLAN.md),
+[1.3.0-Bereitschaft](STREAMX-1.3.0-RELEASE-READINESS.md).
+Vor Vorlage des vollständigen Berichts **kein Commit/Push/WGT/TV-Zugriff**.
+Identitäten, Tizen 4.0/ES5, Schema/Recordformat 1, private Konfiguration, Player Lab
+und unversionierter Source Selector erhalten. Phase 2 ist erst nach der gemeinsamen
+Geräteabnahme bzw. neuer ausdrücklicher Risikoentscheidung abschließend abgenommen.
+
 # Freigabe 10.12.2026 — 1.2.3 zur Geräteabnahme vorbereiten
 
 Der Projektinhaber gibt den abgeschlossenen 1.2.3-Arbeitsstand nach erneuter
