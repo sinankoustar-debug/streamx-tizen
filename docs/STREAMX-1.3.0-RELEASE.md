@@ -1,5 +1,7 @@
 # StreamX 1.3.0 – Release und gemeinsame Geräteabnahme
 
+**Releasepaket erstellt, signiert und geprüft; bereit für die gemeinsame TV-Abnahme.**
+
 Stand: **10.12.2026**. Branch **ui-redesign**, Ausgangspunkt
 **da172894456188db7adfd8f3401d8e54d9a99529** (1.2.3).
 Der Projektinhaber hat nach den vier Abschlussberichten die Releasevorbereitung
@@ -61,8 +63,8 @@ Verfügbarkeit und Geschwindigkeit auf Tizen 4.0 noch nicht nachgewiesen.
 ## Lokale Abschlussvalidierung
 
 Der erneute vollständige Release-Lauf ist erfolgreich abgeschlossen.
-Remote-CI und Paketprüfung werden erst nach deren tatsächlicher Durchführung
-ergänzt; der Quellcommit wird dafür nicht umgeschrieben oder mit einem ungetesteten
+Remote-CI und Paketprüfung sind nach deren tatsächlicher Durchführung unten
+ergänzt; der Quellcommit wurde dafür nicht umgeschrieben oder mit einem ungetesteten
 Artefakt gleichgesetzt.
 
 | Prüfung | Tatsächlicher Status |
@@ -75,20 +77,65 @@ Artefakt gleichgesetzt.
 | Bestandsschutz | 18 Produktdateien, 17 Repositoryfunktionen und nur Versionsanpassung der 3 bisherigen Tests PASS |
 | Messdateien | Sechs Größen, identische Vorher-/Nachher-Workload-Fingerprints, sämtliche Records und Ressourcenbudgets geprüft |
 | Hostlayout | Produkt **2/2**, Lab **2/2** PASS bei 1920 × 1080 und 1280 × 720, installierter Edge, kein TV-Nachweis |
-| Git / Shell | Arbeitsdiff ohne Whitespacefehler; Bash-Buildhelfer Syntax PASS, Stagingprüfung vor Commit |
+| Git / Shell | Arbeitsdiff und `git diff --cached --check` PASS; exakt 24 vorgemerkte Dateien geprüft; Bash- und vorhandene PowerShell-Helfersyntax PASS |
 
 Die drei vorhandenen Benchmarks und die gepaarte 2F-Reihe wurden während 2G
 ausgeführt; unveränderte Messungen stehen im [2F-Bericht](PHASE-2F-PERFORMANCE-REPORT.md).
-Die neue Remote-CI führt alle Benchmarkkommandos erneut aus. Hostmodelle bleiben
+Die neue Remote-CI hat alle Benchmarkkommandos erneut ausgeführt. Hostmodelle bleiben
 ausdrücklich von nativem IndexedDB-/AVPlay-/TV-Verhalten getrennt.
 
 ## Commit, Remote-CI und Paket
 
-Noch nicht ausgeführt zum Zeitpunkt der ersten Protokollanlage. Erst nach allen
-lokalen Gates Quellcommit/push, dann tatsächlichen erfolgreichen Workflow für
-dessen SHA prüfen, anschließend signieren. Die endgültigen SHAs, CI-Links,
-Archiv-/Signaturresultate, Pfad, Größe und SHA256 werden in einem reinen
-Dokumentationsnachtrag ergänzt. Keine privaten Pakete als Git-/CI-Artefakt.
+**Release-Quellcommit:** `370c03b7ff53053d9ec2b7fea79923726c36b881`.
+Nachricht: `Release StreamX 1.3.0 with bounded catalog validation and integrated Phase 2`.
+**24 Dateien**, auf `origin/ui-redesign` gepusht; entfernter Branch-SHA bestätigt.
+Kein Merge, Release-Tag oder Force-Push. Nur `.vscode/` und `tools/` blieben als
+bereits vorhandene unversionierte lokale Bereiche ausgeschlossen.
+
+**Tatsächliche Remote-CI:** [StreamX validation #29](https://github.com/sinankoustar-debug/streamx-tizen/actions/runs/48517721088),
+Workflow-ID **444633797**, Run-ID **48517721088**, Job-ID **149052059470**,
+Status **completed / success** für genau diesen Quellcommit. Job und heruntergeladene
+Logs geprüft: **402 + 115 = 517 Produktfälle**, **45 Labfälle**, zusammen **562 PASS**;
+jeweils 0 Fehler, Abbrüche oder Skips. Alle Syntax-/ES5-/Struktur-/Privacy-/XML-/
+Releaseprüfungen, die drei bestehenden Benchmarks und beide sechsgrößigen
+Referenz-/Optimierungsreihen erfolgreich. Diese Remoteergebnisse sind unabhängig
+vom lokalen PASS. GitHub hat den Workflow tatsächlich ausgeführt und geparst.
+
+Erst nach dieser erfolgreichen CI mit dem bestehenden installierten Tizen-TV-
+Erweiterungsprozess und **StreamX-Samsung** signiert. Vorhandenes
+`scripts/prepare-release.js` übernimmt ausschließlich seine Positivliste in ein
+neues temporäres Projekt außerhalb des Repositories. Public-Bytes gegen den
+veröffentlichten Quellcommit geprüft; private Konfiguration ausschließlich opak
+kopiert und auf Bytegleichheit vor/nach Build geprüft. Signaturprofil, Zertifikat-/
+Schlüssel-/Passwortdateien unverändert; keine Neuerstellung oder TV-Aktion.
+
+| Paketfeld | Tatsächliches Resultat |
+| --- | --- |
+| Datei | `%LOCALAPPDATA%\Temp\StreamX-1.3.0-XQJeiQ\project\StreamX-1.3.0.wgt` |
+| Größe | **92.971 Bytes** |
+| SHA256 | **543A0AAE0C5ED365F8CEECC9A06BAA29FCFBF6A4D30CE22F0D4B0BDF91147017** |
+| Archiv | **24/24 Dateien**, exakt nach untenstehender Liste, keine zusätzlichen Ordner/Dateien |
+| Quellen | **22/22** bytegleich zum vorbereiteten Projekt; 21 öffentliche Quellen gegen Quellcommit geprüft, privater Seed unverändert |
+| ZIP-CRC | **24/24 PASS**, Node-ZIP-Prüfung und unabhängig Python `zipfile.testzip()` |
+| AuthorSignature | **RSA-SHA256 PASS**, 22 Datei-Referenzdigests + Property-Digest **PASS** |
+| DistributorSignature | **RSA-SHA256 PASS**, 23 Datei-Referenzdigests inklusive Authorsignatur + Property-Digest **PASS** |
+| Manifest | **PASS**, Version 1.3.0, beide App-/Package-IDs, Widget-ID, tv-samsung, required_version 4.0, dieselben drei Privilegien |
+| Separater Dateihash | PowerShell `Get-FileHash` stimmt mit Node-SHA256 überein |
+
+Beide XML-Signaturwerte anhand der eingebetteten öffentlichen Schlüssel und
+kanonisiertem SignedInfo unabhängig kryptografisch geprüft; alle SHA256-
+Referenzen inklusive signierter Properties erfolgreich. Die tatsächlich erzeugte
+Properties-Untermenge wurde auf die Voraussetzungen geprüft, unter denen die
+verwendete inklusive Kanonisierung C14N 1.1 entspricht. Beide Signaturen enthalten
+je zwei Zertifikate; je eine eingebettete Zertifikatsverknüpfung und das
+Gültigkeitsdatum der Signierzertifikate am 10.12.2026 geprüft. Die vollständige
+Root-Vertrauenskette ist nicht eingebettet; keine Behauptung einer Online-
+Widerrufsprüfung oder vorweggenommenen TV-Installations-/Vertrauensprüfung.
+
+Dieses Ergebnisprotokoll wird als **reiner Dokumentationsnachtrag** veröffentlicht.
+Das bereits signierte WGT bleibt auf den obigen geprüften Release-Quellcommit
+bezogen; kein erneuter Build und keine funktionale Änderung durch den Nachtrag.
+Paket und privater Seed werden weder in Git noch als CI-Artefakt übernommen.
 
 ## Vollständige Paketgrenze
 
