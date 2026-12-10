@@ -18,8 +18,8 @@ for(const name of scripts.filter(name=>name.startsWith('js/'))){
  const source=read(name);assert(!/\b(fetch|XMLHttpRequest|WebSocket)\s*\(|\b(console|document)\s*\.|deleteDatabase|removeItem\(/.test(source),name);
  assert(!/tizen4-idb-probe|Sx4bA1dP01|Sx4uA1dP02|playlist-config\.js/.test(source),name);
 }
-assert(manifest.includes('version="1.3.1"'));
-assert.equal(crypto.createHash('sha256').update(manifest.replace('version="1.3.1"','version="1.0.0"').replace(/\r\n/g,'\n').trimEnd()).digest('hex'),'2453cf72a1620d745cf8cb3963e150b57235dfb2cf77166a639165f5908e2ce9');
+assert(manifest.includes('version="1.3.2"'));
+assert.equal(crypto.createHash('sha256').update(manifest.replace('version="1.3.2"','version="1.0.0"').replace(/\r\n/g,'\n').trimEnd()).digest('hex'),'2453cf72a1620d745cf8cb3963e150b57235dfb2cf77166a639165f5908e2ce9');
 assert(!manifest.includes('unlimitedstorage'));assert(read('.gitignore').includes('playlist-config.js'));
-console.log('PASS offline structure, module order, DOM IDs, privacy, manifest identity except approved 1.3.1 version, and storage isolation');
+console.log('PASS offline structure, module order, DOM IDs, privacy, manifest identity except approved 1.3.2 version, and storage isolation');
 console.log('Python structural validator, native XML/TV behavior and CI execution are separate checks.');

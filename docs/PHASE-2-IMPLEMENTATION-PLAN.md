@@ -1,3 +1,36 @@
+# Verbindlicher lokaler Nachtrag – StreamX 1.3.2
+
+Dieser Nachtrag ersetzt für den lokalen 1.3.2-Kandidaten die frühere
+1.3.1-Aussage „vollständige Prüfung vor UI-Freigabe“. Vor der ersten Ansicht
+prüft der Startup-Fast-Path den aktiven Zeiger, das katalog-/URL-Paar,
+Generationsrevisionen, gespeicherte Mengen und notwendige Metadatenkonsistenz.
+Er liest dabei keine vollständigen Entry-Batches und ist **kein Beweis**, dass
+jeder persistierte Datensatz korrekt ist. Nach erster Ansicht folgt eine
+vollständige Prüfung in höchstens 50 Einträgen je Hintergrundtransaktion. Jede
+zurückgegebene Zeile wird unabhängig geprüft; verdächtige Inhalte dürfen nicht
+abgespielt werden. Nachgewiesene Integritätsverletzungen quarantänisieren die weiterhin aktive
+Generation und starten den sicheren Recoverypfad. Temporäre Speicher-/I/O-Fehler,
+Abbruch und veraltete Generationen invalidieren die Ansicht nicht; temporäre
+Fehler erhalten höchstens zwei zeitversetzte Wiederholungen und bleiben bis zum
+erfolgreichen Inhaltsaudit ausdrücklich vorläufig. Entry- und Gruppenabschnitte
+geben jeweils nach höchstens 50 zusammen gelesenen Entry-/Gruppenobjekten an den
+Eventloop zurück. Die 250er-Limits anderer Repository-Operationen sind getrennt.
+
+Weitere 1.3.2-Änderungen: Suche wird erst durch ausdrückliche OK-Aktivierung zum
+Textfeld; Fokus allein öffnet keine Tastatureingabe. Der manuelle Reset ist
+bestätigungspflichtig, wartet auf einen sicheren AVPlay-Stopp und löscht nur
+Katalogdaten. URL-/App-Einstellungen, Resume-History und lokale Präferenzen
+bleiben erhalten. Speicherdiagnosen zeigen nur logische JSON-Größenschätzungen;
+native Quote und physische Freigabe bleiben unbekannt. Keine Schemaänderung,
+neue Abhängigkeit, automatische Löschung, automatische Sync, EPG oder Änderung
+der TV-Identität.
+
+Siehe [Startup-Architektur](STREAMX-STARTUP-ARCHITECTURE.md),
+[Quota-Analyse](PHASE-2-QUOTA-ANALYSIS.md) und
+[1.3.1-TV-Befunde](PHASE-2-TV-ACCEPTANCE-1.3.1.md) sowie
+[1.3.2-Implementierungsbericht](STREAMX-1.3.2-IMPLEMENTATION-REPORT.md).
+Ergebnisse dieses lokalen Kandidaten sind keine Tizen-TV-Abnahme.
+
 # Verbindliche Korrekturfreigabe 10.12.2026 — gemeinsamer lokaler Kandidat 1.3.1
 
 1.3.0 wurde gemeinsam am GQ55Q8FNG/Tizen 4.0 geprüft: **61/62** Formularpunkte,

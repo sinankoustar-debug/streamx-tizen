@@ -437,3 +437,5 @@ button:focus,input:focus {
   display:none
 }
 }
+
+.field-proxy { text-align: left; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

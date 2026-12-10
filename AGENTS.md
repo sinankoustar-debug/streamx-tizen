@@ -9,6 +9,9 @@ Before changing StreamX, read `docs/STREAMX-PERFORMANCE-PLAN.md`.
 - Preserve the current app ID, package ID, Tizen profile, and `required_version="4.0"` unless the user explicitly approves a change.
 - Preserve M3U/M3U Plus support, current Live TV / Movies / Series behavior, remote-control navigation, and playback.
 - Startup restores the last valid area, group, title and series hierarchy without autoplay. Live TV is the fallback only (owner decision for 1.3.1). Persist bounded hashes/numeric references, never raw URL-bearing entry identities; resolve catalog changes atomically and fail optional preferences without blocking startup/playback.
+- In the 1.3.2 startup path, a fast active catalog/URL/metadata consistency check precedes the first view; the full catalog audit runs afterward in bounded 50-record batches. This is not a full-content proof at first render. Validate every returned record, and quarantine/invalidate the active generation if the audit finds corruption.
+- Catalog deletion is never automatic: require the explicit confirmation flow, stop AVPlay safely before deletion, delete only catalog stores, and retain settings, the stored playlist source, and independent resume history. Quota errors must not trigger reset.
+- Storage diagnostics may report logical serialized-size estimates only; native IndexedDB quota, physical storage use, and flash reclamation remain unknown.
 - No EPG.
 - Do not commit or request private playlist URLs, provider credentials, local `playlist-config.js`, or real user playlist data.
 - Never put credentials into fixtures, test output, screenshots, logs, or CI artifacts.

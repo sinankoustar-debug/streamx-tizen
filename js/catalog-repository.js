@@ -19,6 +19,16 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
     return e && (/^CATALOG_/.test(e.code) || e.code === 'REPO_CATALOG_INVALID' || e.code === 'REPO_COUNT_MISMATCH' ||
       e.code === 'REPO_GROUPS_INVALID' || e.code === 'REPO_DUPLICATE_INVALID');
   }
+  function auditStorageState(e) {
+    var code=e&&e.code;
+    if(['REPO_IDB_UNAVAILABLE','REPO_OPEN_FAILED','REPO_OPEN_BLOCKED','REPO_OPEN_TIMEOUT','REPO_OPEN_PENDING',
+        'REPO_CLOSED','REPO_NOT_OPEN','REPO_SCHEMA_UNSUPPORTED','REPO_VERSION_UNSUPPORTED'].indexOf(code)>=0)
+      return {status:'storage-unavailable',retryable:false};
+    if(['REPO_STORAGE_FAILED','REPO_TRANSACTION_ABORTED','REPO_TRANSACTION_FAILED','REPO_TRANSACTION_TIMEOUT',
+        'REPO_VERSION_CHANGED'].indexOf(code)>=0)
+      return {status:'storage-error',retryable:code!=='REPO_VERSION_CHANGED'};
+    return {status:'storage-error',retryable:false};
+  }
   function validCounts(c) { return c && integer(c.live) && integer(c.movies) && integer(c.series); }
   function metaKey(id) { return ['catalog', id]; }
   function groupKey(id, type, group) { return ['group', id, type, group]; }
@@ -34,6 +44,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
     var now = options.now || Date.now;
     var schedule = options.setTimeout || setTimeout, unschedule = options.clearTimeout || clearTimeout;
     var leaseMs = options.leaseMs || 120000, downloadMs = options.downloadTimeoutMs || 60000;
+    var resetting = false, auditEpoch = 0, provisional = null;
     var op = null, fresh = false, verified = null, bulkUnavailable = false;
     var storageReport = { phase: 'idle', code: 'OK', removedGenerations: 0, removedRecords: 0, cleanupIncomplete: false, quotaBytes: null, usedBytes: null };
     var driver = Store.create({ indexedDB: options.indexedDB || root.indexedDB, timeoutMs: options.timeoutMs,
@@ -97,6 +108,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
         owner.done = true; if (op === owner) op = null;
         owner.sourceUrl = null;
         owner.prepared = null;
+        storageReport.failurePhase = owner.progress ? owner.progress.phase : storageReport.phase;
         owner.progress = { phase: owner.cancelCode ? 'cancelled' : 'error', entries: owner.progress && owner.progress.entries || 0 };
         storageReport.phase = 'failed'; storageReport.code = clean(e).code;
         storageReport.cleanupIncomplete = !!cleanupError || !!releaseError;
@@ -125,20 +137,40 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
           !validCounts(m.counts) || sum(m.counts) !== m.committedCount || !validCounts(m.groupCounts)) throw err('REPO_CATALOG_INVALID');
       if (!sealed && !sourceUrl(m.committedPlaylistUrl)) throw err('REPO_CATALOG_INVALID');
     }
-    function validate(id, sealed, owner, callback) {
+    function validate(id, sealed, owner, callback, audit, yieldWhenBusy) {
       var measured=measure('begin','catalog.validation'),originalCallback=callback;
       callback=function(e,m){measure('end',e?'error':'ok',entryTime,{records:seen});measure('end',e?'error':'ok',groupTime,{groups:groupTotals.live+groupTotals.movies+groupTotals.series});measure('end',e?'error':'ok',measured,{records:seen});originalCallback(e,m);};
       var metadata, seen = 0, totals = emptyCounts(), groupTotals = emptyCounts(), groupRecords = 0;
       var entryTime = null, groupTime = null, duplicatePrefix = null, duplicateCount = 0;
+      var batchLimit = audit !== undefined ? 50 : 250;
+      var groupBatchLimit = audit !== undefined ? 25 : 250;
+      function reportAuditSection(kind, entriesRead, groupsRead) {
+        if (audit === undefined || typeof options.onAuditSection !== 'function') return;
+        options.onAuditSection({kind:kind,entriesRead:entriesRead,groupsRead:groupsRead,totalObjects:entriesRead+groupsRead});
+      }
       function part(body, cb) {
+        if (audit !== undefined && audit !== auditEpoch) { cb(err('REPO_CANCELLED')); return; }
         run(owner, ['catalogMeta','catalogEntries','appState'], owner ? 'readwrite' : 'readonly', function (api) {
           if (owner) lease(api, owner, function () { body(api); }); else body(api);
         }, cb);
+      }
+      function yieldAudit(next) {
+        if (audit === undefined) { next(); return; }
+        if (audit !== auditEpoch) { callback(err('REPO_CANCELLED')); return; }
+        schedule(function () {
+          if (audit !== auditEpoch) { callback(err('REPO_CANCELLED')); return; }
+          if (yieldWhenBusy && yieldWhenBusy()) { schedule(function(){yieldAudit(next);},50); return; }
+          next();
+        },0);
       }
       part(function (api) {
         api.request(api.store('catalogMeta').get(metaKey(id)), function (m) { validMeta(m, id, sealed); metadata = m; });
       }, function (e) { if (e) callback(e); else { entryTime=measure('begin','catalog.entries');entries(); } });
       function entries() {
+        if (audit !== undefined) { yieldAudit(readEntries); return; }
+        readEntries();
+      }
+      function readEntries() {
         var scanned = 0, batchTime = null;
         part(function (api) {
           var store = api.store('catalogEntries');
@@ -159,12 +191,12 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
           // Every record/duplicate/group check is retained. Old Samsung runtimes
           // without getAll (or synchronously rejecting it) keep the IDB-1 cursor.
           if (options.bulkValidation !== false && !bulkUnavailable && typeof store.getAll === 'function') {
-            try { request = store.getAll(bounds,250); }
+            try { request = store.getAll(bounds,batchLimit); }
             catch (e) { if (e && e.name === 'NotSupportedError') bulkUnavailable=true; else throw e; }
             if (request) {
               batchTime=measure('begin','catalog.bulk');
               api.request(request,function (rows) {
-                if (!Array.isArray(rows) || rows.length>250) throw err('REPO_CATALOG_INVALID');
+                if (!Array.isArray(rows) || rows.length>batchLimit) throw err('REPO_CATALOG_INVALID');
                 function consume(at) {
                   while (at<rows.length) {
                     var record=rows[at++];inspect(record);
@@ -180,13 +212,14 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
           api.request(store.openCursor(bounds), function (cursor) {
             if (!cursor) return;
             var record=cursor.value;inspect(record);
-            function next() { if (scanned < 250) cursor.continue(); }
+            function next() { if (scanned < batchLimit) cursor.continue(); }
             if (record.duplicateIndex>0) duplicate(record,next); else next();
           });
         }, function (e) {
           measure('end',e?'error':'ok',batchTime,{records:scanned});
+          reportAuditSection('entries',scanned,0);
           if (e) { callback(e); return; }
-          if (scanned === 250) { entries(); return; }
+          if (scanned === batchLimit) { if(audit!==undefined)schedule(entries,0);else entries(); return; }
           if (seen !== metadata.committedCount || !countsEqual(totals, metadata.counts)) { callback(err('REPO_COUNT_MISMATCH')); return; }
           measure('end','ok',entryTime,{records:seen});entryTime=null;groupTime=measure('begin','catalog.groups');
           groups(0, -1);
@@ -198,25 +231,37 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
           if (groupRecords !== seen || !countsEqual(groupTotals, metadata.groupCounts)) { callback(err('REPO_GROUPS_INVALID')); return; }
           callback(null, metadata); return;
         }
-        var scanned = 0, last = after;
+        if (audit !== undefined) { yieldAudit(function () { readGroups(typeIndex,after); }); return; }
+        readGroups(typeIndex,after);
+      }
+      function readGroups(typeIndex, after) {
+        var type = ['live','movies','series'][typeIndex];
+        var scanned = 0, last = after, groupObjects = 0, entryObjects = 0;
         part(function (api) {
           api.request(api.store('catalogMeta').index('byGroupOrder').openCursor(range.bound([id,type,after],[id,type,MAX],true,false)), function (cursor) {
             if (!cursor) return;
             var g = cursor.value;
+            groupObjects += 1;
             if (g.kind !== 'group' || g.catalogId !== id || g.type !== type || !string(g.groupId) || !integer(g.count) || g.count < 1 || !integer(g.firstSequence)) throw err('REPO_GROUPS_INVALID');
             var groupRange = range.bound([id,type,g.groupId,0],[id,type,g.groupId,MAX]);
             var index = api.store('catalogEntries').index('byGroup');
             api.request(index.count(groupRange), function (n) {
               if (n !== g.count) throw err('REPO_GROUPS_INVALID');
               api.request(index.openCursor(groupRange), function (first) {
+                if (first) entryObjects += 1;
                 if (!first || first.value.sequence !== g.firstSequence || first.value.group !== g.name || first.value.groupId !== g.groupId ||
                     JSON.stringify(g.key) !== JSON.stringify(groupKey(id,type,g.groupId))) throw err('REPO_GROUPS_INVALID');
                 groupRecords += n; groupTotals[type] += 1; scanned += 1; last = g.firstSequence;
-                if (scanned < 250) cursor.continue();
+                if (scanned < groupBatchLimit) cursor.continue();
               });
             });
           });
-        }, function (e) { if (e) callback(e); else if (scanned === 250) groups(typeIndex,last); else groups(typeIndex+1,-1); });
+        }, function (e) {
+          reportAuditSection('groups',entryObjects,groupObjects);
+          if (e) callback(e);
+          else if (scanned === groupBatchLimit) groups(typeIndex,last);
+          else groups(typeIndex+1,-1);
+        });
       }
     }
     function active(owner, callback, attempts) {
@@ -224,7 +269,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
       // and make every concurrent UI read launch another whole-catalog scan.
       // Cold/public getActive still forces full validation; proven failure below
       // immediately revokes the proof. A persisted marker never creates one.
-      if (!owner) verified = null;
+      if (!owner) { verified = null; provisional = null; }
       var pointerTime=measure('begin','catalog.pointer');
       snapshot(function (e, state) {
         measure('end',e?'error':'ok',pointerTime);
@@ -237,7 +282,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
             snapshot(function (e2, latest) {
               if (e2) callback(e2);
               else if (!sameState(latest,state)) { if (!attempts) active(owner,callback,1); else callback(err('REPO_ACTIVE_CHANGED')); }
-              else { verified = { id: state.catalogId, revision: metadata.revision }; callback(null, { state: state, metadata: metadata }); }
+              else { verified = { id: state.catalogId, revision: metadata.revision }; if(provisional&&provisional.id===state.catalogId)provisional=null; callback(null, { state: state, metadata: metadata }); }
             });
             return;
           }
@@ -260,7 +305,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
               }
             }, function (e3, restored) {
               if (e3) { callback(e3); return; }
-              verified = { id: previous.catalogId, revision: previous.revision };
+              verified = { id: previous.catalogId, revision: previous.revision };provisional=null;
               callback(null, { state: restored, metadata: previous, recovered: true, warning: mirror(restored.activePlaylistUrl) });
             });
           });
@@ -273,7 +318,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
         snapshot(function (e2, s) {
           if (e2) callback(e2);
           else if (!s) callback(err('REPO_NO_CATALOG'));
-          else if (verified && verified.id === s.catalogId) callback(null, s);
+          else if ((verified && verified.id === s.catalogId) || (provisional && provisional.id === s.catalogId)) callback(null, s);
           else active(null,function (e3, pair) { callback(e3, pair && pair.state); });
         });
       });
@@ -292,10 +337,11 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
     function cachedPair(callback) {
       snapshot(function (e,s) {
         if (e || !s) { callback(e,null); return; }
-        if (!verified || verified.id !== s.catalogId) { active(null,callback); return; }
+        var proof=verified&&verified.id===s.catalogId?verified:provisional&&provisional.id===s.catalogId?provisional:null;
+        if (!proof) { active(null,callback); return; }
         driver.run(['appState','catalogMeta'],'readonly',function (api) {
           pairInTransaction(api,s,function (state,m) {
-            if (m.revision !== verified.revision) throw err('REPO_STAGE_CHANGED');
+            if (m.revision !== proof.revision) throw err('REPO_STAGE_CHANGED');
             api.result({ state: state, metadata: m });
           });
         },function (bad,pair) { if (bad) { verified = null; active(null,callback); } else callback(null,pair); });
@@ -515,6 +561,11 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
         lease(api,owner,function (l) {
           api.request(api.store('appState').get('active'),function (s) {
             owner.base = s || null;
+            if(!s)api.request(api.store('appState').get('resetSource'),function(reset){
+              if(reset)api.request(api.store('appState').get('navigation'),function(n){
+                if(validNavigation(n)&&options.digest)owner.resetNavigation=n;
+              });
+            });
             l.catalogId = owner.id; api.store('appState').put(l);
             api.store('catalogMeta').add({ key: metaKey(owner.id), kind: 'catalog', catalogId: owner.id, formatVersion: Catalog.FORMAT_VERSION,
               status: 'staging', committedCount: 0, expectedCount: null, counts: emptyCounts(), groupCounts: emptyCounts(), revision: 0 });
@@ -536,6 +587,11 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
               api.request(api.store('catalogEntries').index('byIdentity').count(range.bound([owner.id,prefix],[owner.id,prefix+'\uffff'])),function (n) {
                 if (n) record = Catalog.encodeRecord(raw,owner.id,sequence,n);
                 api.request(api.store('catalogEntries').add(record),function () {
+                  var saved=owner.resetNavigation;
+                  if(saved && saved.type===record.type && navDigest(record.groupId)===saved.groupDigest){
+                    owner.matchGroup=record.groupId;
+                    if(saved.entryDigest && navDigest(record.stableId)===saved.entryDigest)owner.matchEntry=record;
+                  }
                   if (!changed[record.groupId]) { changed[record.groupId] = { record: record, count: 0 }; order.push(record.groupId); }
                   changed[record.groupId].count += 1; m.counts[record.type] += 1; m.committedCount += 1; i += 1; next();
                 });
@@ -664,7 +720,12 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
               var nextState = { key: 'active', catalogId: owner.id,
                 previousCatalogId: owner.previousValid ? owner.previousValid : null, activePlaylistUrl: owner.sourceUrl,
                 revision: owner.base && integer(owner.base.revision) ? owner.base.revision+1 : 1 };
-              remapNavigation(api,nextState,function () { api.store('catalogMeta').put(m);api.store('appState').put(nextState);api.result(m); });
+              function commit(){api.store('appState').delete('resetSource');api.store('catalogMeta').put(m);api.store('appState').put(nextState);api.result(m);}
+              if(owner.matchGroup){
+                api.request(api.store('catalogMeta').get(groupKey(owner.id,owner.resetNavigation.type,owner.matchGroup)),function(g){
+                  api.store('appState').put(navigationValue(nextState,g,owner.matchEntry,owner.resetNavigation));commit();
+                });
+              }else remapNavigation(api,nextState,commit);
             });
           });
         });
@@ -676,9 +737,9 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
         sourceUrl: typeof input.sourceUrl === 'string' ? input.sourceUrl.trim() : input.sourceUrl, callback: callback, onProgress: input.onProgress, done: false, finishing: false, published: false };
       owner.id = owner.token;
       var job = { cancel: function () { cancel(owner); }, progress: function () { return { phase: owner.progress ? owner.progress.phase : 'initializing', entries: owner.progress ? owner.progress.entries : 0 }; } };
-      if (op) { callback(err('REPO_SYNC_BUSY')); owner.done = true; return job; }
+      if (op || resetting) { callback(err('REPO_SYNC_BUSY')); owner.done = true; return job; }
       if (!sourceUrl(owner.sourceUrl) || (typeof input.text !== 'string' && typeof input.load !== 'function')) { callback(err('REPO_INPUT_INVALID')); owner.done = true; owner.sourceUrl = null; return job; }
-      op = owner;
+      auditEpoch++;if(provisional)verified=null;provisional=null;op = owner;
       storageReport = { phase: 'preflight', code: 'OK', removedGenerations: 0, removedRecords: 0, cleanupIncomplete: false, quotaBytes: null, usedBytes: null };
       init(function (e) {
         if (owner.done || owner.finishing) return;
@@ -844,13 +905,141 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
       }
       scan('');
     }
+    function startup(callback) {
+      var span=measure('begin','catalog.consistency');
+      function full() { active(null,function(e,p){callback(e,p?{catalog:summary(p.metadata),warning:p.warning}:null);}); }
+      driver.run(['catalogMeta','catalogEntries','appState'],'readonly',function(api){
+        var settings=api.store('appState'), meta=api.store('catalogMeta');
+        api.request(settings.get('active'),function(s){
+          if(!s)return;
+          pairInTransaction(api,s,function(state,m){
+            api.request(settings.get('quarantine'),function(q){if(q&&q.catalogId===s.catalogId)throw err('REPO_REVALIDATE');});
+            api.request(settings.get('syncLease'),function(lock){if(lock)throw err('REPO_REVALIDATE');});
+            api.request(meta.count(range.bound(['catalog'],['group'],false,true)),function(n){
+              if(n!==(state.previousCatalogId?2:1)||state.previousCatalogId===state.catalogId)throw err('REPO_REVALIDATE');
+              if(state.previousCatalogId)api.request(meta.get(metaKey(state.previousCatalogId)),function(previous){validMeta(previous,state.previousCatalogId,false);});
+            });
+            ['live','movies','series'].forEach(function(type){
+              var bounds=range.bound([s.catalogId,type,0],[s.catalogId,type,MAX]);
+              api.request(api.store('catalogEntries').index('byType').count(bounds),function(n){if(n!==m.counts[type])throw err('REPO_REVALIDATE');});
+              api.request(meta.index('byGroupOrder').count(bounds),function(n){if(n!==m.groupCounts[type])throw err('REPO_REVALIDATE');});
+            });
+            api.result({state:state,metadata:m});
+          });
+        });
+      },function(e,pair){
+        measure('end',e?'error':'ok',span);
+        if(e){
+          if(['REPO_REVALIDATE','REPO_CATALOG_INVALID','REPO_ACTIVE_INVALID'].indexOf(e.code)>=0)full();
+          else callback(e);
+          return;
+        }
+        if(!pair){callback(null,null);return;}
+        var m=pair.metadata;
+        provisional={id:m.catalogId,revision:m.revision,activeRevision:pair.state.revision};
+        callback(null,{catalog:summary(m),provisional:true});
+      });
+    }
+    function auditStartup(callback, shouldYield) {
+      var proof=provisional,id=proof&&proof.id,epoch=++auditEpoch;
+      function finish(error,outcome){callback(error,outcome||{status:'complete'});}
+      if(!id||op||resetting){finish(null,{status:'cancelled'});return;}
+      validate(id,false,null,function(error,metadata){
+        if(epoch!==auditEpoch){finish(null,{status:'cancelled'});return;}
+        snapshot(function(bad,s){
+          if(epoch!==auditEpoch){finish(null,{status:'cancelled'});return;}
+          if (bad) { finish(bad,auditStorageState(bad));return; }
+          if(!s||s.catalogId!==id||s.revision!==proof.activeRevision){if(provisional===proof)provisional=null;finish(null,{status:'stale'});return;}
+          if(bad||error){
+            if(!error||!integrityFailure(error)){
+              if(error&&error.code==='REPO_CANCELLED'){finish(null,{status:'cancelled'});return;}
+              finish(error,auditStorageState(error));return;
+            }
+            var fenced=false;
+            driver.run(['appState'],'readwrite',function(api){
+              api.request(api.store('appState').get('active'),function(current){
+                if(epoch===auditEpoch&&sameState(s,current)){fenced=true;api.store('appState').put({key:'quarantine',catalogId:id,revision:s.revision,code:error.code});}
+              });
+            },function(lockError){
+              if(epoch!==auditEpoch){finish(null,{status:'cancelled'});return;}
+              if(lockError){if(provisional===proof)provisional=null;verified=null;finish(error,{status:'corrupt',quarantined:false,quarantineError:lockError.code||'REPO_STORAGE_FAILED'});return;}
+              if(!fenced){if(provisional===proof)provisional=null;finish(null,{status:'stale'});return;}
+              if(provisional===proof)provisional=null;verified=null;
+              finish(error,{status:'corrupt',quarantined:true});
+            });
+            return;
+          }
+          if(provisional===proof)provisional=null;verified={id:id,revision:proof.revision};finish(null,{status:'complete',records:metadata.committedCount});
+        });
+      },epoch,shouldYield);
+    }
+    function resetCatalog(callback) {
+      if (resetting) { callback(err('REPO_SYNC_BUSY')); return; }
+      auditEpoch++;if(provisional)verified=null;provisional=null;resetting = true;
+      if (op) cancel(op);
+      var deadline = now() + leaseMs;
+      function finish(error) {
+        resetting = false;
+        if (!error) { verified = null; fresh = false; }
+        callback(error);
+      }
+      function waitForOwner() {
+        if (op) {
+          if (now() >= deadline) { finish(err('REPO_SYNC_BUSY')); return; }
+          schedule(waitForOwner,25); return;
+        }
+        init(function (error) {
+          if (error) { finish(error); return; }
+          driver.run(['catalogEntries','catalogMeta','appState'],'readwrite',function (api) {
+            var state = api.store('appState');
+            api.request(state.get('syncLease'),function (lock) {
+              if (lock && lock.expiresAt > now()) throw err('REPO_SYNC_BUSY');
+              api.request(state.get('active'),function (activeState) {
+                if (activeState) state.put({key:'resetSource',url:activeState.activePlaylistUrl});
+                state.put({key:'bootstrap',attempted:true});
+                state.delete('active');state.delete('syncLease');state.delete('quarantine');
+                ['catalogMeta','catalogEntries'].forEach(function (name) {
+                  var store = api.store(name);
+                  api.request(store.clear(),function () {
+                    api.request(store.count(),function (count) {
+                      if (count !== 0) throw err('REPO_RESET_INCOMPLETE');
+                    });
+                  });
+                });
+              });
+            });
+          },finish);
+        });
+      }
+      waitForOwner();
+    }
+    function storageInfo(callback) {
+      init(function (error) {
+        if (error) { callback(error); return; }
+        driver.run(['catalogMeta','catalogEntries'],'readonly',function (api) {
+          var totals={entries:0,groups:0,generations:0,bytes:0};
+          api.request(api.store('catalogEntries').count(),function (n) { totals.entries=n; });
+          api.request(api.store('catalogEntries').openCursor(),function (c) {
+            if(!c)return;
+            totals.bytes+=JSON.stringify(c.value).length*2;c.continue();
+          });
+          api.request(api.store('catalogMeta').openCursor(),function (c) {
+            if(!c){api.result(totals);return;}
+            if(c.value.kind==='catalog')totals.generations++;
+            if(c.value.kind==='group')totals.groups++;
+            totals.bytes+=JSON.stringify(c.value).length*2;c.continue();
+          });
+        },callback);
+      });
+    }
     return {
-      init: init, sync: sync,
+      init: init, sync: sync, startup:startup, auditStartup:auditStartup, resetCatalog:resetCatalog, storageInfo:storageInfo,
       setSelection: setSelection, getSelection: getSelection,
-      getStorageDiagnostics: function () { return {phase:storageReport.phase,code:storageReport.code,removedGenerations:storageReport.removedGenerations,removedRecords:storageReport.removedRecords,cleanupIncomplete:storageReport.cleanupIncomplete,quotaBytes:null,usedBytes:null}; },
+      getStorageDiagnostics: function () { return {failurePhase:storageReport.failurePhase || null,phase:storageReport.phase,code:storageReport.code,removedGenerations:storageReport.removedGenerations,removedRecords:storageReport.removedRecords,cleanupIncomplete:storageReport.cleanupIncomplete,quotaBytes:null,usedBytes:null}; },
       cleanup: function (callback) {
-        if (op) { callback(err('REPO_SYNC_BUSY')); return; }
+        if (op || resetting) { callback(err('REPO_SYNC_BUSY')); return; }
         var owner = { token: 'sx-clean-'+now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-'+(++serial), timer: null, callback: callback };
+        if(provisional){callback(err('REPO_SYNC_BUSY'));return;}
         op = owner;
         init(function (e) {
           if (e) { fail(owner,e); return; }
@@ -867,7 +1056,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
           });
         });
       },
-      close: function () { if (op) cancel(op); driver.close(); verified = null; fresh = false; },
+      close: function () { auditEpoch++;provisional=null;if (op) cancel(op); driver.close(); verified = null; fresh = false; },
       getActive: function (callback) { init(function (e) { if (e) callback(e); else active(null,function (bad,pair) { callback(bad,pair ? { catalog: summary(pair.metadata), recovered: !!pair.recovered, warning: pair.warning || null } : null); }); }); },
       getMetadata: function (callback) { init(function (e) { if (e) callback(e); else cachedPair(function (bad,pair) { callback(bad,pair ? summary(pair.metadata) : null); }); }); },
       getGroups: function (options,callback) { page(options,callback,true); },
@@ -888,6 +1077,14 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
             try { if (options.mirror) legacy = options.mirror.getItem('streamx_playlist_url'); } catch (ignore) { warning = 'REPO_MIRROR_READ_FAILED'; }
             var url = pair ? pair.state.activePlaylistUrl : (sourceUrl(legacy) ? legacy.trim() : (sourceUrl(input.seedUrl) ? input.seedUrl.trim() : null));
             if (pair) warning = mirror(url) || warning;
+            if (!pair) {
+              driver.run(['appState'],'readonly',function (api) {
+                api.request(api.store('appState').get('resetSource'),function (saved) {
+                  api.result(saved && sourceUrl(saved.url) ? saved.url : null);
+                });
+              },function (error,saved) {callback(error,error?null:{activeUrl:null,seedUrl:saved||url,source:saved?'reset':(sourceUrl(legacy)?'legacy':(url?'seed':'none')),warning:warning});});
+              return;
+            }
             callback(null,{ activeUrl: pair ? url : null, seedUrl: pair ? null : url, source: pair ? 'catalog' : (sourceUrl(legacy) ? 'legacy' : (url ? 'seed' : 'none')), warning: warning });
           });
         });

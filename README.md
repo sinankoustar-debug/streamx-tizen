@@ -2,7 +2,21 @@
 
 A lightweight, dependency-free Samsung Smart TV web app for M3U/M3U Plus playlists and Xtream Codes-compatible APIs.
 
-**Current release candidate: StreamX 1.3.1, native Samsung AVPlay only.**
+**Current local candidate: StreamX 1.3.2, native Samsung AVPlay only.**
+This candidate keeps the existing Tizen 4.0 identity and catalog schema. Startup
+checks the active catalog/URL generation pair and its bounded metadata before
+showing the last saved view, then audits all persisted records in 50-record
+background batches. Returned rows remain individually validated; a failed audit
+quarantines the generation and blocks further playback from it. This is a
+deliberate separation of fast startup consistency from full content validation,
+not proof that every stored record is valid before the first view appears.
+Playlist search fields are activated deliberately with OK, and the catalog reset
+is a confirmed manual action that stops AVPlay before deleting catalog stores.
+See the [1.3.2 implementation report](docs/STREAMX-1.3.2-IMPLEMENTATION-REPORT.md)
+and [startup architecture](docs/STREAMX-STARTUP-ARCHITECTURE.md). These changes
+have no new physical-TV acceptance; host benchmarks and tests are not TV evidence.
+
+Historical 1.3.1 state:
 The owner reported **61/62** combined TV form points passed for 1.3.0 plus a
 series-search issue in the notes. See [actual device results](docs/PHASE-2-TV-ACCEPTANCE-1.3.0.md)
 and the [1.3.1 implementation report](docs/STREAMX-1.3.1-IMPLEMENTATION-REPORT.md).
@@ -11,7 +25,7 @@ autoplay; Live TV is the fallback. Full cold-start integrity remains mandatory.
 Manual-sync preflight may retire an older rollback generation only after fully
 validating the active one; it never deletes the active catalogue for space.
 The owner has authorized release preparation, commit/push and signing after
-successful remote CI. The release record is
+successful remote CI. The 1.3.1 release record is
 [StreamX 1.3.1](docs/STREAMX-1.3.1-RELEASE.md). Startup/overlay targets and native
 quota still need measurements in one combined TV acceptance; no TV installation
 is part of release preparation.

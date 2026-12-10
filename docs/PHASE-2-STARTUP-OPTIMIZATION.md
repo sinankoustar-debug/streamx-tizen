@@ -1,3 +1,29 @@
+# StreamX 1.3.2 – aktualisierter Startup-Pfad
+
+Der nachfolgende 1.3.1-Bericht dokumentiert die damalige Entscheidung, vor der
+ersten Ansicht vollständig zu prüfen. Für den lokalen 1.3.2-Kandidaten wurde
+diese Vorgabe ausdrücklich ersetzt: Erst wird nur die aktive Generation mit
+ihren Metadaten, Zeigern, URLs, Revisionen und Mengen konsistent geprüft. Nach
+dem ersten Render läuft ein vollständiger, abbrechbarer Inhaltsaudit in
+50-Record-Transaktionen. Er prüft sämtliche gespeicherten Einträge, Duplikat-
+Ordnungen, Gruppendatensätze und zugehörigen Mengen. Datensätze, die an die UI
+geliefert werden, bestehen weiterhin ihre jeweilige Einzelvalidierung.
+
+Der Vorabcheck ist **kein Integritätsbeweis für alle Kataloginhalte**. Der Audit
+gibt bei Eingabe, Navigation, Playeraktivität, Sync und Reset den Vorrang ab.
+I/O-Fehler des Vorabchecks werden direkt gemeldet; nur definierte
+Konsistenz-/Metadatenabweichungen gehen in die vollständige bestehende
+Recoveryprüfung. Ein festgestellter Inhaltsfehler quarantänisiert den noch
+aktuellen Generationszeiger, entfernt die Generation aus dem UI und stoppt die
+Wiedergabe. Fehlt ein nachweislich gültiger vorheriger Katalog, ist eine
+ausdrückliche manuelle Synchronisierung nötig.
+
+Die frühere „kein vorläufiger UI-Zugriff“-Entscheidung bleibt korrekt für 1.3.1,
+ist aber nicht die 1.3.2-Policy. Die neue Regel ist ein bewusster
+Responsiveness-/Sicherheitskompromiss und braucht reale Geräteabnahme. Details:
+[Startup-Architektur](STREAMX-STARTUP-ARCHITECTURE.md) und
+[1.3.2-Implementierungsbericht](STREAMX-1.3.2-IMPLEMENTATION-REPORT.md).
+
 # StreamX 1.3.1 – sichere Startup-Optimierung
 
 Stand **10.12.2026**, Ausgangspunkt `370c03b7…`. Die vom Eigentümer gemeldeten

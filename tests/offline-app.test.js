@@ -68,8 +68,8 @@ test('manual URL switch changes canonical URL and mirror only after native publi
 });
 for(const [name,fetcher]of [['network',async()=>{throw Error('synthetic-sensitive-error');}],['HTTP',async()=>({ok:false})],['empty',async()=>response('')],['malformed',async()=>response('#EXTINF:-1,Missing URL\n')]])test('manual '+name+' failure retains the old catalog, URL, focus and playback',async t=>{
  const h=await app(t,await seed(4,small()));h.items()[0].click();h.el('video').currentTime=45;const prior=pair(h),video=videoSnapshot(h),selected=h.state.selected;
- h.el('search').focus();h.respond(fetcher);h.start(url('rejected'));await h.settle();
- assert.deepEqual(pair(h),prior);assert.deepEqual(videoSnapshot(h),video);assert.equal(h.state.selected,selected);assert.equal(h.state.activeUrl,url('old'));assert.equal(h.document.activeElement,h.el('search'));
+ h.el('search-focus').focus();h.respond(fetcher);h.start(url('rejected'));await h.settle();
+ assert.deepEqual(pair(h),prior);assert.deepEqual(videoSnapshot(h),video);assert.equal(h.state.selected,selected);assert.equal(h.state.activeUrl,url('old'));assert.equal(h.document.activeElement,h.el('search-focus'));
  assert(!h.el('sync-status').textContent.includes('synthetic-sensitive-error'));assert(h.el('sync-status').textContent.includes('bisherige'));
 });
 test('QuotaExceededError in a later batch keeps active data and does not erase it for space',async t=>{
@@ -96,15 +96,15 @@ test('missing keyup recovers after a quiet gap, arrows repeat, genuine pointers 
  h.advance(1400);h.el('close-settings').focus();h.key(13);assert(h.el('settings').classList.contains('hidden'));h.up();
  h.advance(600);h.pointer(h.el('settings-btn'));assert(!h.el('settings').classList.contains('hidden'));
  // Left/Right now belong to native text/IME editing, not geometric focus routing.
- h.el('playlist-url').focus();assert.equal(h.key(39,{repeat:true}).defaultPrevented,false);assert.equal(h.document.activeElement.id,'playlist-url');h.key(40,{repeat:true});assert.equal(h.document.activeElement.id,'load-playlist');
+ h.el('playlist-url-focus').click();assert.equal(h.key(39,{repeat:true}).defaultPrevented,false);assert.equal(h.document.activeElement.id,'playlist-url');h.key(10009);h.key(40,{repeat:true});assert.equal(h.document.activeElement.id,'load-playlist');
  h.key(10009);assert(h.el('settings').classList.contains('hidden'));
 });
 test('navigation, search, focus and natural playback survive a successful sync, using latest user intent',async t=>{
  const h=await app(t,await seed(4,small()));h.items()[0].click();h.el('video').currentTime=87;const video=videoSnapshot(h),selected=h.state.selected.stableId;let resolve;
  h.respond(()=>new Promise(r=>{resolve=r;}));h.start(url('new'));await until(()=>!!resolve);
- h.context.__testAPI.setView('movies');await until(()=>h.items()[0]&&h.items()[0].streamxKey.includes('movies'));h.groups()[0].click();h.el('search').value='Fictional';h.el('search').emit('input');h.el('search').focus();
+ h.context.__testAPI.setView('movies');await until(()=>h.items()[0]&&h.items()[0].streamxKey.includes('movies'));h.groups()[0].click();h.el('search').value='Fictional';h.el('search').emit('input');h.el('search-focus').focus();
  await tick();const group=h.state.groupId;resolve(response(small()));await h.settle();
- assert.equal(h.state.view,'movies');assert.equal(h.state.groupId,group);assert.equal(h.el('search').value,'Fictional');assert.equal(h.document.activeElement,h.el('search'));assert.equal(h.state.selected.stableId,selected);assert.deepEqual(videoSnapshot(h),video);
+ assert.equal(h.state.view,'movies');assert.equal(h.state.groupId,group);assert.equal(h.el('search').value,'Fictional');assert.equal(h.document.activeElement,h.el('search-focus'));assert.equal(h.state.selected.stableId,selected);assert.deepEqual(videoSnapshot(h),video);
 });
 test('removed playing channel/group keeps its independent playback descriptor and uses a valid navigation fallback',async t=>{
  const h=await app(t,await seed(4,small()));h.groups()[1].click();await h.settle();h.items()[0].click();h.items()[0].focus();const old=h.state.selected,video=videoSnapshot(h);
@@ -184,17 +184,17 @@ test('download timeout releases UI lock and ignores a late network response',asy
  const h=await app(t,{...await seed(),repoOptions:{downloadTimeoutMs:20}});let resolve;h.respond(()=>new Promise(r=>{resolve=r;}));h.start(url('slow'));await h.settle();assert.equal(h.state.activeUrl,url('old'));assert(!h.el('load-playlist').disabled);
  resolve(response(makePlaylist(1000)));await h.settle();assert.equal(h.state.activeUrl,url('old'));assert.equal(h.state.catalog.count,200);
 });
-test('fresh input Enter and Backspace retain native input/IME defaults and start no sync',async t=>{
- const h=await app(t,await seed());h.el('settings-btn').click();h.el('playlist-url').focus();
- assert.equal(h.key(13).defaultPrevented,false);assert.equal(h.up().defaultPrevented,false);assert.equal(h.requests.length,0);
- assert.equal(h.key(8).defaultPrevented,false);assert(!h.el('settings').classList.contains('hidden'));
+test('editing Backspace stays native and Enter finishes editing without sync',async t=>{
+ const h=await app(t,await seed());h.el('settings-btn').click();h.el('playlist-url-focus').click();assert.equal(h.key(8).defaultPrevented,false);
+ assert.equal(h.key(13).defaultPrevented,true);h.up();assert.equal(h.document.activeElement.id,'playlist-url-focus');assert.equal(h.requests.length,0);
+ assert(!h.el('settings').classList.contains('hidden'));
 });
 test('no startup downloader, full catalog builder or direct URL write remains in the M3U app path',()=>{
  const source=fs.readFileSync('app.js','utf8');assert(!/loadPlaylist\(true\)|parsePlaylistCatalog|StreamXCatalog\.createBuilder|localStorage\.setItem\('streamx_playlist_url'/.test(source));
  const bootstrap=source.indexOf('if(claimed)loadPlaylist()');assert(bootstrap>=0);assert(!/setInterval|ReadableStream|AbortController|Worker\(/.test(source));
 });
 for(const n of [2000,10000,50000,100000])test('offline app scale '+n+' uses summaries, real groups and bounded repository pages',async t=>{
- const h=await app(t,{...await seed(n),waitMs:45000,beforeStart(c){c.StreamXCatalog.createBuilder=()=>{throw Error('FULL_MATERIALIZATION');};}});
+ const h=harness({...await seed(n),waitMs:45000,beforeStart(c){c.StreamXCatalog.createBuilder=()=>{throw Error('FULL_MATERIALIZATION');};}});t.after(()=>h.close());await h.settleForeground();
  assert.equal(h.requests.length,0);assert.equal(h.state.catalog.count,n);assert.equal(h.state.entries.length,0);assert(h.items().length<=100);assert(h.context.__testAPI.view().groups.length<=50);
- assert.equal(h.calls.methods.getActive,1);assert.equal(h.calls.methods.query,1);assert(h.db.metrics.maxWriteRecords<=250);
+ assert.equal(h.calls.methods.startup,1);assert.equal(h.calls.methods.query,1);assert(h.db.metrics.maxWriteRecords<=250);
 });

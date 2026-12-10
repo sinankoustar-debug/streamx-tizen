@@ -55,7 +55,7 @@ test('P2A: coalesced rapid group changes never paint a stale group or issue one 
  pending[0]();await until(()=>pending.length===2);pending[1]();await h.settle();assert(h.items().every(b=>b.streamxRecord.groupId===wanted));assert.equal(pending.length,2);assert.equal(h.requests.length,0);
 });
 test('P2A: focus moves do not activate video; explicit OK opens full viewport and Back preserves playback',async t=>{
- const h=await app(t,200,single(200));h.el('search').focus();h.context.__testAPI.lists.items.resize();h.context.__testAPI.lists.groups.resize();assert.equal(h.document.activeElement,h.el('search'));
+ const h=await app(t,200,single(200));h.el('search-focus').focus();h.context.__testAPI.lists.items.resize();h.context.__testAPI.lists.groups.resize();assert.equal(h.document.activeElement,h.el('search-focus'));
  h.items()[0].focus();for(let i=0;i<8;i++)h.key(40,{repeat:true});const focused=h.document.activeElement.streamxKey;h.context.__testAPI.lists.items.resize();h.context.__testAPI.lists.groups.resize();assert.equal(h.document.activeElement.streamxKey,focused);assert.equal(h.state.selected,null);assert.equal(h.el('video').playCalls,0);
  h.key(13);assert(!h.el('player-panel').classList.contains('hidden'));const before=h.el('video').src;h.up();h.key(10009);assert(h.el('player-panel').classList.contains('hidden'));assert.equal(h.el('video').src,before);assert.equal(h.el('video').pauseCalls,0);
 });
@@ -66,7 +66,7 @@ test('P2A: 1000 arrow moves across data windows and back preserve identity, node
  assert.equal(h.document.activeElement.streamxKey,first);assert(pool.every(n=>h.el('items').children.includes(n)));assert.equal(h.el('video').playCalls,0);assert(h.context.__testAPI.cache().entries<=300);assert(h.context.__testAPI.cache().groups<=150);
 });
 test('P2A: metrics separately expose opening, full validation, queries, DOM and readiness without content',async t=>{
- const h=await app(t,200),s=h.context.StreamXMetrics.session.snapshot();for(const p of ['app.initialization','db.open','catalog.validation','groups.query','senders.query','dom.create','dom.update','layout.probe','render.ready','list.ready'])assert(s.totals[p],p);
+ const h=await app(t,200);await h.awaitStartupAudit();const s=h.context.StreamXMetrics.session.snapshot();for(const p of ['app.initialization','db.open','catalog.validation','groups.query','senders.query','dom.create','dom.update','layout.probe','render.ready','list.ready'])assert(s.totals[p],p);
  assert.equal(s.totals['catalog.validation'].counts.records,200);assert(!/https?:|Fictional|Synthetic Group|stableId|playlistUrl/.test(JSON.stringify(s)));assert(s.events.length<=256);assert.equal(h.requests.length,0);
 });
 test('P2A: session adapter searches a whole media type without an aggregate UI group and seeks backwards',()=>{
@@ -76,11 +76,11 @@ test('P2A: session adapter searches a whole media type without an aggregate UI g
 });
 for(const size of [2000,10000,50000,75000,100000,200000])test('P2A scale '+size+': unchanged stored catalog, bounded group/window/DOM access',async t=>{
  const start=performance.now(),data=await seed(size),importMs=performance.now()-start;
- const before=data.db.metrics.requests,opened=performance.now(),h=harness({...data,waitMs:120000});t.after(()=>h.close());await h.settle();
+ const before=data.db.metrics.requests,opened=performance.now(),h=harness({...data,waitMs:120000});t.after(()=>h.close());await h.settle();const hostStartupMs=performance.now()-opened;await h.awaitStartupAudit();
  assert.equal(h.state.catalog.count,size);assert.equal(h.state.entries.length,0);assert.equal(h.requests.length,0);assert(h.state.groupId);assert(h.items().length<=40);assert(h.groups().length<=24);assert(h.context.__testAPI.view().rows.length<=100);
  assert(h.context.__testAPI.cache().entries<=300);assert(h.context.__testAPI.cache().groups<=150);
  const metrics=h.context.StreamXMetrics.session.snapshot();assert.equal(metrics.totals['catalog.validation'].counts.records,size);
- console.log('P2A_SCALE '+JSON.stringify({entries:size,importMs:+importMs.toFixed(3),hostStartupMs:+(performance.now()-opened).toFixed(3),senderNodes:h.items().length,groupNodes:h.groups().length,cachedEntries:h.context.__testAPI.cache().entries,modelRequests:data.db.metrics.requests-before,validationMs:metrics.totals['catalog.validation'].ms,heapMiB:+(process.memoryUsage().heapUsed/1048576).toFixed(3)}));
+ console.log('P2A_SCALE '+JSON.stringify({entries:size,importMs:+importMs.toFixed(3),hostStartupMs:+hostStartupMs.toFixed(3),senderNodes:h.items().length,groupNodes:h.groups().length,cachedEntries:h.context.__testAPI.cache().entries,modelRequests:data.db.metrics.requests-before,validationMs:metrics.totals['catalog.validation'].ms,heapMiB:+(process.memoryUsage().heapUsed/1048576).toFixed(3)}));
 });
 test('P2A: large single-group catalog still reads only bounded pages after validation',async t=>{
  const h=await app(t,50000,single(50000));const seen=h.db.metrics.cursorVisits;h.items()[0].focus();for(let i=0;i<90;i++)h.key(40,{repeat:true});assert.equal(h.db.metrics.cursorVisits,seen);assert(h.items().length<=40);assert.equal(h.state.selected,null);

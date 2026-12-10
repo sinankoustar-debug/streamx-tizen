@@ -22,7 +22,7 @@
     </header>
     <main class="library">
       <div class="library-head"><div><h1 id="view-title">Live TV</h1><span id="item-count">Lokaler Katalog</span></div>
-        <label class="search-wrap" for="search">Suche <input id="search" type="search" autocomplete="off" placeholder="Sender oder Medien suchen"></label>
+        <label class="search-wrap" for="search">Suche <button type="button" class="field-proxy" id="search-focus">Suche bearbeiten</button><input tabindex="-1" class="hidden" id="search" type="search" autocomplete="off" placeholder="Sender oder Medien suchen"></label>
         <button id="search-scope" class="category" aria-pressed="true">Bereich durchsuchen</button>
       </div>
       <div class="sync-line" role="status"><span id="sync-status">Lokaler Katalog wird vorbereitet</span><button id="sync-cancel" class="category hidden" disabled>Abbrechen</button><span id="last-sync" class="status"></span></div>
@@ -65,19 +65,22 @@
         <div class="settings-section">
           <h3>M3U-PLAYLIST</h3>
           <label for="playlist-url">M3U / M3U-Plus URL</label>
-          <input id="playlist-url" type="url" placeholder="https://anbieter.de/playlist.m3u" autocomplete="off">
+          <button type="button" class="field-proxy" id="playlist-url-focus">Playlist-Adresse bearbeiten</button><input tabindex="-1" class="hidden" id="playlist-url" type="url" placeholder="https://anbieter.de/playlist.m3u" autocomplete="off">
           <div class="dialog-actions"><button id="settings-cancel" class="category hidden" disabled>Abbrechen</button><button id="load-playlist" class="primary">Synchronisieren</button></div>
         </div>
         <div class="settings-section">
           <h3>XTREAM CODES API</h3>
           <label for="xtream-host">Server-URL (z. B. http://server:8080)</label>
-          <input id="xtream-host" type="url" placeholder="http://server:8080" autocomplete="off">
+          <button type="button" class="field-proxy" id="xtream-host-focus">Serveradresse bearbeiten</button><input tabindex="-1" class="hidden" id="xtream-host" type="url" placeholder="http://server:8080" autocomplete="off">
           <label for="xtream-user">Benutzername</label>
-          <input id="xtream-user" type="text" autocomplete="off">
+          <button type="button" class="field-proxy" id="xtream-user-focus">Benutzername bearbeiten</button><input tabindex="-1" class="hidden" id="xtream-user" type="text" autocomplete="off">
           <label for="xtream-pass">Passwort</label>
-          <input id="xtream-pass" type="password" autocomplete="off">
+          <button type="button" class="field-proxy" id="xtream-pass-focus">Passwort bearbeiten</button><input tabindex="-1" class="hidden" id="xtream-pass" type="password" autocomplete="off">
           <div class="dialog-actions"><button id="load-xtream" class="primary">MIT XTREAM VERBINDEN</button></div>
         </div>
+        <button id="storage-info" class="category">Speicherinformationen</button>
+        <button id="catalog-reset" class="category">Lokalen Katalog löschen</button>
+        <div id="reset-dialog" class="hidden" role="alertdialog" aria-label="Katalog löschen"><p>Alle lokal gespeicherten Kataloginhalte gehen verloren. Scheitert der Neuimport, ist kein alter Katalog verfügbar.</p><button id="reset-no">Abbrechen</button><button id="reset-yes">Katalog endgültig löschen</button></div>
         <button id="clear-resume" class="category">Gespeicherte Filmpositionen löschen</button>
         <button id="metrics-btn" class="category">Performance / Messwerte</button><pre id="metrics-panel" class="hidden" tabindex="0" aria-label="Performancewerte: Pfeile scrollen, OK aktualisiert, Zurück schließt"></pre>
         <p id="settings-status" class="status">Der Katalog startet lokal. Eine neue Adresse wird erst nach erfolgreicher Synchronisierung aktiv. Für Fortschritt und Abbruch Einstellungen schließen.</p>

@@ -33,9 +33,9 @@ async function measure(size){
    memoryMiB:{heapBefore:mib(heapBefore),heapAfter:mib(end.heapUsed),maxSampledHeap:mib(maxHeap),rss:mib(end.rss)}};
  }finally{h.close();}
 }
-async function main(){const label=process.argv[2];assert(['baseline','optimized'].includes(label));
- const baselineCommit='da172894456188db7adfd8f3401d8e54d9a99529';let effectiveSource=fs.readFileSync('js/catalog-repository.js','utf8');
- if(label==='baseline'){
+async function main(){const label=process.argv[2];assert(['baseline','optimized','release131'].includes(label));
+ const baselineCommit=label==='release131'?'107dc24a0555ca4caa1d26e1618f3c59885fbd59':'da172894456188db7adfd8f3401d8e54d9a99529';let effectiveSource=fs.readFileSync('js/catalog-repository.js','utf8');
+ if(label!=='optimized'){
   effectiveSource=require('node:child_process').execFileSync('git',['show',baselineCommit+':js/catalog-repository.js'],{encoding:'utf8'});
   const filename=require('node:path').resolve('js/catalog-repository.js'),Module=require('node:module'),reference=new Module(filename,module);
   reference.filename=filename;reference.paths=module.paths;reference._compile(effectiveSource,filename);Repo=reference.exports;

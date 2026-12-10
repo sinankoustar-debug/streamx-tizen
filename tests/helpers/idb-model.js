@@ -18,7 +18,7 @@ function includes(r,k){return !r || ((cmp(k,r.lower)>0 || (!r.lowerOpen && cmp(k
 function names(values){return Object.assign(values,{contains(v){return this.indexOf(v)>=0;}});}
 function model(options={}) {
   const databases=new Map(), queue=[]; let busy=false;
-  const metrics={transactions:0,commits:0,aborts:0,requests:0,maxWriteRecords:0,cursorVisits:0,serializedBytes:0,bulkRequests:0,bulkRecords:0,maxBulkRecords:0};
+  const metrics={transactions:0,commits:0,aborts:0,requests:0,maxWriteRecords:0,cursorVisits:0,cursorVisitsByStore:{},readObjectsByStore:{catalogMeta:0,catalogEntries:0,appState:0},serializedBytes:0,bulkRequests:0,bulkRecords:0,maxBulkRecords:0};
   const factory={keyRange,metrics,onRequest:null,beforeCommit:null,afterCommit:null,openFault:null,blocked:false};
   function pump(){if(busy||!queue.length)return;busy=true;const tx=queue.shift();tx.started=true;tx.pump();}
   function transaction(db,storeNames,mode,upgrade,done){
@@ -101,7 +101,7 @@ function model(options={}) {
       const store={keyPath:spec?spec.keyPath:schema.keyPath,unique:spec?spec.unique:undefined,indexNames:names([...schema.indexes.keys()]),
         createIndex(n,p,o){schema.indexes.set(n,{keyPath:p,unique:!!o.unique});if(o.unique)schema.unique.set(n,new Map());if(n==='byIdentity')schema.identityCounts=new Map();return source(name,n);},
         index(n){return source(name,n);},
-        get(k){return enqueue(()=>{fault('get',k);if(!spec)return clone(read(name,k));const view=list(keyRange.only(k)),found=view.all[view.start];return view.start<view.end?clone(read(name,found.pk)):undefined;});},
+        get(k){return enqueue(()=>{fault('get',k);let value;if(!spec)value=clone(read(name,k));else{const view=list(keyRange.only(k)),found=view.all[view.start];value=view.start<view.end?clone(read(name,found.pk)):undefined;}if(value!==undefined)metrics.readObjectsByStore[name]=(metrics.readObjectsByStore[name]||0)+1;return value;});},
         count(r){return enqueue(()=>{
           fault('count',r);
           if(indexName==='byIdentity'&&r&&r.lower[0]===r.upper[0]&&r.upper[1]===r.lower[1]+'\uffff'){
@@ -111,6 +111,7 @@ function model(options={}) {
           }
           const view=list(r);return view.end-view.start;
         });},
+        clear(){return enqueue(()=>{if(mode!=='readwrite')throw named('ReadOnlyError');fault('clear');for(const k of rows(name).keys())changes(name).set(k,undefined);});},
         add(v){return write(v,true);},put(v){return write(v,false);},
         delete(k){return enqueue(()=>{if(mode!=='readwrite'&&!upgrade)throw named('ReadOnlyError');fault('delete',k);changes(name).set(key(k),undefined);});},
         openCursor(r,direction){
@@ -118,7 +119,8 @@ function model(options={}) {
           function step(){
             fault('openCursor',r);if(selected===null){selected=list(r);position=direction==='prev'?selected.end-1:selected.start;}
             if(position>=selected.end||position<selected.start)return null;
-            const item=selected.all[position];position+=direction==='prev'?-1:1;metrics.cursorVisits++;
+            const item=selected.all[position];position+=direction==='prev'?-1:1;metrics.cursorVisits++;metrics.cursorVisitsByStore[name]=(metrics.cursorVisitsByStore[name]||0)+1;
+            metrics.readObjectsByStore[name]=(metrics.readObjectsByStore[name]||0)+1;
             return {key:clone(item.k),primaryKey:clone(item.pk),value:clone(read(name,item.pk)),
               continue(){enqueue(step,req);},delete(){return storeForPrimary().delete(item.pk);}};
           }
@@ -134,7 +136,8 @@ function model(options={}) {
         if(!Number.isInteger(count)||count<0||count>4294967295)throw new TypeError('synthetic count invalid');
         return enqueue(()=>{fault('getAll',r,count);const view=list(r),result=[];
           for(let i=view.start;i<Math.min(view.end,view.start+count);i++)result.push(clone(read(name,view.all[i].pk)));
-          metrics.bulkRequests++;metrics.bulkRecords+=result.length;metrics.maxBulkRecords=Math.max(metrics.maxBulkRecords,result.length);return options.bulkResult?options.bulkResult(result):result;
+          metrics.bulkRequests++;metrics.bulkRecords+=result.length;metrics.maxBulkRecords=Math.max(metrics.maxBulkRecords,result.length);          metrics.readObjectsByStore[name]=(metrics.readObjectsByStore[name]||0)+result.length;
+          return options.bulkResult?options.bulkResult(result):result;
         });
       };
       function write(value,add){

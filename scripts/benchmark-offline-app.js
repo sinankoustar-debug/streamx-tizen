@@ -23,11 +23,12 @@ async function measure(size){
   fetch(){throw Error('OFFLINE_NO_PLAYLIST_REQUEST_ALLOWED');},waitMs:45000,
   beforeStart(c){c.StreamXCatalog.createBuilder=()=>{throw Error('FULL_CATALOG_MATERIALIZATION_FORBIDDEN');};}});
  try{
-  await h.settle();const startupIdleMs=ms(start),after=process.memoryUsage();maxObservedHeap=Math.max(maxObservedHeap,after.heapUsed);
+  await h.settleForeground();const startupFirstViewMs=ms(start),after=process.memoryUsage();maxObservedHeap=Math.max(maxObservedHeap,after.heapUsed);
   assert.equal(h.requests.length,0);assert.equal(h.state.catalog.count,size);assert.equal(h.state.entries.length,0);assert(firstSenderNodeMs!==null);assert(h.items().length<=40);
-  return {entries:size,timingsMs:{localCatalogReady:localCatalogReadyMs,firstSenderNode:firstSenderNodeMs,startupIdleIncludingMaintenance:startupIdleMs},
+  return {entries:size,timingsMs:{localCatalogReady:localCatalogReadyMs,firstSenderNode:firstSenderNodeMs,startupFirstViewReady:startupFirstViewMs},
    playlistRequests:h.requests.length,materializedStateEntries:h.state.entries.length,renderedSenders:h.items().length,renderedGroupButtons:h.groups().length,
-   repositoryCallsAtFirstView:queriesAtFirstView,repositoryCallsIncludingMaintenance:{...h.calls.methods},
+   repositoryCallsAtFirstView:queriesAtFirstView,repositoryCallsAtFirstViewAndAuditProgress:{...h.calls.methods},
+   backgroundAuditPendingAtFirstView:(h.calls.methods.auditStartup||0)>(h.calls.completed.auditStartup||0),
    modelTransactions:data.db.metrics.transactions-metricsBefore.transactions,modelRequests:data.db.metrics.requests-metricsBefore.requests,cursorVisits:data.db.metrics.cursorVisits-metricsBefore.cursorVisits,
    logicalJsonBytes:data.db.storageBytes(Repository.DATABASE_NAME),memoryMiB:{heapBefore:mib(before.heapUsed),heapAfter:mib(after.heapUsed),maxObservedHeap:mib(maxObservedHeap),rssAfter:mib(after.rss)}};
  }finally{h.close();}
@@ -40,4 +41,4 @@ async function main(){
   sourceSha256:Object.fromEntries(files.map(f=>[f,crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex')])),results};
  const json=JSON.stringify(output,null,2)+'\n';if(process.argv[2]==='--output'&&process.argv[3])fs.writeFileSync(process.argv[3],json);process.stdout.write(json);
 }
-main().catch(()=>{process.stderr.write('Offline startup model benchmark failed; no data logged.\n');process.exitCode=1;});
+main().catch(error=>{const reason=error&&error.code||error&&error.message||'UNKNOWN';process.stderr.write('Offline startup model benchmark failed: '+reason+'\n');process.exitCode=1;});

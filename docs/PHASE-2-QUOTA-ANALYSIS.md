@@ -1,3 +1,25 @@
+# 1.3.2 – Reset and storage diagnostics
+
+The confirmed manual catalog reset is a separate recovery operation, not a quota
+fallback. It first cancels reads/audits, requests AVPlay stop, and waits until the
+native player is in an allowed safe state; if that cannot be established within
+the bounded wait, deletion is refused. The transaction clears only catalog
+entries and catalog metadata, removes the active catalog pointer and quarantine,
+and preserves the playlist source in the existing reset-source setting. Selection
+and other app settings remain in their existing app-state store; resume history
+remains in its independent LocalStorage slot. Cancellation leaves the active
+catalog intact. A subsequent import is still an explicit user action.
+
+The existing storage-info action now totals the serialized sizes of each current
+entry and metadata record instead of estimating the whole store from one sample.
+This is a logical JSON-size estimate only: it excludes native indexes, IDB
+overhead, journaling and flash compaction. Native quota and physical free space
+remain unknown. `REPO_QUOTA` and other sync errors never trigger this reset.
+
+These are host-model verified behaviors, not proof of AVPlay stop timing, native
+quota release or crash durability on Samsung hardware. See the
+[1.3.2 implementation report](STREAMX-1.3.2-IMPLEMENTATION-REPORT.md).
+
 # StreamX 1.3.1 – Speicherlebenszyklus und Quota
 
 Stand **10.12.2026**, Quelle `bda412a7…` / Produkt `370c03b7…` gegen lokale 1.3.1.

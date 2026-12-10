@@ -7,9 +7,13 @@ const {avplayModel}=require('./avplay-model');
 const makePlaylist=require('../../scripts/generate-synthetic-playlist').makePlaylist;
 const tick=()=>new Promise(resolve=>setTimeout(resolve,1));
 async function until(predicate,timeout=30000){const start=Date.now();while(!predicate()){if(Date.now()-start>timeout)throw new Error('HOST_MODEL_WAIT_TIMEOUT');await tick();}}
+function trackExactlyOnce(calls,method,callback,onCall){
+ let pending=true;
+ return function(...result){if(pending){pending=false;calls.pending--;calls.completed=calls.completed||{};calls.completed[method]=(calls.completed[method]||0)+1;}else calls.duplicates.push(method);if(onCall)onCall(method,result[0],result[1]);callback(...result);};
+}
 function harness(options={}){
  const db=options.db||model(),store=options.store||new Map(options.saved?[['streamx_playlist_url',options.saved]]:[]);
- const images=[],requests=[],writes=[],timers=new Set(),calls={pending:0,methods:{}};let offset=0,closed=false;
+ const images=[],requests=[],writes=[],timers=new Set(),calls={pending:0,methods:{},completed:{},duplicates:[],assertExactlyOnce(){if(calls.duplicates.length)throw Error('HARNESS_DUPLICATE_CALLBACK: '+calls.duplicates.join(','));}};let offset=0,closed=false;
  let document,firstView=false;
  function matches(el,selector){
   if(selector==='*')return true;
@@ -69,7 +73,8 @@ function harness(options={}){
  // The simplified parser deliberately ignores text: behavior assertions use actual
  // text produced by app.js and public IDs/attributes, not a layout/browser claim.
  const mirror={failRead:false,failWrite:false,getItem(k){if(mirror.failRead)throw Error('synthetic-sensitive-error');return store.get(k)||null;},setItem(k,v){if(mirror.failWrite)throw Error('synthetic-sensitive-error');writes.push([k,v]);store.set(k,v);}};
- const context=vm.createContext({document,window:null,Promise,URLSearchParams,indexedDB:db,IDBKeyRange:db.keyRange,localStorage:mirror,
+ const location={reloaded:false,reload(){location.reloaded=true;if(options.onReload)options.onReload();}};
+ const context=vm.createContext({document,window:null,location,Promise,URLSearchParams,indexedDB:db,IDBKeyRange:db.keyRange,localStorage:mirror,
   Image:function(){const img=element('img');images.push(img);if(!options.manualImages)queueMicrotask(()=>{if(img.onload)img.onload();});return img;},
   Date:class extends Date{static now(){return Date.now()+offset;}},
   fetch(url){requests.push(url);return options.fetch?options.fetch(url):Promise.resolve({ok:true,text:async()=>makePlaylist(10)});},
@@ -90,14 +95,19 @@ function harness(options={}){
  context.StreamXRepository.create=function(input){const repo=create({...input,...options.repoOptions});
   // Published comparison repositories predate optional selection persistence.
   // Only that explicit benchmark injection gets a no-state compatibility shim.
-  if(options.repositoryCreate){if(!repo.getSelection)repo.getSelection=cb=>cb(null,null);if(!repo.setSelection)repo.setSelection=(o,cb)=>cb(null);}
-  for(const method of ['init','sync','getActive','getMetadata','getConfiguration','claimBootstrap','getGroups','getGroup','query','readWindow','getAdjacent','getPosition','getById','getEntries','getLiveGroup','setLiveGroup','getSelection','setSelection','cleanup']){
-   const original=repo[method];repo[method]=function(...args){calls.pending++;calls.methods[method]=(calls.methods[method]||0)+1;const cb=args.pop();return original(...args,(...result)=>{calls.pending--;if(options.onCall)options.onCall(method,result[0]);cb(...result);});};
+  if(options.repositoryCreate){if(!repo.startup)repo.startup=repo.getActive;if(!repo.auditStartup)repo.auditStartup=cb=>cb(null);if(!repo.getSelection)repo.getSelection=cb=>cb(null,null);if(!repo.setSelection)repo.setSelection=(o,cb)=>cb(null);}
+  for(const method of ['init','sync','getActive','startup','auditStartup','resetCatalog','storageInfo','getMetadata','getConfiguration','claimBootstrap','getGroups','getGroup','query','readWindow','getAdjacent','getPosition','getById','getEntries','getLiveGroup','setLiveGroup','getSelection','setSelection','cleanup']){
+   const original=repo[method];if(typeof original!=='function')continue;repo[method]=function(...args){
+    calls.pending++;calls.methods[method]=(calls.methods[method]||0)+1;
+    if(options.onMethodStart)options.onMethodStart(method);
+    if(method==='auditStartup'){const cb=args.shift();return original(trackExactlyOnce(calls,method,cb,options.onCall),...args);}
+    const cb=args.pop();return original(...args,trackExactlyOnce(calls,method,cb,options.onCall));
+   };
   }return repo;
  };
  if(options.beforeStart)options.beforeStart(context);
  // Explicit allow-list; no private config file is read or executed.
- const source=fs.readFileSync('app.js','utf8').replace(/\}\)\(\);\s*$/,'window.__testState=state;window.__testRepo=repository;window.__testAPI={player:player,vod:vod,seriesView:seriesView,resumeHistory:resumeHistory,setView:setView,render:render,cancel:cancelSync,busy:function(){return startupBusy||!!syncRun||xtreamBusy||searchTimer!==null||pagingTimer!==null||!!reading||!!pendingLocal||!!(playback&&playback.stats().reading)||!!(playback&&playback.stats().pending)||!!(playback&&playback.stats().zapping);},view:function(){return localSnapshot;},lists:{items:itemList,groups:groupList},playback:playback,remote:remote,logos:logos,cache:function(){return dataSource.stats();}};\n})();');
+ const source=fs.readFileSync('app.js','utf8').replace(/\}\)\(\);\s*$/,'window.__testState=state;window.__testRepo=repository;window.__testAPI={player:player,vod:vod,seriesView:seriesView,resumeHistory:resumeHistory,setView:setView,render:render,cancel:cancelSync,busy:function(){return startupBusy||(typeof resetInProgress!==\"undefined\"&&resetInProgress)||!!syncRun||xtreamBusy||searchTimer!==null||pagingTimer!==null||!!reading||!!pendingLocal||!!(playback&&playback.stats().reading)||!!(playback&&playback.stats().pending)||!!(playback&&playback.stats().zapping);},view:function(){return localSnapshot;},lists:{items:itemList,groups:groupList},playback:playback,remote:remote,logos:logos,cache:function(){return dataSource.stats();}};\n})();');
  vm.runInContext(source,context);
  const api={db,store,mirror,images,requests,writes,timers,context,document,calls,native,state:context.__testState,repo:context.__testRepo,
   el:id=>document.getElementById(id),items:()=>document.getElementById('items').children.filter(e=>e.tagName==='BUTTON'&&!e.disabled),groups:()=>document.getElementById('category-list').children.filter(e=>e.tagName==='BUTTON'&&!e.disabled),
@@ -108,8 +118,10 @@ function harness(options={}){
   pointer(el){const down=dispatch(el,'mousedown',{detail:1});if(!down.defaultPrevented&&el.focus)el.focus();return dispatch(el,'click',{detail:1});},
   nativeClick(el){return dispatch(el,'click',{detail:0});},advance(ms){offset+=ms;},
   respond(fn){options.fetch=fn;},
-  async settle(){let stable=0;await until(()=>{if(!context.__testAPI.busy()&&calls.pending===0){stable++;return stable>=3;}stable=0;return false;},options.waitMs||30000);},
-  close(){context.__testAPI.seriesView.reset();context.__testAPI.vod.destroy();context.__testAPI.player.destroy();if(native.busy)native.complete();context.__testAPI.remote.destroy();context.__testAPI.playback.destroy();context.__testAPI.logos.destroy();context.__testRepo.close();closed=true;for(const timer of timers)clearTimeout(timer);timers.clear();}
+  async settle(){let stable=0;await until(()=>{if(!context.__testAPI.busy()&&calls.pending===0){stable++;return stable>=3;}stable=0;return false;},options.waitMs||30000);calls.assertExactlyOnce();},
+  async settleForeground(){let stable=0;await until(()=>{const auditPending=(calls.methods.auditStartup||0)-(calls.completed.auditStartup||0);if(!context.__testAPI.busy()&&calls.pending===auditPending){stable++;return stable>=3;}stable=0;return false;},options.waitMs||30000);calls.assertExactlyOnce();},
+  async awaitStartupAudit(){await until(()=>{const phase=context.StreamXMetrics.session.snapshot().totals['startup.audit'];return !!(phase&&phase.runs);},options.waitMs||30000);},
+  close(){context.__testAPI.seriesView.reset();context.__testAPI.vod.destroy();context.__testAPI.player.destroy();if(native.busy)native.complete();context.__testAPI.remote.destroy();context.__testAPI.playback.destroy();context.__testAPI.logos.destroy();context.__testRepo.close();closed=true;for(const timer of timers)clearTimeout(timer);timers.clear();calls.assertExactlyOnce();}
  };return api;
 }
-module.exports={harness,until,tick};
+module.exports={harness,until,tick,trackExactlyOnce};

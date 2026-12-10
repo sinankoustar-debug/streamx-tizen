@@ -1,5 +1,36 @@
 # StreamX Performance & Architecture Plan
 
+# Verbindlicher lokaler Nachtrag – StreamX 1.3.2
+
+Für den lokalen 1.3.2-Kandidaten bleibt die Prüfung aller Katalogdaten erhalten,
+wird aber zeitlich geteilt: eine begrenzte Konsistenzprüfung des aktiven
+Katalog-/URL-Paares und seiner Complete-Metadaten vor der ersten Ansicht, danach
+ein vollständiger, abbrechbarer Audit mit maximal 50 Einträgen pro
+Hintergrundtransaktion. Das schnelle Vorabresultat ist ausdrücklich vorläufig,
+kein Integritätssiegel. Jede gelieferte Eintragszeile wird beim Lesen geprüft.
+Ein Auditfehler quarantänisiert den betroffenen aktiven Stand, räumt ihn aus der
+Ansicht, stoppt Wiedergabe und versucht ausschließlich den bestehenden sicheren
+Recoverypfad. Speicher- und I/O-Fehler begründen keine Rückschaltung auf eine
+ältere Generation.
+Ein Speicher-/Transaktionsfehler während der Konsistenzprüfung wird direkt
+gemeldet und nicht durch einen zweiten Vollscan als Erfolg maskiert.
+
+Der Audit gibt bei Navigation, frischer Eingabe, Sync, Reset oder Playerarbeit
+der Vordergrundarbeit Vorrang. Synchronisierung und bestätigter Reset entwerten
+laufende Audit-Epochen; alte Antworten dürfen keinen neueren Katalog überschreiben.
+Keine Persistenzmarke ersetzt den Inhaltsaudit, kein Schema- oder
+Recordformatwechsel und kein automatischer Katalogreset. Ein bestätigter
+manueller Reset wartet auf einen sicheren AVPlay-Stopp und entfernt ausschließlich
+Katalogstores. URL, App-Einstellungen, Resume-History und lokale Präferenzen
+bleiben bestehen. Größenangaben der Diagnose sind logische JSON-Schätzungen,
+keine nativen IndexedDB-/Flash-/Quota-Messungen.
+
+Diese Ergänzung aktualisiert den lokalen Startup-Ansatz aus 1.3.1; historische
+Messungen und Entscheidungen bleiben darunter unverändert dokumentiert. Siehe
+[Architektur](STREAMX-STARTUP-ARCHITECTURE.md) und
+[1.3.2-Bericht](STREAMX-1.3.2-IMPLEMENTATION-REPORT.md). Keine reale
+TV-Performance oder Geräteabnahme aus Hostmessungen ableiten.
+
 ## Verbindlicher Korrekturauftrag 10.12.2026 – StreamX 1.3.1
 
 Gemeldete gemeinsame TV-Abnahme 1.3.0: **61/62 Formularpunkte bestanden**,

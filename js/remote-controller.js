@@ -16,6 +16,15 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
   function down(e){
    var el=target(doc.activeElement),input=el&&el.tagName==='INPUT',code=e.keyCode,key=e.key,now=clock(),h;
    if(composing||e.isComposing||code===229)return;
+   if(input&&el.streamxFinish){
+    if(code===13||key==='Enter'||code===10009||code===27||code===65376||code===65385){
+     stop(e);
+     if((code===13||key==='Enter')&&(e.repeat||held&&now-last<1200)){last=now;return;}
+     if(code===13||key==='Enter'){held=true;last=now;guard=now+1200;}
+     el.streamxFinish(code===13||key==='Enter'||code===65376);return;
+    }
+    return;
+   }
    if(code===13||key==='Enter'){
     if(input)return;stop(e);var repeat=e.repeat||held&&now-last<1200;last=now;held=true;guard=now+1200;if(repeat)return;
     gesture=capture(el);h=o.metrics&&o.metrics.begin('remote.response');activate(gesture);if(o.metrics)o.metrics.end(h,'ok',{requests:1});processed();return;

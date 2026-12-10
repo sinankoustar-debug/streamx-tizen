@@ -62,7 +62,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
   return {ordered:true,query:query,readWindow:function(request,cb){if(request.kind==='groups')source.readWindow(request,cb);else query(request,cb);},getGroups:source.getGroups,getGroup:source.getGroup,getById:source.getById,
    open:function(row){if(row.uiSeries)path={key:row.seriesKey,season:null};else if(row.uiSeason)path={key:row.seriesKey,season:row.seasonNumber};},
    back:function(){if(!path)return false;if(path.season!==null)path.season=null;else path=null;return true;},depth:function(){return path?path.season===null?1:2:0;},
-   reference:function(row){return {sequence:row.uiReference===undefined?row.sequence:row.uiReference,level:row.uiSeries?'series':row.uiSeason?'season':row.uiEpisode?'episode':'entry',season:row.uiSeason?row.seasonNumber:path&&path.season!==null?path.season:null};},
+   reference:function(row){return {sequence:row.uiReference===undefined?row.sequence:row.uiReference,level:row.uiSeries?'series':row.uiSeason?'season':row.uiEpisode||episode(row)?'episode':'entry',season:row.uiSeason?row.seasonNumber:path&&path.season!==null?path.season:(episode(row)||{}).season};},
    restore:function(request,saved,cb){var serial=++requestSerial;lastSearch=(request.search||'').trim().toLowerCase();path=null;build(request,function(error,data){if(serial!==requestSerial){cb({code:'REPO_STALE_PAGE'});return;}if(error){cb(error);return;}
     var entry=saved.entry,info=episode(entry),name=entry?info?entry.groupId+'|'+info.key:'direct:'+entry.sequence:null,found=null,at=-1,i;
     for(i=0;i<data.series.length;i++)if(name?data.series[i].key===name:saved.seriesDigest&&data.series[i].digest===saved.seriesDigest){found=data.series[i];at=i;break;}
@@ -71,7 +71,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
      parents.push({after:seriesAt-1,key:focus});
      for(i=0;i<found.seasons.length;i++)if(found.seasons[i].number===saved.season){at=i;break;}
      var season=found.seasons[at];focus='series-view:'+request.catalogId+':'+found.first+':season:'+season.number;
-     if(saved.level==='episode'){parents.push({after:at-1,key:focus});path.season=season.number;at=0;for(i=0;i<season.rows.length;i++)if(season.rows[i][1]===entry.sequence){at=i;break;}focus=entry.stableId;}
+     if(saved.level==='episode'&&entry&&season.number===saved.season){parents.push({after:at-1,key:focus});path.season=season.number;at=0;for(i=0;i<season.rows.length;i++)if(season.rows[i][1]===entry.sequence){at=i;break;}focus=entry.stableId;}
     }else if(found.direct)focus=entry.stableId;
     cb(null,{after:at-1,focusId:focus,parents:parents});
    });},

@@ -14,7 +14,7 @@ const videoState=h=>{const v=h.el('video');return {src:v.src,writes:v.srcWrites,
 function defer(h,method,predicate=()=>true){const original=h.repo[method],replies=[];h.repo[method]=(o,cb)=>original(o,(...a)=>{if(predicate(o))replies.push({o,send(error){cb(...(error?[error]:a));}});else cb(...a);});return replies;}
 async function openOverlay(h){h.items()[0].focus();press(h);press(h);await h.settle();}
 async function pendingBoundary(h,method){const replies=defer(h,method);for(let i=1;i<100;i++)h.key(40,{repeat:true});h.key(40);await until(()=>replies.length===1&&h.calls.pending===0);await tick();await tick();return replies;}
-function openSettingsByRemote(h){h.key(39);if(h.document.activeElement.id!=='search')h.key(39);h.key(38);h.key(39);press(h);assert.equal(h.document.activeElement.id,'playlist-url');}
+function openSettingsByRemote(h){h.key(39);if(h.document.activeElement.id!=='search-focus')h.key(39);h.key(38);h.key(39);press(h);assert.equal(h.document.activeElement.id,'playlist-url-focus');}
 
 for(const replacement of ['removed','shrunk','no-live'])test('R1: '+replacement+' catalog clears obsolete sender bindings and preserves current playback',async t=>{
  const h=await app(t);await openOverlay(h);h.el('video').currentTime=83;if(replacement==='shrunk')for(let i=1;i<=100;i++)await arrow(h,40);
@@ -37,8 +37,8 @@ test('R1: group overlay refresh contains only current generation groups when all
 });
 for(const error of [false,true])test('R2: main page '+(error?'error':'success')+' after Settings opening retains modal focus and blocks background activation',async t=>{
  const h=await app(t);h.items()[0].focus();const replies=await pendingBoundary(h,'query');openSettingsByRemote(h);const before=videoState(h);
- replies.shift().send(error?{code:'REPO_READ_FAILED'}:null);await h.settle();assert.equal(h.document.activeElement.id,'playlist-url');assert.equal(h.context.__testAPI.remote.context(),'settings');press(h);assert.deepEqual(videoState(h),before);
- h.advance(1300);h.nativeClick(h.items()[0]);assert.deepEqual(videoState(h),before);assert.equal(h.document.activeElement.id,'playlist-url');
+ replies.shift().send(error?{code:'REPO_READ_FAILED'}:null);await h.settle();assert.equal(h.document.activeElement.id,'playlist-url-focus');assert.equal(h.context.__testAPI.remote.context(),'settings');press(h);assert.deepEqual(videoState(h),before);
+ h.advance(1300);h.nativeClick(h.items()[0]);assert.deepEqual(videoState(h),before);assert.equal(h.document.activeElement.id,'playlist-url-focus');
 });
 for(const context of ['fullscreen','error-dialog'])test('R2/R7: delayed main page error preserves newer '+context+' focus without retune',async t=>{
  const h=await app(t);h.items()[0].focus();const replies=await pendingBoundary(h,'query');press(h);if(context==='error-dialog')h.el('video').emit('error');const before=videoState(h),target=h.document.activeElement;
@@ -46,7 +46,7 @@ for(const context of ['fullscreen','error-dialog'])test('R2/R7: delayed main pag
 });
 for(const error of [false,true])test('R3: overlay '+(error?'error':'success')+' after header focus preserves deliberate Settings OK target',async t=>{
  const h=await app(t);await openOverlay(h);const before=videoState(h),replies=await pendingBoundary(h,'readWindow');h.key(39);h.key(40);h.key(39);assert.equal(h.document.activeElement.id,'overlay-settings');
- replies.shift().send(error?{code:'REPO_READ_FAILED'}:null);await h.settle();assert.equal(h.document.activeElement.id,'overlay-settings');h.advance(1300);press(h);assert.equal(h.document.activeElement.id,'playlist-url');assert.deepEqual(videoState(h),before);
+ replies.shift().send(error?{code:'REPO_READ_FAILED'}:null);await h.settle();assert.equal(h.document.activeElement.id,'overlay-settings');h.advance(1300);press(h);assert.equal(h.document.activeElement.id,'playlist-url-focus');assert.deepEqual(videoState(h),before);
 });
 for(const group of [49,50])test('R4: Right from confirmed group '+group+' enters senders at a 50-group window edge',async t=>{
  const h=await app(t,51,51);h.groups()[0].focus();for(let i=1;i<=group;i++)await arrow(h,40);press(h);await h.settle();h.key(39);assert.equal(h.document.activeElement.streamxKind,'item');assert.equal(h.document.activeElement.streamxRecord.groupId,h.state.groupId);assert.equal(h.el('video').playCalls,0);
@@ -79,7 +79,7 @@ test('R5: invalidated queued reads never start and an active lookup cannot deliv
  assert.equal(starts,2);d.clear();assert.equal(gate.stats().queued,0);answers.forEach(cb=>cb(null,{catalogId:'old'}));assert.deepEqual(await Promise.all([first,second,queued]),['REPO_STALE_PAGE','REPO_STALE_PAGE','REPO_STALE_PAGE']);assert.equal(starts,2);
 });
 for(const method of ['getById','getGroup'])test('R3: focus ownership spans the initial '+method+' lookup and following overlay window',async t=>{
- const h=await app(t);h.items()[0].focus();press(h);const before=videoState(h),replies=defer(h,method);press(h,method==='getGroup'?37:13);await until(()=>replies.length===1);h.key(39);assert.equal(h.document.activeElement.id,'overlay-settings');replies.shift().send();await h.settle();assert.equal(h.document.activeElement.id,'overlay-settings');h.advance(1300);press(h);assert.equal(h.document.activeElement.id,'playlist-url');assert.deepEqual(videoState(h),before);
+ const h=await app(t);h.items()[0].focus();press(h);const before=videoState(h),replies=defer(h,method);press(h,method==='getGroup'?37:13);await until(()=>replies.length===1);h.key(39);assert.equal(h.document.activeElement.id,'overlay-settings');replies.shift().send();await h.settle();assert.equal(h.document.activeElement.id,'overlay-settings');h.advance(1300);press(h);assert.equal(h.document.activeElement.id,'playlist-url-focus');assert.deepEqual(videoState(h),before);
 });
 test('R1/R2: removing the saved row while Settings owns focus returns to an accessible empty overlay',async t=>{
  const h=await app(t,134,1,{beforeStart(c){c.tizen={tvinputdevice:{getSupportedKeys:()=>[{name:'ColorF3Blue',code:406}],registerKey(){}}};}});await openOverlay(h);press(h,406);h.respond(async()=>({ok:true,text:async()=>synthetic(10,1,'Movies')}));h.el('playlist-url').value='https://streamx-test.invalid/replacement';press(h,40);assert.equal(h.document.activeElement.id,'load-playlist');press(h);await h.settle();assert.equal(h.document.activeElement.id,'load-playlist');press(h,10009);assert.equal(h.document.activeElement.id,'overlay-close');assert.equal(overlayRows(h).length,0);assert.equal(h.el('video').playCalls,1);
