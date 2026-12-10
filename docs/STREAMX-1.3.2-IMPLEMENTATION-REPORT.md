@@ -56,7 +56,7 @@ the TV report.
 | D – Series/season/episode restoration | Saved numeric/hash references and correct episode-level classification/season matching; series paging and restart hierarchy tests. | Host-verified; TV retest pending |
 | E – Deliberate text-field activation | Focus proxy opens native text input only on OK; remote and IME behavior regression tests. | Host-verified; TV retest pending |
 | F – Confirmed reset and diagnostics | AVPlay-safe confirmation, catalog-only deletion, retained URL/preferences/resume history, no quota-triggered reset, logical-size diagnostics. | Host-verified; TV retest pending |
-| G – Protected synchronization and release validation | Full candidate validation before atomic publish; prior catalog/URL retained on failure; source allow-list and workflow checks. | Host-verified; remote CI and signed package pending |
+| G – Protected synchronization and release validation | Full candidate validation before atomic publish; prior catalog/URL retained on failure; source allow-list and workflow checks. | Host-verified; remote CI passed; signing blocked by missing SDK/profile |
 
 This is not device acceptance. No TV installation or SDB operation is claimed.
 
@@ -79,7 +79,8 @@ IndexedDB schema and record format are unchanged.
 
 ## Files changed
 
-The complete 37-file implementation/documentation change set is:
+The release-source commit contains 37 implementation/review files; its complete
+file list is:
 
 - Project and UI: [validate.yml](../.github/workflows/validate.yml),
   [AGENTS.md](../AGENTS.md), [README.md](../README.md), [app.js](../app.js),
@@ -130,6 +131,9 @@ The exact pre-change product suite was run from a clean worktree at
 raw-episode selection-reference regression in
 [series-startup.test.js](../tests/series-startup.test.js). The previous
 554-test inventory remains represented.
+The previously quoted 567-product-test count was not reproduced by this final
+run: the observed total is 575 product tests plus 45 Player Lab tests, or
+620 passing tests overall.
 
 Existing remote/UI assertions were updated only where the intended behavior
 changed: focus remains on the activation proxy until OK transfers focus to a
@@ -153,6 +157,7 @@ productive callbacks.
 | Complete product command: `node --test --test-reporter=tap --test-concurrency=1` with all 17 CI product suites, including `phase2-132.test.js` | **575/575 passed**, 0 failed, 0 skipped; 804,352.581 ms. |
 | Product suite at release baseline `107dc24a0555ca4caa1d26e1618f3c59885fbd59`, clean worktree and same 16 original suites | **554/554 passed**, 0 failed, 0 skipped; 274,812.092 ms. |
 | Isolated Player Lab: `node --expose-internals --test tests/tizen4-avplay-probe/host.test.js` | **45/45 passed**, 0 failed, 0 skipped. Host models only; not device evidence. |
+| Actual Remote CI #33 on release commit | **459 + 116 = 575** product tests and **45/45** Player Lab tests; all workflow steps **completed / success**. |
 | Production grammar: `node --expose-internals scripts/check-es5.js` | **Passed** for 18 production modules and 21 inline startup markers. |
 | Offline/privacy validation: `node scripts/validate-offline.js` | **Passed**; module order, DOM hooks, privacy boundaries, manifest identity and storage isolation. |
 | Release source allow-list: `node scripts/prepare-release.js --check` | **Passed**; 21 public files plus the local-config slot. Local config was not accessed. |
@@ -270,9 +275,15 @@ recovery test must use a disposable test catalog and owner-approved procedure.
   measurement. Host heap and benchmark timing are not TV resource evidence.
 - A blocked or unresolved player intentionally prevents a recovery reload; this
   can leave the app fenced until the native player reports a safe state.
-- The working tree remains uncommitted. Rollback reference is branch `ui-redesign`
-  at `e9c47ac0ae5a93a9406654ba16229c52d75e0f3e`; the worktree already contained
-  unrelated dirty state, so do not reset or discard it wholesale.
+- Rollback reference is branch `ui-redesign` at the previous 1.3.1 release commit
+  `107dc24a0555ca4caa1d26e1618f3c59885fbd59`. The pre-existing untracked
+  `.vscode/` and `tools/` directories were left untouched and excluded.
 
-No commit, push, WGT build, TV validation claim or private-config access was
-performed.
+Source release commit `a31336b382b76d81681028b1192015e4e7830327` was pushed to
+`origin/ui-redesign`; actual Remote CI run
+[#33](https://github.com/sinankoustar-debug/streamx-tizen/actions/runs/48669756321)
+completed successfully, including **459 + 116 = 575** product tests and
+**45/45** Player Lab tests. No WGT was built: the Tizen CLI and existing
+`StreamX-Samsung` profile were unavailable in the checked standard paths.
+No private playlist configuration or certificate material was accessed, and
+no TV validation is claimed.
