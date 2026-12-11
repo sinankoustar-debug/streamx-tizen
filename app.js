@@ -176,7 +176,10 @@ function storageReconciled(error,result){
   adoptCatalog(result.catalog,result.activeUrl,null,kind==='reset'?'Kataloglöschung wurde nicht übernommen; der gespeicherte Katalog bleibt erhalten.':'Speichervorgang nachträglich bestätigt: '+result.catalog.count+' Einträge aktiv.'+(result.warning?' Einstellungsspiegel bitte später prüfen.':''));
   maintenance();return;
  }
- if(!persisted&&(current||kind==='reset')){clearBrowsing();status('Kataloglöschung bestätigt. Playlist-Adresse und Einstellungen bleiben erhalten; bitte ausdrücklich synchronisieren.');return;}
+ if(!persisted&&(current||kind==='reset')){clearBrowsing();status('Kataloglöschung bestätigt. Playlist-Adresse und Einstellungen bleiben erhalten; bitte ausdrücklich synchronisieren.');
+  // Running playback is kept (no stop, restart or reload); the overlay drops deleted rows.
+  if(playback&&playback.context()&&!sessionMode()){playback.refresh();toast(CATALOG_GONE);}
+  return;}
  if(was)status(result.outcome==='committed'?'Gespeicherter Zustand geprüft; der angezeigte Katalog ist aktuell.':'Speichervorgang wurde nicht übernommen; der bisherige Katalog bleibt aktiv.');
 }
 function integrityProblem(error){return !!(error&&error.code==='REPO_ACTIVE_INVALID');}
@@ -702,7 +705,10 @@ function remoteContext(){
  return 'tabs';
 }
 function modalMove(direction){if(!$('reset-dialog').classList.contains('hidden')){(direction==='ArrowDown'||direction==='ArrowRight'?$('reset-yes'):$('reset-no')).focus();return;}var controls=Array.prototype.slice.call($('settings').querySelectorAll('button:not([disabled]),input:not([disabled]),#metrics-panel')).filter(function(el){return el.offsetWidth||el.offsetHeight;}),at=controls.indexOf(document.activeElement),step=direction==='ArrowUp'||direction==='ArrowLeft'?-1:1;var target=controls[Math.max(0,Math.min(controls.length-1,at+step))];if(target)target.focus();}
-var playbackSession=null;
+var playbackSession=null,CATALOG_GONE='Kein lokaler Katalog. Die laufende Wiedergabe bleibt aktiv; Senderliste erst nach erneuter Synchronisierung.';
+// After a confirmed late reset, catalog-backed overlay reads must not touch the deleted catalog.
+function catalogGone(){return !sessionMode()&&!state.catalog;}
+function goneError(){return {code:'REPO_ACTIVE_MISSING'};}
 function sessionEntry(v){var e=Object.create(v.entry);e.sequence=v.sequence;e.stableId='session-live-'+v.sequence;e.groupId=v.entry.group||'Ohne Kategorie';return e;}
 function sessionMode(){var current=playback&&playback.current();return current&&current.session;}
 function readPlayback(request,cb){
@@ -712,6 +718,7 @@ function readPlayback(request,cb){
   if(request.kind==='groups')cb(null,playbackSession.index.groupWindow(anchor,request.direction,50));
   else {var page=playbackSession.index.query(request.groupId,'',anchor,request.direction,100);cb(null,{items:page.items.map(sessionEntry),nextAnchor:page.after,done:page.done,scanned:page.scanned});}return;
  }
+ if(catalogGone()){cb(goneError());return;}
  dataSource.readWindow(playbackWindow(request),cb);
 }
 function playbackWindow(request){return {kind:request.kind,type:'live',catalogId:state.catalog&&state.catalog.catalogId,groupId:request.groupId,anchorSequence:request.anchor!==null&&request.anchor<0?null:request.anchor,direction:request.direction,limit:request.kind==='groups'?50:100,scanLimit:1000};}
@@ -719,13 +726,13 @@ playback=window.StreamXPlayback.create({doc:document,video:video,player:player,v
  elements:{app:$('app'),panel:$('player-panel'),root:$('playback-overlay'),sender:$('overlay-sender'),group:$('overlay-group'),items:$('overlay-items'),groups:$('overlay-groups'),label:$('overlay-label'),status:$('overlay-status'),close:$('overlay-close'),settings:$('overlay-settings'),prev:$('overlay-prev'),next:$('overlay-next'),info:$('playback-info'),details:$('playback-details')},
  settings:openSettings,modalActive:function(){return !$('settings').classList.contains('hidden')||!$('playback-error').classList.contains('hidden');},
  item:function(){return itemButton(null,0,true);},bindItem:bindItem,bindGroup:bindGroup,releaseLogo:releaseLogo,clearLogos:clearLogoContext,describe:describe,message:toast,
- play:function(entry,resumeAt){if(vod)vod.suspend();if(entry.catalogId||entry.type!=='live')playbackSession=null;else if(!playbackSession&&state.view==='live'&&sessionIndex)playbackSession={index:sessionIndex,rows:sessionRows};startVideo(entry,resumeAt);},
- leave:leavePlayback,read:readPlayback,prefetch:function(request){if(!sessionMode()&&!syncRun)dataSource.prefetch('readWindow',playbackWindow(request));},
- chooseGroup:function(id){if(!sessionMode()){liveGroup=id;repository.setLiveGroup(id,function(e){if(e)status('Gruppenauswahl konnte nicht gespeichert werden.');});selectionPending={catalogId:state.catalog.catalogId,type:'live',groupId:id,sequence:null,level:'entry',season:null};flushSelection();}},
- group:function(id,cb){if(sessionMode())cb(null,playbackSession&&playbackSession.index.getGroup(id));else dataSource.getGroup({type:'live',groupId:id},cb);},
- lookup:function(entry,cb){if(sessionMode()){var e=playbackSession&&playbackSession.rows[entry.sequence];cb(null,e&&e.url===entry.url?sessionEntry({entry:e,sequence:entry.sequence}):null);}else dataSource.getById({stableId:entry.stableId},cb);},
- adjacent:function(current,direction,cb){if(current.session){if(!playbackSession){cb({code:'REPO_ANCHOR_INVALID'});return;}var page=playbackSession.index.query(current.groupId,'',current.entry.sequence,direction,1);cb(null,{item:page.items.length?sessionEntry(page.items[0]):null});}else dataSource.getAdjacent({type:'live',groupId:current.groupId,stableId:current.entry.stableId,direction:direction},cb);},
-  position:function(current,cb,need){if(current.session)cb(null,playbackSession&&playbackSession.index.position(current.groupId,current.entry.sequence));else dataSource.getPosition({type:current.type,groupId:current.groupId,stableId:current.entry.stableId},cb,need);},
+ play:function(entry,resumeAt){if(entry.catalogId&&!state.catalog){toast(CATALOG_GONE);return;}if(vod)vod.suspend();if(entry.catalogId||entry.type!=='live')playbackSession=null;else if(!playbackSession&&state.view==='live'&&sessionIndex)playbackSession={index:sessionIndex,rows:sessionRows};startVideo(entry,resumeAt);},
+ leave:leavePlayback,read:readPlayback,prefetch:function(request){if(!sessionMode()&&!syncRun&&!catalogGone())dataSource.prefetch('readWindow',playbackWindow(request));},
+ chooseGroup:function(id){if(!sessionMode()&&state.catalog){liveGroup=id;repository.setLiveGroup(id,function(e){if(e)status('Gruppenauswahl konnte nicht gespeichert werden.');});selectionPending={catalogId:state.catalog.catalogId,type:'live',groupId:id,sequence:null,level:'entry',season:null};flushSelection();}},
+ group:function(id,cb){if(sessionMode())cb(null,playbackSession&&playbackSession.index.getGroup(id));else if(catalogGone())cb(goneError());else dataSource.getGroup({type:'live',groupId:id},cb);},
+ lookup:function(entry,cb){if(sessionMode()){var e=playbackSession&&playbackSession.rows[entry.sequence];cb(null,e&&e.url===entry.url?sessionEntry({entry:e,sequence:entry.sequence}):null);}else if(catalogGone())cb(goneError());else dataSource.getById({stableId:entry.stableId},cb);},
+ adjacent:function(current,direction,cb){if(current.session){if(!playbackSession){cb({code:'REPO_ANCHOR_INVALID'});return;}var page=playbackSession.index.query(current.groupId,'',current.entry.sequence,direction,1);cb(null,{item:page.items.length?sessionEntry(page.items[0]):null});}else if(catalogGone())cb(goneError());else dataSource.getAdjacent({type:'live',groupId:current.groupId,stableId:current.entry.stableId,direction:direction},cb);},
+  position:function(current,cb,need){if(current.session)cb(null,playbackSession&&playbackSession.index.position(current.groupId,current.entry.sequence));else if(catalogGone())cb(goneError());else dataSource.getPosition({type:current.type,groupId:current.groupId,stableId:current.entry.stableId},cb,need);},
   cancelPosition:function(){readBudget.purge();}
 });
 vod=window.StreamXVod.create({doc:document,player:player,surface:video,message:toast,settings:openSettings,

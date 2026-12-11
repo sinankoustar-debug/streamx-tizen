@@ -473,3 +473,27 @@ test('F3 UI: cancelling storage information replaces the pending text; an old ha
  assert.match(h.el('storage-status').textContent,/Schätzung aus \d+ Leseabschnitten/);assert.match(h.el('storage-status').textContent,/keine garantierte Momentaufnahme/);
  h.repo.storageInfo=original;
 });
+test('F1 late reset commit during catalog-backed live playback: playback continues, overlay shows no deleted rows and fails safely',async t=>{
+ const {db,h,held,arm}=await lateHarness(t,'reset');
+ h.el('close-settings').click();h.items()[0].focus();h.key(13);h.up(13);h.key(13);h.up(13);await h.settle();
+ if(h.native.busy)h.native.complete();
+ assert(h.el('overlay-items').children.some(b=>b.streamxRecord&&!b.disabled));
+ const calls=h.native.calls.slice(),source=h.native.url,video=h.el('video'),plays=video.playCalls;
+ // Fault/race injection: the UI always stops AVPlay before reset, so the
+ // repository API is driven directly to reach this state defensively.
+ arm(true);const error=await new Promise(resolve=>h.repo.resetCatalog(e=>resolve(e)));arm(false);
+ assert.equal(error&&error.outcome,'uncertain');
+ held.deliver();
+ await until(()=>/Kataloglöschung bestätigt/.test(h.el('settings-status').textContent));await h.settle();
+ assert.equal(db.inspect(NAME,'catalogEntries').length,0);assert.equal(h.state.catalog,null);
+ assert.deepEqual(h.native.calls,calls);assert.equal(h.native.url,source);assert.equal(video.playCalls,plays);
+ assert.equal(h.context.location.reloaded,false);assert.equal(h.store.get('streamx_playlist_url'),url+'-a');
+ assert(!h.el('overlay-items').children.some(b=>b.streamxRecord&&!b.disabled),'deleted rows must not remain selectable');
+ assert.match(h.el('overlay-status').textContent,/Kein lokaler Katalog/);
+ // Group list and channel zapping must not read the deleted catalog or throw.
+ h.key(37);h.up(37);await h.settle();
+ assert(!h.el('overlay-groups').children.some(b=>b.streamxRecord&&!b.disabled));
+ assert.match(h.el('overlay-status').textContent,/Kein lokaler Katalog/);
+ assert.deepEqual(h.native.calls,calls);assert.equal(h.native.url,source);
+ const syncs=h.calls.methods.sync||0;await wait(50);assert.equal(h.calls.methods.sync||0,syncs);
+});
