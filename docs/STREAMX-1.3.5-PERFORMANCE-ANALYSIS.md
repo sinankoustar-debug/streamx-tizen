@@ -56,6 +56,23 @@ Synthetic type counts can differ between legacy and current parsers because
 quoted-comma parsing differs; use the script's same-current-record comparison
 for like-for-like index comparisons.
 
+On the same Linux/Node host, with other host validation running concurrently,
+`node --expose-gc scripts/benchmark-series-index.js a31336b382b76d81681028b1192015e4e7830327`
+also completed. It uses three paired runs, 100 synthetic episodes per title
+and a callback repository. Current 1.3.3 index-plus-first-title-search
+timings are median [minimum, maximum]:
+
+| Entries | Milliseconds | Index queries |
+| ---: | ---: | ---: |
+| 2,000 | 11.301 [8.999, 11.783] | 8 |
+| 10,000 | 55.551 [51.883, 62.363] | 40 |
+| 50,000 | 269.466 [261.573, 285.882] | 200 |
+| 200,000 | 1,056.668 [1,024.069, 1,074.039] | 800 |
+
+This is the completed index and search callback, not a first rendered or
+interactive list. Concurrent validation and synthetic inputs limit timing
+comparability; it does not measure native IndexedDB, browser paint or TV.
+
 The previously recorded three-run paired Series benchmark on a different
 Windows/Node host gives 1.3.3 full-index-plus-first-title-search medians
 98.805, 518.809, 5,055.173 and 11,223.512 ms at 2k, 10k, 50k and 200k,
