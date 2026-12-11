@@ -245,6 +245,20 @@ package B. A trial remapping to `REPO_STORAGE_FAILED` broke the existing 2F
 contract and was reverted. The existing contract is kept, and the probe now
 asserts it. This is host-browser evidence, not Tizen evidence.
 
+### GitHub Actions status (unresolved delivery blocker)
+
+GitHub Actions validation has **not executed** for this branch. For
+implementation head `d3e7939a4abe314bfffb1295063e2be798f5771d`, push run
+48885793722 and pull-request run 48885841369 both ended `action_required`
+with 0 jobs, and the pull request reports no checks. This is the same
+unexplained gate tracked in issue #3. Later documentation-only commits are
+expected to be gated the same way.
+
+The gate was not approved, rerun or bypassed during implementation. Until a
+repository owner approves the runs and they succeed, only the local host
+validation above exists. Green CI is a precondition for merging; it is not
+evidence of TV acceptance.
+
 ## Compatibility (Tizen 4.0 / ES5)
 
 - Production code stays ES5. It uses only `var`/functions, callbacks,
