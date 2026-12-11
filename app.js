@@ -31,7 +31,7 @@ function measuredReady(){
 function toast(message){var el=$('toast');el.textContent=message;el.classList.add('show');if(toastTimer!==null)clearTimeout(toastTimer);toastTimer=setTimeout(function(){toastTimer=null;el.classList.remove('show');},2600);}
 function beginLoad(){loadGeneration+=1;return loadGeneration;}
 function requireCurrentLoad(generation){if(generation!==loadGeneration)throw new Error('PLAYLIST_CANCELLED');}
-var repository=window.StreamXRepository.create({metrics:metrics,digest:window.StreamXResume.digest,seriesInfo:window.StreamXSeries.episode,mirror:{
+var repository=window.StreamXRepository.create({metrics:metrics,digest:window.StreamXResume.digest,seriesInfo:window.StreamXSeries.episode,onReconciled:function(e,r){storageReconciled(e,r);},mirror:{
  getItem:function(key){return localStorage.getItem(key);},setItem:function(key,value){localStorage.setItem(key,value);}
 }});
 dataSource=window.StreamXListData.create(repository,readBudget);
@@ -133,15 +133,54 @@ function syncControls(busy){
  $('load-playlist').disabled=busy;$('load-xtream').disabled=busy;$('playlist-url').disabled=busy;$('playlist-url-focus').disabled=busy;
  if(!busy&&(focused===$('sync-cancel')||focused===$('settings-cancel'))){if(!$('settings').classList.contains('hidden'))$('load-playlist').focus();else $('settings-btn').focus();}
 }
+function errorDetail(error){
+ var parts=[],code=error&&error.code;if(!/^(REPO|CATALOG)_[A-Z_]+$/.test(code||''))return '';parts.push(code);
+ if(/^[A-Za-z]{1,40}Error$/.test(error.nativeName||''))parts.push(error.nativeName);
+ if(/^[a-z][a-z-]{0,39}$/.test(error.subphase||''))parts.push(error.subphase);
+ return ' ('+parts.join(' / ')+')';
+}
 function failure(error){
  var code=error&&error.code;
- var message=code==='REPO_CANCELLED'?'Synchronisierung abgebrochen.':code==='REPO_QUOTA'?'Nicht genug Speicher für den neuen Katalog.':
+ if(error&&error.outcome==='uncertain')storageRecovery=true;
+ // Uncertainty takes precedence over the first cause (for example an uncertain REPO_QUOTA).
+ var message=code==='REPO_STORAGE_UNCERTAIN'||error&&error.outcome==='uncertain'?'Ergebnis eines Speichervorgangs ist unbestätigt; Änderungen bleiben bis zur Klärung gesperrt.':
+  code==='REPO_CANCELLED'?'Synchronisierung abgebrochen.':code==='REPO_QUOTA'?'Der Speicher hat einen Schreibvorgang abgelehnt (Quote). Freier Speicher ist nicht messbar.':
   code==='REPO_PLAYER_STOP_FAILED'?'Wiedergabe konnte nicht sicher beendet werden. Der Katalog bleibt erhalten.':
   code==='REPO_SYNC_BUSY'?'Ein anderer Speichervorgang läuft. Bitte erneut versuchen.':
   code==='REPO_IDB_UNAVAILABLE'||code==='REPO_OPEN_FAILED'||code==='REPO_OPEN_BLOCKED'||code==='REPO_OPEN_TIMEOUT'||code==='REPO_OPEN_PENDING'?'Lokaler Speicher ist derzeit nicht verfügbar.':
   code==='REPO_DOWNLOAD_FAILED'||code==='REPO_DOWNLOAD_TIMEOUT'?'Download fehlgeschlagen. Netzwerk und Anbieterzugriff prüfen.':
   'Katalog konnte nicht vollständig geprüft oder gespeichert werden.';
- status(message+(state.catalog?' Der bisherige Katalog bleibt verfügbar.':' Bitte über PLAYLIST ausdrücklich synchronisieren.')+(/^(REPO|CATALOG)_[A-Z_]+$/.test(code||'')?' ('+code+')':''));
+ status(message+(recoveryPending()?' Der gespeicherte Zustand wird geprüft; die Anzeige kann bis dahin veraltet sein.':state.catalog?' Der bisherige Katalog bleibt verfügbar.':' Bitte über PLAYLIST ausdrücklich synchronisieren.')+errorDetail(error));
+}
+// Late native outcomes: the repository re-reads and validates the persisted
+// state and reports it here. A late publication is adopted through the normal
+// sync-success path (no playback restart); a late reset clears browsing
+// without stopping playback or reloading. Unverifiable state stays fenced.
+var storageRecovery=false,recoveryKind=null;
+function recoveryPending(){var d=repository.getStorageDiagnostics&&repository.getStorageDiagnostics();return storageRecovery||!!(d&&(d.recoveryRequired||d.uncertainTransactions));}
+function recoveryRefused(){if(!recoveryPending())return false;status('Ein Speichervorgang ist noch unbestätigt. Änderungen bleiben bis zur Prüfung des gespeicherten Zustands gesperrt.');return true;}
+function clearBrowsing(){
+ clearSearchResults('error');navRevision++;readGeneration++;playIntent++;cancelSearch();resetPaging();seriesView.reset();seriesParents=[];
+ state.catalog=null;state.local=false;state.entries=[];state.selected=null;state.episodeList=null;renderMemory();lastSync();
+}
+function storageReconciled(error,result){
+ if(startupBusy||syncRun||resetInProgress){setTimeout(function(){storageReconciled(error,result);},100);return;}
+ var was=storageRecovery,kind=recoveryKind;storageRecovery=false;recoveryKind=null;
+ if(error){
+  if(integrityProblem(error)){invalidateActiveCatalog(error);return;}
+  storageRecovery=true;recoveryKind=kind;status('Gespeicherter Zustand konnte nicht bestätigt werden; Änderungen bleiben gesperrt. Bitte die App neu starten.'+errorDetail(error));return;
+ }
+ var current=state.catalog?state.catalog.catalogId:null,persisted=result.catalog?result.catalog.catalogId:null;
+ if(!state.local&&!state.catalog&&state.entries.length){if(was)status('Gespeicherter Zustand geprüft. Die aktuelle Xtream-Sitzung bleibt unverändert.');return;}
+ if(persisted&&persisted!==current){
+  adoptCatalog(result.catalog,result.activeUrl,null,kind==='reset'?'Kataloglöschung wurde nicht übernommen; der gespeicherte Katalog bleibt erhalten.':'Speichervorgang nachträglich bestätigt: '+result.catalog.count+' Einträge aktiv.'+(result.warning?' Einstellungsspiegel bitte später prüfen.':''));
+  maintenance();return;
+ }
+ if(!persisted&&(current||kind==='reset')){clearBrowsing();status('Kataloglöschung bestätigt. Playlist-Adresse und Einstellungen bleiben erhalten; bitte ausdrücklich synchronisieren.');
+  // Running playback is kept (no stop, restart or reload); the overlay drops deleted rows.
+  if(playback&&playback.context()&&!sessionMode()){playback.refresh();toast(CATALOG_GONE);}
+  return;}
+ if(was)status(result.outcome==='committed'?'Gespeicherter Zustand geprüft; der angezeigte Katalog ist aktuell.':'Speichervorgang wurde nicht übernommen; der bisherige Katalog bleibt aktiv.');
 }
 function integrityProblem(error){return !!(error&&error.code==='REPO_ACTIVE_INVALID');}
 function invalidateActiveCatalog(error){
@@ -280,7 +319,7 @@ function renderLocal(reconcile,done){
  });
 }
 function render(){if(state.local&&!state.episodeList){renderLocal(false);return;}viewLoading=false;readGeneration+=1;renderMemory();}
-function maintenance(){setTimeout(function(){if(!resetInProgress&&!syncRun&&!xtreamBusy){var h=metrics.begin('startup.background');repository.cleanup(function(e){metrics.end(h,e?'error':'ok');if(e&&e.code!=='REPO_SYNC_BUSY')$('last-sync').textContent+=' · Speicherpflege später erneut versuchen.';});}},0);}
+function maintenance(){setTimeout(function(){if(!resetInProgress&&!syncRun&&!xtreamBusy&&!recoveryPending()){var h=metrics.begin('startup.background');repository.cleanup(function(e){metrics.end(h,e?'error':'ok');if(e&&e.code!=='REPO_SYNC_BUSY')$('last-sync').textContent+=' · Speicherpflege später erneut versuchen.';});}},0);}
 function renderMemory(){
  var focus=focusSnapshot(),h=metrics.begin('dom.update'),entries=state.episodeList||state.entries;
  if(entries!==sessionEntries||sessionType!==state.view){sessionEntries=entries;sessionType=state.view;sessionRows=state.episodeList||entries.filter(function(e){return e.type===state.view;});sessionIndex=window.StreamXListData.session(sessionRows);state.groupId=null;pageAfter=-1;groupAfter=-1;}
@@ -354,11 +393,15 @@ $('reset-yes').addEventListener('click',function(){
  if($('reset-dialog').classList.contains('hidden')||resetInProgress)return;
  dismissReset();
  if(startupBusy||syncRun||xtreamBusy){status('Bitte nach Abschluss der Synchronisierung erneut versuchen. Der Katalog bleibt erhalten.');return;}
- resetInProgress=true;
+ if(recoveryRefused())return;
+ resetInProgress=true;cancelStorageInfo();
  $('operation-dialog').classList.remove('hidden');$('operation-message').textContent='Wiedergabe wird sicher beendet …';$('operation-message').focus();
  cancelGlobalSearchPreparation();endSearchWork('error');cancelSearch();navRevision++;readGeneration++;episodeGeneration++;playIntent++;pendingLocal=null;reading=null;resetPaging();seriesView.reset();readBudget.purge();
  vod.suspend();var stopStarted=Date.now();
- function failReset(code){resetInProgress=false;$('operation-dialog').classList.add('hidden');var message=code==='REPO_PLAYER_STOP_FAILED'?'Wiedergabe konnte nicht sicher beendet werden; der Katalog bleibt erhalten.':'Kataloglöschung fehlgeschlagen; vorhandene Daten und Einstellungen bleiben erhalten.';status(message+' ('+code+')');toast(message);if(state.local)renderLocal(true);}
+ function failReset(code,error){resetInProgress=false;$('operation-dialog').classList.add('hidden');var uncertain=!!(error&&error.outcome==='uncertain');var message=code==='REPO_PLAYER_STOP_FAILED'?'Wiedergabe konnte nicht sicher beendet werden; der Katalog bleibt erhalten.':code==='REPO_SYNC_BUSY'?'Ein anderer Speichervorgang läuft; der Katalog wurde nicht gelöscht.':uncertain?'Ergebnis der Kataloglöschung ist unbestätigt; die Kataloganzeige bleibt bis zur Prüfung leer und Änderungen bleiben gesperrt.':code==='REPO_STORAGE_UNCERTAIN'?'Ein Speichervorgang ist noch unbestätigt; der Katalog wurde nicht gelöscht.':'Kataloglöschung fehlgeschlagen; vorhandene Daten und Einstellungen bleiben erhalten.';
+  // The catalog may already be deleted: never show possibly removed rows as available.
+  if(uncertain){storageRecovery=true;recoveryKind='reset';clearBrowsing();}
+  status(message+(error?errorDetail(error):' ('+code+')'));toast(message);if(state.local)renderLocal(true);}
  function clearCatalog(){
   if(!resetInProgress)return;
   var snapshot=player.snapshot();
@@ -371,24 +414,40 @@ $('reset-yes').addEventListener('click',function(){
   $('operation-message').textContent='Katalogdaten werden entfernt …';
   playback.reset();state.selected=null;
   repository.resetCatalog(function(error){
-   if(error){failReset(error.code||'REPO_STORAGE_FAILED');return;}
+   if(error){failReset(error.code||'REPO_STORAGE_FAILED',error.code?error:null);return;}
    clearSearchResults('error');
    window.location.reload();
   },function(phase){$('operation-message').textContent=phase==='verifying'?'Löschabschluss wird überprüft …':'Katalogdaten werden entfernt …';});
  }
  player.stop();clearCatalog();
 });
+// Storage information: immediate pending text in a dedicated status line,
+// one request at a time, an independent UI deadline and stale-result fencing.
+var storageInfoRun=null,storageInfoToken=0;
+function storageStatus(message){status(message);$('storage-status').textContent=message;}
+function cancelStorageInfo(){storageInfoToken++;var run=storageInfoRun;storageInfoRun=null;if(!run)return;clearTimeout(run.timer);$('storage-status').textContent='Speicherinformationen abgebrochen.';if(run.handle&&run.handle.cancel)run.handle.cancel();}
 $('storage-info').addEventListener('click',function(){
- repository.storageInfo(function(e,v){if(e){failure(e);return;}status('Generationen: '+v.generations+' / Einträge: '+v.entries+' / Gruppen: '+v.groups+' / logische Größe (Schätzung): '+v.bytes+' Bytes / native Quote: unbekannt. '+storageSummary());});
+ if(storageInfoRun){storageStatus('Speicherinformationen werden noch ermittelt …');return;}
+ var token=++storageInfoToken,run={timer:null,handle:null};storageInfoRun=run;
+ storageStatus('Speicherinformationen werden ermittelt …');
+ run.timer=setTimeout(function(){if(storageInfoRun!==run)return;cancelStorageInfo();storageStatus('Speicherinformationen: Zeitlimit erreicht. Bitte später erneut versuchen. '+storageSummary());},25000);
+ run.handle=repository.storageInfo(function(e,v){
+  if(storageInfoRun!==run||token!==storageInfoToken)return;
+  clearTimeout(run.timer);storageInfoRun=null;
+  if(e){failure(e);$('storage-status').textContent=$('settings-status').textContent;return;}
+  var scope=v.complete?' (Schätzung aus '+v.batches+' Leseabschnitten; keine Änderung erkannt, aber keine garantierte Momentaufnahme)':' (unvollständig: '+(v.status==='interrupted'?'Katalog wurde währenddessen geändert':v.status==='deadline'?'Zeitlimit':'abgebrochen')+')';
+  storageStatus('Generationen: '+v.generations+' / Einträge: '+v.entries+' / Gruppen: '+v.groups+' / logische Größe (Schätzung): '+v.bytes+' Bytes'+scope+' / native Quote: unbekannt. '+storageSummary());
+ });
 });
 function openSettings(){if(!$('settings').classList.contains('hidden'))return;settingsReturnFocus=focusSnapshot();if(playback)playback.suspend();$('settings').classList.remove('hidden');$('playlist-url-focus').focus();}
 function closePlayer(){if(playback&&playback.context())playback.navigate('Back');}
-function closeSettings(){if(resetInProgress)return;$('settings').classList.add('hidden');var saved=settingsReturnFocus;if(vod&&vod.visible()){if(saved&&saved.element&&$('vod-controls').contains(saved.element)&&!saved.element.disabled)saved.element.focus();else $('vod-play').focus();return;}if(playback&&playback.context()){if(saved&&!saved.kind&&saved.element&&$('playback-overlay').contains(saved.element)&&!saved.element.disabled)saved.element.focus();else playback.restoreFocus(saved&&saved.key);return;}if(saved&&saved.element&&(!saved.kind||saved.element.streamxKey===saved.key)&&document.documentElement.contains(saved.element)&&!saved.element.disabled&&(saved.element.offsetWidth||saved.element.offsetHeight))saved.element.focus();else if(saved)restoreFocus(saved);else $('settings-btn').focus();}
+function closeSettings(){if(resetInProgress)return;cancelStorageInfo();$('settings').classList.add('hidden');var saved=settingsReturnFocus;if(vod&&vod.visible()){if(saved&&saved.element&&$('vod-controls').contains(saved.element)&&!saved.element.disabled)saved.element.focus();else $('vod-play').focus();return;}if(playback&&playback.context()){if(saved&&!saved.kind&&saved.element&&$('playback-overlay').contains(saved.element)&&!saved.element.disabled)saved.element.focus();else playback.restoreFocus(saved&&saved.key);return;}if(saved&&saved.element&&(!saved.kind||saved.element.streamxKey===saved.key)&&document.documentElement.contains(saved.element)&&!saved.element.disabled&&(saved.element.offsetWidth||saved.element.offsetHeight))saved.element.focus();else if(saved)restoreFocus(saved);else $('settings-btn').focus();}
 function loadPlaylist(){
  if(resetInProgress||startupBusy||syncRun||xtreamBusy){status('Ein Ladevorgang läuft bereits.');return;}
+ if(recoveryRefused())return;
  var url=$('playlist-url').value.trim();if(!url){status('Bitte eine Playlist-URL eingeben.');return;}
  flushSelection();
- var owner={url:url,cancelled:false,job:null};syncRun=owner;syncControls(true);status('Synchronisierung wird vorbereitet…');
+ var owner={url:url,cancelled:false,job:null};cancelStorageInfo();syncRun=owner;syncControls(true);status('Synchronisierung wird vorbereitet…');
  owner.job=repository.sync({sourceUrl:url,load:function(done){
   var downloadMeasure=metrics.begin('playlist.request');metrics.end(downloadMeasure,'ok',{requests:1});
   fetch(url).then(function(r){if(owner!==syncRun||owner.cancelled)return;if(!r.ok)throw new Error('DOWNLOAD_FAILED');return r.text();}).then(function(text){if(owner===syncRun&&!owner.cancelled)done(null,text);}).catch(function(){if(owner===syncRun&&!owner.cancelled)done({code:'REPO_DOWNLOAD_FAILED'});});
@@ -405,18 +464,24 @@ function loadPlaylist(){
   }attempt();
  }},function(e,result){
   if(syncRun!==owner)return;syncRun=null;syncControls(false);
-  if(e){if(integrityProblem(e))invalidateActiveCatalog(e);else failure(e);maintenance();return;}
+  if(e){if(e.outcome==='uncertain')recoveryKind='sync';if(integrityProblem(e))invalidateActiveCatalog(e);else failure(e);maintenance();return;}
+  adoptCatalog(result.catalog,url,result.prepared,'Synchronisiert: '+result.catalog.count+' Einträge.'+(result.warning?' Katalog gespeichert; Einstellungsspiegel oder Speicherpflege bitte später prüfen.':''));
+  maintenance();
+ });
+}
+// Shared by sync success and late-commit reconciliation: clears search and the
+// derived series index, keeps playback running (refresh only) and reconciles
+// navigation, selection and focus against the newly active catalog.
+function adoptCatalog(catalog,url,prepared,message){
   clearSearchResults('error');seriesView.reset();seriesParents=[];
   blockedCatalogId=null;
   afterExplicitReset=false;
-  state.activeUrl=url;state.catalog=result.catalog;state.entries=[];sessionEntries=null;sessionRows=[];sessionIndex=null;sessionType=null;resetPaging();state.local=true;readGeneration+=1;
+  state.activeUrl=url;state.catalog=catalog;state.entries=[];sessionEntries=null;sessionRows=[];sessionIndex=null;sessionType=null;resetPaging();state.local=true;readGeneration+=1;
   if($('playlist-url').value.trim()===url)$('playlist-url').value=state.activeUrl;
-  lastSync();status('Synchronisiert: '+result.catalog.count+' Einträge.'+(result.warning?' Katalog gespeichert; Einstellungsspiegel oder Speicherpflege bitte später prüfen.':''));
+  lastSync();status(message);
   if(playback)playback.refresh();
   function rememberGroup(error){if(!error&&state.view==='live'&&state.groupId&&(!playback.context()||liveGroup===state.groupId)){liveGroup=state.groupId;repository.setLiveGroup(liveGroup,function(prefError){if(prefError)status('Katalog gespeichert; Gruppenauswahl konnte nicht gespeichert werden.');});}}
-  try{if(state.view==='series'&&!state.episodeList)restoreSeriesAfterSync(rememberGroup);else if(!state.episodeList&&result.prepared&&currentIntent(result.prepared)){applySnapshot(result.prepared);rememberGroup(null);}else if(!state.episodeList)renderLocal(true,rememberGroup);}catch(ignore){status('Katalog gespeichert; Ansicht bitte über die Bereichsauswahl erneut öffnen.');}
-  maintenance();
- });
+  try{if(state.view==='series'&&!state.episodeList)restoreSeriesAfterSync(rememberGroup);else if(!state.episodeList&&prepared&&currentIntent(prepared)){applySnapshot(prepared);rememberGroup(null);}else if(!state.episodeList)renderLocal(true,rememberGroup);}catch(ignore){status('Katalog gespeichert; Ansicht bitte über die Bereichsauswahl erneut öffnen.');}
 }
 function restoreSeriesAfterSync(done){
  var revision=navRevision,id=state.catalog.catalogId,claim=focusSnapshot();seriesView.reset();seriesParents=[];
@@ -550,7 +615,8 @@ $('search-clear').addEventListener('click',function(){if(resetInProgress)return;
 $('close-player').addEventListener('click',closePlayer);
 function leaveEpisodes(){if(state.local&&state.view==='series'&&seriesView.depth()){var parent=seriesParents.pop();resetPaging();seriesView.back();navRevision++;pageBackward=false;pageAfter=parent?parent.after:-1;groupAfter=parent?parent.groupAfter:-1;pendingFocus={kind:'item',last:false,key:parent&&parent.focus.key};renderLocal(false,function(){if(!seriesView.depth())scheduleGlobalSearchPreparation(0);});return;}resetPaging();navRevision+=1;state.episodeList=null;sessionEntries=null;restoreEpisode=episodeReturn;episodeReturn=null;pageBackward=false;render();}
 $('series-back').addEventListener('click',leaveEpisodes);
-function storageSummary(){var d=repository.getStorageDiagnostics?repository.getStorageDiagnostics():null;return d?'Speicher: '+d.phase+' / '+d.code+' / Fehlerphase: '+(d.failurePhase||'–')+' / entfernte Generationen: '+d.removedGenerations+' / entfernte Datensaetze: '+d.removedRecords+' / Bereinigung offen: '+d.cleanupIncomplete+'\nNative Quote / Belegung / RAM: unbekannt / unbekannt / unbekannt':'Speicherdiagnose: unbekannt';}
+function failureText(f){return f?f.code+(f.nativeName?' / '+f.nativeName:'')+(f.subphase?' / '+f.subphase:'')+(f.store?' / '+f.store:'')+(f.elapsedMs!==null&&f.elapsedMs!==undefined?' / '+f.elapsedMs+' ms':'')+(f.outcome?' / '+f.outcome:''):'–';}
+function storageSummary(){var d=repository.getStorageDiagnostics?repository.getStorageDiagnostics():null;return d?'Speicher: '+d.phase+' / '+d.code+' / Fehlerphase: '+(d.failurePhase||'–')+' / Fehler: '+failureText(d.failure)+' / Bereinigungsfehler: '+failureText(d.cleanupFailure)+' / Lease-Freigabe: '+(d.leaseReleased===null||d.leaseReleased===undefined?'–':d.leaseReleased?'ok':'fehlgeschlagen '+failureText(d.releaseFailure))+' / entfernte Generationen: '+d.removedGenerations+' / entfernte Datensaetze: '+d.removedRecords+' / Bereinigung offen: '+d.cleanupIncomplete+(d.uncertainTransactions?' / unbestätigte Transaktionen: '+d.uncertainTransactions:'')+'\nNative Quote / Belegung / RAM: unbekannt / unbekannt / unbekannt':'Speicherdiagnose: unbekannt';}
 function renderMetrics(){var p=playback.stats(),media=player.getInfo();$('metrics-panel').textContent=window.StreamXMetrics.describe(metrics.snapshot(),logos.stats(),{nodes:document.querySelectorAll('*').length,rows:itemList.stats().nodes+p.items.nodes,groups:groupList.stats().nodes+p.groups.nodes})+'\n'+window.StreamXBoot.describe()+'\nAVPlay: '+media.state+' / '+(media.code||'OK')+' / Lauf '+media.run+' / Versuch '+(media.attempt+1)+'\nPrepare / erster Fortschritt (ms, kein Bildnachweis): '+media.prepareMs+' / '+media.firstProgressMs+'\nPosition / Dauer (ms, null=unbekannt): '+media.positionMs+' / '+media.durationMs+'\nVideo / Audio: '+media.videoCodec+' / '+media.audioCodec+' / '+media.width+' x '+media.height+'\nNative Operation offen: '+media.busy+' / neueste Auswahl wartet: '+media.pending+'\n'+storageSummary();}
 $('metrics-btn').addEventListener('click',function(){$('metrics-panel').classList.toggle('hidden');if(!$('metrics-panel').classList.contains('hidden')){renderMetrics();$('metrics-panel').focus();}});
 $('search').addEventListener('input',function(){lastUserActivity=Date.now();});
@@ -639,7 +705,10 @@ function remoteContext(){
  return 'tabs';
 }
 function modalMove(direction){if(!$('reset-dialog').classList.contains('hidden')){(direction==='ArrowDown'||direction==='ArrowRight'?$('reset-yes'):$('reset-no')).focus();return;}var controls=Array.prototype.slice.call($('settings').querySelectorAll('button:not([disabled]),input:not([disabled]),#metrics-panel')).filter(function(el){return el.offsetWidth||el.offsetHeight;}),at=controls.indexOf(document.activeElement),step=direction==='ArrowUp'||direction==='ArrowLeft'?-1:1;var target=controls[Math.max(0,Math.min(controls.length-1,at+step))];if(target)target.focus();}
-var playbackSession=null;
+var playbackSession=null,CATALOG_GONE='Kein lokaler Katalog. Die laufende Wiedergabe bleibt aktiv; Senderliste erst nach erneuter Synchronisierung.';
+// After a confirmed late reset, catalog-backed overlay reads must not touch the deleted catalog.
+function catalogGone(){return !sessionMode()&&!state.catalog;}
+function goneError(){return {code:'REPO_ACTIVE_MISSING'};}
 function sessionEntry(v){var e=Object.create(v.entry);e.sequence=v.sequence;e.stableId='session-live-'+v.sequence;e.groupId=v.entry.group||'Ohne Kategorie';return e;}
 function sessionMode(){var current=playback&&playback.current();return current&&current.session;}
 function readPlayback(request,cb){
@@ -649,6 +718,7 @@ function readPlayback(request,cb){
   if(request.kind==='groups')cb(null,playbackSession.index.groupWindow(anchor,request.direction,50));
   else {var page=playbackSession.index.query(request.groupId,'',anchor,request.direction,100);cb(null,{items:page.items.map(sessionEntry),nextAnchor:page.after,done:page.done,scanned:page.scanned});}return;
  }
+ if(catalogGone()){cb(goneError());return;}
  dataSource.readWindow(playbackWindow(request),cb);
 }
 function playbackWindow(request){return {kind:request.kind,type:'live',catalogId:state.catalog&&state.catalog.catalogId,groupId:request.groupId,anchorSequence:request.anchor!==null&&request.anchor<0?null:request.anchor,direction:request.direction,limit:request.kind==='groups'?50:100,scanLimit:1000};}
@@ -656,13 +726,13 @@ playback=window.StreamXPlayback.create({doc:document,video:video,player:player,v
  elements:{app:$('app'),panel:$('player-panel'),root:$('playback-overlay'),sender:$('overlay-sender'),group:$('overlay-group'),items:$('overlay-items'),groups:$('overlay-groups'),label:$('overlay-label'),status:$('overlay-status'),close:$('overlay-close'),settings:$('overlay-settings'),prev:$('overlay-prev'),next:$('overlay-next'),info:$('playback-info'),details:$('playback-details')},
  settings:openSettings,modalActive:function(){return !$('settings').classList.contains('hidden')||!$('playback-error').classList.contains('hidden');},
  item:function(){return itemButton(null,0,true);},bindItem:bindItem,bindGroup:bindGroup,releaseLogo:releaseLogo,clearLogos:clearLogoContext,describe:describe,message:toast,
- play:function(entry,resumeAt){if(vod)vod.suspend();if(entry.catalogId||entry.type!=='live')playbackSession=null;else if(!playbackSession&&state.view==='live'&&sessionIndex)playbackSession={index:sessionIndex,rows:sessionRows};startVideo(entry,resumeAt);},
- leave:leavePlayback,read:readPlayback,prefetch:function(request){if(!sessionMode()&&!syncRun)dataSource.prefetch('readWindow',playbackWindow(request));},
- chooseGroup:function(id){if(!sessionMode()){liveGroup=id;repository.setLiveGroup(id,function(e){if(e)status('Gruppenauswahl konnte nicht gespeichert werden.');});selectionPending={catalogId:state.catalog.catalogId,type:'live',groupId:id,sequence:null,level:'entry',season:null};flushSelection();}},
- group:function(id,cb){if(sessionMode())cb(null,playbackSession&&playbackSession.index.getGroup(id));else dataSource.getGroup({type:'live',groupId:id},cb);},
- lookup:function(entry,cb){if(sessionMode()){var e=playbackSession&&playbackSession.rows[entry.sequence];cb(null,e&&e.url===entry.url?sessionEntry({entry:e,sequence:entry.sequence}):null);}else dataSource.getById({stableId:entry.stableId},cb);},
- adjacent:function(current,direction,cb){if(current.session){if(!playbackSession){cb({code:'REPO_ANCHOR_INVALID'});return;}var page=playbackSession.index.query(current.groupId,'',current.entry.sequence,direction,1);cb(null,{item:page.items.length?sessionEntry(page.items[0]):null});}else dataSource.getAdjacent({type:'live',groupId:current.groupId,stableId:current.entry.stableId,direction:direction},cb);},
-  position:function(current,cb,need){if(current.session)cb(null,playbackSession&&playbackSession.index.position(current.groupId,current.entry.sequence));else dataSource.getPosition({type:current.type,groupId:current.groupId,stableId:current.entry.stableId},cb,need);},
+ play:function(entry,resumeAt){if(entry.catalogId&&!state.catalog){toast(CATALOG_GONE);return;}if(vod)vod.suspend();if(entry.catalogId||entry.type!=='live')playbackSession=null;else if(!playbackSession&&state.view==='live'&&sessionIndex)playbackSession={index:sessionIndex,rows:sessionRows};startVideo(entry,resumeAt);},
+ leave:leavePlayback,read:readPlayback,prefetch:function(request){if(!sessionMode()&&!syncRun&&!catalogGone())dataSource.prefetch('readWindow',playbackWindow(request));},
+ chooseGroup:function(id){if(!sessionMode()&&state.catalog){liveGroup=id;repository.setLiveGroup(id,function(e){if(e)status('Gruppenauswahl konnte nicht gespeichert werden.');});selectionPending={catalogId:state.catalog.catalogId,type:'live',groupId:id,sequence:null,level:'entry',season:null};flushSelection();}},
+ group:function(id,cb){if(sessionMode())cb(null,playbackSession&&playbackSession.index.getGroup(id));else if(catalogGone())cb(goneError());else dataSource.getGroup({type:'live',groupId:id},cb);},
+ lookup:function(entry,cb){if(sessionMode()){var e=playbackSession&&playbackSession.rows[entry.sequence];cb(null,e&&e.url===entry.url?sessionEntry({entry:e,sequence:entry.sequence}):null);}else if(catalogGone())cb(goneError());else dataSource.getById({stableId:entry.stableId},cb);},
+ adjacent:function(current,direction,cb){if(current.session){if(!playbackSession){cb({code:'REPO_ANCHOR_INVALID'});return;}var page=playbackSession.index.query(current.groupId,'',current.entry.sequence,direction,1);cb(null,{item:page.items.length?sessionEntry(page.items[0]):null});}else if(catalogGone())cb(goneError());else dataSource.getAdjacent({type:'live',groupId:current.groupId,stableId:current.entry.stableId,direction:direction},cb);},
+  position:function(current,cb,need){if(current.session)cb(null,playbackSession&&playbackSession.index.position(current.groupId,current.entry.sequence));else if(catalogGone())cb(goneError());else dataSource.getPosition({type:current.type,groupId:current.groupId,stableId:current.entry.stableId},cb,need);},
   cancelPosition:function(){readBudget.purge();}
 });
 vod=window.StreamXVod.create({doc:document,player:player,surface:video,message:toast,settings:openSettings,
