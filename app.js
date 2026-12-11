@@ -31,7 +31,7 @@ function measuredReady(){
 function toast(message){var el=$('toast');el.textContent=message;el.classList.add('show');if(toastTimer!==null)clearTimeout(toastTimer);toastTimer=setTimeout(function(){toastTimer=null;el.classList.remove('show');},2600);}
 function beginLoad(){loadGeneration+=1;return loadGeneration;}
 function requireCurrentLoad(generation){if(generation!==loadGeneration)throw new Error('PLAYLIST_CANCELLED');}
-var repository=window.StreamXRepository.create({metrics:metrics,digest:window.StreamXResume.digest,seriesInfo:window.StreamXSeries.episode,mirror:{
+var repository=window.StreamXRepository.create({metrics:metrics,digest:window.StreamXResume.digest,seriesInfo:window.StreamXSeries.episode,onReconciled:function(e,r){storageReconciled(e,r);},mirror:{
  getItem:function(key){return localStorage.getItem(key);},setItem:function(key,value){localStorage.setItem(key,value);}
 }});
 dataSource=window.StreamXListData.create(repository,readBudget);
@@ -141,14 +141,43 @@ function errorDetail(error){
 }
 function failure(error){
  var code=error&&error.code;
- var message=code==='REPO_CANCELLED'?'Synchronisierung abgebrochen.':code==='REPO_QUOTA'?'Der Speicher hat einen Schreibvorgang abgelehnt (Quote). Freier Speicher ist nicht messbar.':
-  code==='REPO_STORAGE_UNCERTAIN'||error&&error.outcome==='uncertain'?'Ergebnis eines Speichervorgangs ist unbestätigt; Änderungen bleiben bis zur Klärung gesperrt.':
+ if(error&&error.outcome==='uncertain')storageRecovery=true;
+ // Uncertainty takes precedence over the first cause (for example an uncertain REPO_QUOTA).
+ var message=code==='REPO_STORAGE_UNCERTAIN'||error&&error.outcome==='uncertain'?'Ergebnis eines Speichervorgangs ist unbestätigt; Änderungen bleiben bis zur Klärung gesperrt.':
+  code==='REPO_CANCELLED'?'Synchronisierung abgebrochen.':code==='REPO_QUOTA'?'Der Speicher hat einen Schreibvorgang abgelehnt (Quote). Freier Speicher ist nicht messbar.':
   code==='REPO_PLAYER_STOP_FAILED'?'Wiedergabe konnte nicht sicher beendet werden. Der Katalog bleibt erhalten.':
   code==='REPO_SYNC_BUSY'?'Ein anderer Speichervorgang läuft. Bitte erneut versuchen.':
   code==='REPO_IDB_UNAVAILABLE'||code==='REPO_OPEN_FAILED'||code==='REPO_OPEN_BLOCKED'||code==='REPO_OPEN_TIMEOUT'||code==='REPO_OPEN_PENDING'?'Lokaler Speicher ist derzeit nicht verfügbar.':
   code==='REPO_DOWNLOAD_FAILED'||code==='REPO_DOWNLOAD_TIMEOUT'?'Download fehlgeschlagen. Netzwerk und Anbieterzugriff prüfen.':
   'Katalog konnte nicht vollständig geprüft oder gespeichert werden.';
- status(message+(state.catalog?' Der bisherige Katalog bleibt verfügbar.':' Bitte über PLAYLIST ausdrücklich synchronisieren.')+errorDetail(error));
+ status(message+(recoveryPending()?' Der gespeicherte Zustand wird geprüft; die Anzeige kann bis dahin veraltet sein.':state.catalog?' Der bisherige Katalog bleibt verfügbar.':' Bitte über PLAYLIST ausdrücklich synchronisieren.')+errorDetail(error));
+}
+// Late native outcomes: the repository re-reads and validates the persisted
+// state and reports it here. A late publication is adopted through the normal
+// sync-success path (no playback restart); a late reset clears browsing
+// without stopping playback or reloading. Unverifiable state stays fenced.
+var storageRecovery=false,recoveryKind=null;
+function recoveryPending(){var d=repository.getStorageDiagnostics&&repository.getStorageDiagnostics();return storageRecovery||!!(d&&(d.recoveryRequired||d.uncertainTransactions));}
+function recoveryRefused(){if(!recoveryPending())return false;status('Ein Speichervorgang ist noch unbestätigt. Änderungen bleiben bis zur Prüfung des gespeicherten Zustands gesperrt.');return true;}
+function clearBrowsing(){
+ clearSearchResults('error');navRevision++;readGeneration++;playIntent++;cancelSearch();resetPaging();seriesView.reset();seriesParents=[];
+ state.catalog=null;state.local=false;state.entries=[];state.selected=null;state.episodeList=null;renderMemory();lastSync();
+}
+function storageReconciled(error,result){
+ if(startupBusy||syncRun||resetInProgress){setTimeout(function(){storageReconciled(error,result);},100);return;}
+ var was=storageRecovery,kind=recoveryKind;storageRecovery=false;recoveryKind=null;
+ if(error){
+  if(integrityProblem(error)){invalidateActiveCatalog(error);return;}
+  storageRecovery=true;recoveryKind=kind;status('Gespeicherter Zustand konnte nicht bestätigt werden; Änderungen bleiben gesperrt. Bitte die App neu starten.'+errorDetail(error));return;
+ }
+ var current=state.catalog?state.catalog.catalogId:null,persisted=result.catalog?result.catalog.catalogId:null;
+ if(!state.local&&!state.catalog&&state.entries.length){if(was)status('Gespeicherter Zustand geprüft. Die aktuelle Xtream-Sitzung bleibt unverändert.');return;}
+ if(persisted&&persisted!==current){
+  adoptCatalog(result.catalog,result.activeUrl,null,kind==='reset'?'Kataloglöschung wurde nicht übernommen; der gespeicherte Katalog bleibt erhalten.':'Speichervorgang nachträglich bestätigt: '+result.catalog.count+' Einträge aktiv.'+(result.warning?' Einstellungsspiegel bitte später prüfen.':''));
+  maintenance();return;
+ }
+ if(!persisted&&(current||kind==='reset')){clearBrowsing();status('Kataloglöschung bestätigt. Playlist-Adresse und Einstellungen bleiben erhalten; bitte ausdrücklich synchronisieren.');return;}
+ if(was)status(result.outcome==='committed'?'Gespeicherter Zustand geprüft; der angezeigte Katalog ist aktuell.':'Speichervorgang wurde nicht übernommen; der bisherige Katalog bleibt aktiv.');
 }
 function integrityProblem(error){return !!(error&&error.code==='REPO_ACTIVE_INVALID');}
 function invalidateActiveCatalog(error){
@@ -287,7 +316,7 @@ function renderLocal(reconcile,done){
  });
 }
 function render(){if(state.local&&!state.episodeList){renderLocal(false);return;}viewLoading=false;readGeneration+=1;renderMemory();}
-function maintenance(){setTimeout(function(){if(!resetInProgress&&!syncRun&&!xtreamBusy){var h=metrics.begin('startup.background');repository.cleanup(function(e){metrics.end(h,e?'error':'ok');if(e&&e.code!=='REPO_SYNC_BUSY')$('last-sync').textContent+=' · Speicherpflege später erneut versuchen.';});}},0);}
+function maintenance(){setTimeout(function(){if(!resetInProgress&&!syncRun&&!xtreamBusy&&!recoveryPending()){var h=metrics.begin('startup.background');repository.cleanup(function(e){metrics.end(h,e?'error':'ok');if(e&&e.code!=='REPO_SYNC_BUSY')$('last-sync').textContent+=' · Speicherpflege später erneut versuchen.';});}},0);}
 function renderMemory(){
  var focus=focusSnapshot(),h=metrics.begin('dom.update'),entries=state.episodeList||state.entries;
  if(entries!==sessionEntries||sessionType!==state.view){sessionEntries=entries;sessionType=state.view;sessionRows=state.episodeList||entries.filter(function(e){return e.type===state.view;});sessionIndex=window.StreamXListData.session(sessionRows);state.groupId=null;pageAfter=-1;groupAfter=-1;}
@@ -361,11 +390,15 @@ $('reset-yes').addEventListener('click',function(){
  if($('reset-dialog').classList.contains('hidden')||resetInProgress)return;
  dismissReset();
  if(startupBusy||syncRun||xtreamBusy){status('Bitte nach Abschluss der Synchronisierung erneut versuchen. Der Katalog bleibt erhalten.');return;}
+ if(recoveryRefused())return;
  resetInProgress=true;cancelStorageInfo();
  $('operation-dialog').classList.remove('hidden');$('operation-message').textContent='Wiedergabe wird sicher beendet …';$('operation-message').focus();
  cancelGlobalSearchPreparation();endSearchWork('error');cancelSearch();navRevision++;readGeneration++;episodeGeneration++;playIntent++;pendingLocal=null;reading=null;resetPaging();seriesView.reset();readBudget.purge();
  vod.suspend();var stopStarted=Date.now();
- function failReset(code,error){resetInProgress=false;$('operation-dialog').classList.add('hidden');var message=code==='REPO_PLAYER_STOP_FAILED'?'Wiedergabe konnte nicht sicher beendet werden; der Katalog bleibt erhalten.':code==='REPO_SYNC_BUSY'?'Ein anderer Speichervorgang läuft; der Katalog wurde nicht gelöscht.':code==='REPO_STORAGE_UNCERTAIN'||error&&error.outcome==='uncertain'?'Ergebnis der Kataloglöschung ist unbestätigt; Änderungen bleiben gesperrt. App neu starten, um den Zustand zu prüfen.':'Kataloglöschung fehlgeschlagen; vorhandene Daten und Einstellungen bleiben erhalten.';status(message+(error?errorDetail(error):' ('+code+')'));toast(message);if(state.local)renderLocal(true);}
+ function failReset(code,error){resetInProgress=false;$('operation-dialog').classList.add('hidden');var uncertain=!!(error&&error.outcome==='uncertain');var message=code==='REPO_PLAYER_STOP_FAILED'?'Wiedergabe konnte nicht sicher beendet werden; der Katalog bleibt erhalten.':code==='REPO_SYNC_BUSY'?'Ein anderer Speichervorgang läuft; der Katalog wurde nicht gelöscht.':uncertain?'Ergebnis der Kataloglöschung ist unbestätigt; die Kataloganzeige bleibt bis zur Prüfung leer und Änderungen bleiben gesperrt.':code==='REPO_STORAGE_UNCERTAIN'?'Ein Speichervorgang ist noch unbestätigt; der Katalog wurde nicht gelöscht.':'Kataloglöschung fehlgeschlagen; vorhandene Daten und Einstellungen bleiben erhalten.';
+  // The catalog may already be deleted: never show possibly removed rows as available.
+  if(uncertain){storageRecovery=true;recoveryKind='reset';clearBrowsing();}
+  status(message+(error?errorDetail(error):' ('+code+')'));toast(message);if(state.local)renderLocal(true);}
  function clearCatalog(){
   if(!resetInProgress)return;
   var snapshot=player.snapshot();
@@ -389,7 +422,7 @@ $('reset-yes').addEventListener('click',function(){
 // one request at a time, an independent UI deadline and stale-result fencing.
 var storageInfoRun=null,storageInfoToken=0;
 function storageStatus(message){status(message);$('storage-status').textContent=message;}
-function cancelStorageInfo(){storageInfoToken++;var run=storageInfoRun;storageInfoRun=null;if(!run)return;clearTimeout(run.timer);if(run.handle&&run.handle.cancel)run.handle.cancel();}
+function cancelStorageInfo(){storageInfoToken++;var run=storageInfoRun;storageInfoRun=null;if(!run)return;clearTimeout(run.timer);$('storage-status').textContent='Speicherinformationen abgebrochen.';if(run.handle&&run.handle.cancel)run.handle.cancel();}
 $('storage-info').addEventListener('click',function(){
  if(storageInfoRun){storageStatus('Speicherinformationen werden noch ermittelt …');return;}
  var token=++storageInfoToken,run={timer:null,handle:null};storageInfoRun=run;
@@ -399,7 +432,7 @@ $('storage-info').addEventListener('click',function(){
   if(storageInfoRun!==run||token!==storageInfoToken)return;
   clearTimeout(run.timer);storageInfoRun=null;
   if(e){failure(e);$('storage-status').textContent=$('settings-status').textContent;return;}
-  var scope=v.complete?'':' (unvollständig: '+(v.status==='interrupted'?'Katalog wurde währenddessen geändert':v.status==='deadline'?'Zeitlimit':'abgebrochen')+')';
+  var scope=v.complete?' (Schätzung aus '+v.batches+' Leseabschnitten; keine Änderung erkannt, aber keine garantierte Momentaufnahme)':' (unvollständig: '+(v.status==='interrupted'?'Katalog wurde währenddessen geändert':v.status==='deadline'?'Zeitlimit':'abgebrochen')+')';
   storageStatus('Generationen: '+v.generations+' / Einträge: '+v.entries+' / Gruppen: '+v.groups+' / logische Größe (Schätzung): '+v.bytes+' Bytes'+scope+' / native Quote: unbekannt. '+storageSummary());
  });
 });
@@ -408,6 +441,7 @@ function closePlayer(){if(playback&&playback.context())playback.navigate('Back')
 function closeSettings(){if(resetInProgress)return;cancelStorageInfo();$('settings').classList.add('hidden');var saved=settingsReturnFocus;if(vod&&vod.visible()){if(saved&&saved.element&&$('vod-controls').contains(saved.element)&&!saved.element.disabled)saved.element.focus();else $('vod-play').focus();return;}if(playback&&playback.context()){if(saved&&!saved.kind&&saved.element&&$('playback-overlay').contains(saved.element)&&!saved.element.disabled)saved.element.focus();else playback.restoreFocus(saved&&saved.key);return;}if(saved&&saved.element&&(!saved.kind||saved.element.streamxKey===saved.key)&&document.documentElement.contains(saved.element)&&!saved.element.disabled&&(saved.element.offsetWidth||saved.element.offsetHeight))saved.element.focus();else if(saved)restoreFocus(saved);else $('settings-btn').focus();}
 function loadPlaylist(){
  if(resetInProgress||startupBusy||syncRun||xtreamBusy){status('Ein Ladevorgang läuft bereits.');return;}
+ if(recoveryRefused())return;
  var url=$('playlist-url').value.trim();if(!url){status('Bitte eine Playlist-URL eingeben.');return;}
  flushSelection();
  var owner={url:url,cancelled:false,job:null};cancelStorageInfo();syncRun=owner;syncControls(true);status('Synchronisierung wird vorbereitet…');
@@ -427,18 +461,24 @@ function loadPlaylist(){
   }attempt();
  }},function(e,result){
   if(syncRun!==owner)return;syncRun=null;syncControls(false);
-  if(e){if(integrityProblem(e))invalidateActiveCatalog(e);else failure(e);maintenance();return;}
+  if(e){if(e.outcome==='uncertain')recoveryKind='sync';if(integrityProblem(e))invalidateActiveCatalog(e);else failure(e);maintenance();return;}
+  adoptCatalog(result.catalog,url,result.prepared,'Synchronisiert: '+result.catalog.count+' Einträge.'+(result.warning?' Katalog gespeichert; Einstellungsspiegel oder Speicherpflege bitte später prüfen.':''));
+  maintenance();
+ });
+}
+// Shared by sync success and late-commit reconciliation: clears search and the
+// derived series index, keeps playback running (refresh only) and reconciles
+// navigation, selection and focus against the newly active catalog.
+function adoptCatalog(catalog,url,prepared,message){
   clearSearchResults('error');seriesView.reset();seriesParents=[];
   blockedCatalogId=null;
   afterExplicitReset=false;
-  state.activeUrl=url;state.catalog=result.catalog;state.entries=[];sessionEntries=null;sessionRows=[];sessionIndex=null;sessionType=null;resetPaging();state.local=true;readGeneration+=1;
+  state.activeUrl=url;state.catalog=catalog;state.entries=[];sessionEntries=null;sessionRows=[];sessionIndex=null;sessionType=null;resetPaging();state.local=true;readGeneration+=1;
   if($('playlist-url').value.trim()===url)$('playlist-url').value=state.activeUrl;
-  lastSync();status('Synchronisiert: '+result.catalog.count+' Einträge.'+(result.warning?' Katalog gespeichert; Einstellungsspiegel oder Speicherpflege bitte später prüfen.':''));
+  lastSync();status(message);
   if(playback)playback.refresh();
   function rememberGroup(error){if(!error&&state.view==='live'&&state.groupId&&(!playback.context()||liveGroup===state.groupId)){liveGroup=state.groupId;repository.setLiveGroup(liveGroup,function(prefError){if(prefError)status('Katalog gespeichert; Gruppenauswahl konnte nicht gespeichert werden.');});}}
-  try{if(state.view==='series'&&!state.episodeList)restoreSeriesAfterSync(rememberGroup);else if(!state.episodeList&&result.prepared&&currentIntent(result.prepared)){applySnapshot(result.prepared);rememberGroup(null);}else if(!state.episodeList)renderLocal(true,rememberGroup);}catch(ignore){status('Katalog gespeichert; Ansicht bitte über die Bereichsauswahl erneut öffnen.');}
-  maintenance();
- });
+  try{if(state.view==='series'&&!state.episodeList)restoreSeriesAfterSync(rememberGroup);else if(!state.episodeList&&prepared&&currentIntent(prepared)){applySnapshot(prepared);rememberGroup(null);}else if(!state.episodeList)renderLocal(true,rememberGroup);}catch(ignore){status('Katalog gespeichert; Ansicht bitte über die Bereichsauswahl erneut öffnen.');}
 }
 function restoreSeriesAfterSync(done){
  var revision=navRevision,id=state.catalog.catalogId,claim=focusSnapshot();seriesView.reset();seriesParents=[];
