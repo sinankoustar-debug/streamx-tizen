@@ -1,0 +1,16 @@
+# StreamX 1.3.5 – Catalog performance plan
+
+Status: proposed; begin implementation after 1.3.4 device acceptance. Baseline findings from a85e943f5590d5fe5aca47f2c5f0f6253283f95b. Read AGENTS.md and STREAMX-PERFORMANCE-PLAN.md. Owner requests maximum 50 displayed channels/movies/series to speed list loading, especially series.
+
+## Findings and scope
+catalog-browser.js already queries groups at 50 and contents at 100; app.js also uses 100 in content navigation and live playback windows. Inspect actual DOM pooling, list-data, series-view/index, cache and image loader before changing; query size is not DOM node count. 1.3.3 release notes confirm full derived series index gates series-title results (250-record index reads); merely reducing page size may not fix delay. Preserve independent 50-record startup audit and bulk/index operation sizes unless measured justification.
+
+## Stages
+1. Measure baseline first usable list, first series title, full index, first search, navigation latency, DOM row count, database reads and image requests on synthetic 2k/10k/50k/200k catalogs; separate host from actual TV. Compare identical workloads and data.
+2. Set one shared UI window cap of 50 content rows per list for live, movies, series and related navigation/overlay where applicable. Bound DOM row pool and first page to 50; no total catalog cap. Review forward/backward anchors, final/empty pages, group/search/restore, focus and selection identity. Keep all records searchable and playable; no extra user paging action. Adjust search-cache limits intentionally, not by blind global replacement.
+3. Profile series index gate. Design progressive first-title availability with correct deduplication, ordering and complete search semantics; if first results are provisional clearly label them. Do not silently drop later matching episodes or titles. Lazy materialization of seasons/episodes; cancel stale index work on navigation/generation changes, yield to input. Preserve saved series hierarchy and full result correctness. If progressive design requires schema change, stop for review.
+4. Inspect existing lazy artwork handling and improve only measured bottlenecks; bound concurrent image loads, cancel stale work, preserve focus.
+5. Regression test forward/backward across 49/50/51/100/101 boundaries, large catalogs, empty groups, search, restore, overlays, focus, delayed responses, cancellation and generation swaps. Measure row count <=50 per relevant list (exclude non-content UI). Compare before/after host medians and ranges; no fabricated target-device timings.
+
+## Constraints and acceptance
+Dependency-free ES5/Tizen 4.0; preserve app/package IDs, schema unless approved, AVPlay, resume, manual-only refresh after bootstrap, atomic sync, existing startup restore (Live TV fallback, per AGENTS.md). No autoplay on area changes. No credentials in tests. No Phase 3. Run full validation; signed WGT and owner TV checks are separate. TV gate: all lists accessible beyond row 50, smooth navigation, correct focus, full search, visibly faster series first-list readiness measured before/after, no playback regression or storage regression. Rollback point: accepted 1.3.4 source commit, to be recorded before work. Do not bump version or implement in this planning task.
