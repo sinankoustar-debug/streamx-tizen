@@ -1,6 +1,7 @@
-# Instructions for Codex
+# Instructions for GitHub Copilot
 
-Before changing StreamX, read `docs/STREAMX-PERFORMANCE-PLAN.md`.
+Before changing StreamX, read `docs/STREAMX-PERFORMANCE-PLAN.md` and follow the
+[repository workflow](docs/STREAMX-REPOSITORY-WORKFLOW.md).
 
 ## Project constraints
 
