@@ -118,7 +118,7 @@ test('AVPlay: production wiring has one native surface, system API and no HTML5 
  const html=fs.readFileSync('index.html','utf8'),app=fs.readFileSync('app.js','utf8'),ui=fs.readFileSync('js/playback-ui.js','utf8'),native=fs.readFileSync('js/player-avplay.js','utf8');
  assert(!/<video\b/.test(html));assert.equal((html.match(/application\/avplayer/g)||[]).length,1);assert(html.includes('$WEBAPIS/webapis/webapis.js'));
  assert(!/video\.(?:play|pause|load|src|currentTime|duration|seekable)/.test(app+ui));assert(!/setStreamingProperty\(/.test(native));
- assert(fs.readFileSync('config.xml','utf8').includes('version="1.3.3"'));
+ assert(fs.readFileSync('config.xml','utf8').includes('version="1.3.4"'));
 });
 async function integration(t,options={}){
  const h=harness(options);t.after(()=>h.close());await h.settle();h.start('https://streamx-test.invalid/list');await h.settle();h.advance(1300);h.el('close-settings').click();return h;

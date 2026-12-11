@@ -1,8 +1,13 @@
 # StreamX 1.3.4 – Storage Stability Implementation Report
 
-Status: implemented on `hotfix/1.3.4-storage` for independent review. Not
-merged, not version-bumped, not signed, not installed. **No physical-TV
-evidence exists for these changes.**
+Status: implementation and remediation independently reviewed at
+`fee22eb95399ab1268ac3e7857895c62892e1915`. Version-only release preparation
+updates the candidate to **1.3.4** on `hotfix/1.3.4-storage`.
+Not merged, signed or installed. **No physical-TV evidence exists for these
+changes; physical-TV acceptance is required before merging PR #11.**
+See the [release candidate record](STREAMX-1.3.4-RELEASE.md) for the source
+baseline, final candidate validation, local PowerShell build/signing
+instructions, upgrade procedure and acceptance checklist.
 
 - Main baseline: `a7639109b4200877fd49b7601d0f489e5057f849`
 - Analysis commit: `4d5eb74c11c6a67398ca974a336627e4a4c22475`
@@ -16,10 +21,12 @@ The [independent review remediation](#independent-review-remediation)
 (Findings 1–3, reviewed head `14cceaddd9aa17b444758321985838380bd729e3`) is
 documented below.
 
-Scope is limited to the authorized packages A–F. There are no changes to the
-database schema, store names, manifest, privileges, application or package ID,
-version, or dependencies. The 50-element UI window, series performance work,
-1.3.5 and Phase 3 are untouched.
+Implementation scope is limited to the authorized packages A–F and the review
+remediation below. Release preparation changes only `config.xml`'s version
+from 1.3.3 to 1.3.4, its existing release validator/test assertions and release
+documentation. There are no database schema, store name, other manifest,
+privilege, application/package ID or dependency changes. The 50-element UI
+window, series performance work, 1.3.5 and Phase 3 are untouched.
 
 ## Summary
 
@@ -414,6 +421,12 @@ asserts it. This is host-browser evidence, not Tizen evidence.
 
 ### GitHub Actions status
 
+- Independent review is complete for implementation head
+  `fee22eb95399ab1268ac3e7857895c62892e1915`. PR run **48892094138** (#61)
+  **succeeded** on attempt 2 after the owner's manual rerun: **23/23 steps**
+  successful. The candidate version is now 1.3.4; CI for the new preparation
+  commit is checked and recorded on PR #11 separately. The prior green run is
+  not substituted for validation of the new HEAD.
 - Pull-request run **48886115253** for reviewed head `14ccead` **succeeded**
   after a manual rerun by the repository owner (attempt 2).
 - Earlier runs 48885793722 (push) and 48885841369 (pull request) for
@@ -423,6 +436,31 @@ asserts it. This is host-browser evidence, not Tizen evidence.
 - No gate was bypassed and no CI permission was changed. Green CI is a merge
   precondition; it is not evidence of TV acceptance.
 - The CI result for the remediation head is recorded in a PR #11 comment.
+
+### Release-candidate preparation validation
+
+Independent review is complete for `fee22eb`. The version-only preparation
+updates `config.xml`, `scripts/prepare-release.js`, `scripts/validate-offline.js`,
+`scripts/validate-project.py` and the existing version assertions in
+`tests/avplay.test.js`, `tests/phase2-b.test.js` and
+`tests/playback-session.test.js`. README and the
+[1.3.4 release record](STREAMX-1.3.4-RELEASE.md) describe the candidate and the
+separate local build/TV gates. No functional application source was changed.
+
+The complete suite was rerun on these version-bumped sources: **618/618**
+product tests and **45/45** AVPlay lab host tests passed (**663/663 total**,
+0 failures or skips). All syntax/ES5 (including 21 inline markers), probe
+validation/XML, offline/privacy, Python structure, release allow-list, all six
+workflow benchmark invocations, Chrome layouts at both resolutions, Bash
+helper syntax, actionlint v1.7.7 and `git diff --check` passed.
+A byte comparison against `fee22eb` confirmed the manifest differs only at
+the approved version string; runtime files, schema, permissions, identities
+and workflow are unchanged. These are local Linux host results, not TV data.
+
+The Windows PowerShell instructions are documented, not executed or validated
+against the owner's local SDK/certificate profile here. No WGT, certificate
+access, signing, installation, tag or public release was performed. **Physical-TV
+acceptance is required before merging PR #11**, even after green candidate CI.
 
 ## Compatibility (Tizen 4.0 / ES5)
 
@@ -521,9 +559,10 @@ All changes are in separate commits on `hotfix/1.3.4-storage` after
   reset or force push).
 - The schema and stored data formats are unchanged, so 1.3.3 can read data
   written by this build. New diagnostic fields are in-memory only.
-- A failed TV acceptance therefore needs no data migration. Re-install the
-  previously signed 1.3.3 package, which the owner keeps outside the
-  repository.
+- A failed TV acceptance needs no schema migration, but reinstalling an older
+  package is not guaranteed. Retain the previously signed 1.3.3 package
+  outside the repository; stop rather than uninstalling or clearing data to
+  force a downgrade.
 - **Limitations.** A source revert cannot restore catalog data that was
   already deleted (by an explicit reset or by cleanup of an old generation);
   it must be re-imported by an explicit sync. A source revert also cannot

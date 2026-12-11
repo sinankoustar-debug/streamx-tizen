@@ -2,8 +2,12 @@
 
 A lightweight, dependency-free Samsung Smart TV web app for M3U/M3U Plus playlists and Xtream Codes-compatible APIs.
 
-**Current baseline: StreamX 1.3.3, native Samsung AVPlay only; host validation
-passed, but physical-TV acceptance is blocked by storage issues.**
+**Current candidate: StreamX 1.3.4 storage stability, native Samsung AVPlay
+only; independent implementation review and host validation passed.
+Physical-TV acceptance is required before merging PR #11.**
+See the [1.3.4 release candidate record](docs/STREAMX-1.3.4-RELEASE.md)
+for validation, limitations, safe upgrade checks and local signed-WGT build
+instructions. No 1.3.4 package has been built or tested on the TV here.
 It retains the Tizen 4.0 identity, catalog schema and 1.3.2 startup integrity
 checks. Confirmed search prepares bounded first pages across Live TV, Movies
 and Series. The full in-memory series index is still required before complete
