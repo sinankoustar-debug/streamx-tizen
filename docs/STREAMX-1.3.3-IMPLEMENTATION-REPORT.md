@@ -2,11 +2,13 @@
 
 ## Status and scope
 
-This is a local candidate based on 1.3.2, not a release. The Tizen 4.0
-application identity, package identity, catalog schema, dependencies, and
-native Samsung AVPlay path are unchanged. No private playlist configuration or
-user playlist data was used. No commit, push, WGT build, TV/SDB operation, or
-Phase 3 work was performed.
+This reviewed implementation is based on 1.3.2. The Tizen 4.0 application
+identity, package identity, catalog schema, dependencies, and native Samsung
+AVPlay path are unchanged. Source changes are in commit
+`a3ed4910ca48ca7fd50b38638468c63dbfb750c3` on `ui-redesign`; the signed build
+and release checks are recorded in [STREAMX-1.3.3-RELEASE.md](STREAMX-1.3.3-RELEASE.md).
+No private playlist configuration or user playlist data was used in source
+review or benchmarks. No TV/SDB operation or Phase 3 work was performed.
 
 The final serial host run passed **584/584 product tests**, including the
 playback and series-startup suites. The separate Player Lab host suite passed
@@ -94,6 +96,7 @@ path remains atomic.
 - `docs/STREAMX-1.3.3-BENCHMARK-REPORT.md`
 - `docs/STREAMX-SEARCH-ARCHITECTURE.md`
 - `docs/STREAMX-1.3.3-IMPLEMENTATION-REPORT.md`
+- `docs/STREAMX-1.3.3-RELEASE.md`
 - `index.html`
 - `js/catalog-repository.js`
 - `js/list-data.js`
@@ -138,11 +141,12 @@ not prepared until playback stops. These are intentional behavior updates;
 they do not weaken result, playback, focus, callback, or time-bound assertions.
 The metrics-observer regression now snapshots request/commit counters at the
 completed sync callback, asserts the committed record count, and verifies the
-active catalog in a separate read. Its previous counter snapshot included that
-additional validation read; one full run observed a 172-versus-166 request
-mismatch. The revised test measures the completed import/commit window
-directly, without suppressing callbacks, increasing timeouts, or weakening the
-assertions. The final full suite then passed.
+active catalog in a separate read. The earlier test sampled after that
+additional read; one full run observed a 172-versus-166 request mismatch, whose
+precise timing cause was not reproduced. The revised test measures the
+completed import/commit window directly, without suppressing callbacks,
+increasing timeouts, or weakening the assertions. The final full suite then
+passed.
 
 ## Automated validation
 
@@ -178,6 +182,7 @@ remote/keyboard behavior, visible focus, long-list responsiveness, actual
 catalog reset and source restoration, AVPlay stop behavior, resume-history
 retention, and playback. No physical-TV result is claimed.
 
-There is no release commit or rollback commit. If rollback is needed, revert
-only this candidate's listed changes while preserving the separately protected
-1.3.2 report, `.vscode/`, and `tools/`.
+The source rollback point is the prior 1.3.2 release commit
+`a31336b382b76d81681028b1192015e4e7830327`. If rollback is needed, create a
+revert commit for the 1.3.3 source commit and its documentation follow-up;
+preserve the separately protected 1.3.2 report, `.vscode/`, and `tools/`.
