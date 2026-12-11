@@ -176,7 +176,10 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
             // Timeout is not proof of rollback. Report a bounded error but keep
             // mutations fenced until the native terminal event arrives.
             var e = reason ? safeError(reason) : error('REPO_TRANSACTION_TIMEOUT');
-            if (mode !== 'readonly') { e.outcome = 'uncertain'; pendingOutcome = true; uncertain += 1; }
+            if (mode !== 'readonly') {
+              e.outcome = 'uncertain'; pendingOutcome = true; uncertain += 1;
+              if (options.onUncertain) { try { options.onUncertain(); } catch (ignore) { /* Fencing is already active. */ } }
+            }
             finish(e);
           }, grace);
         }, timeout);

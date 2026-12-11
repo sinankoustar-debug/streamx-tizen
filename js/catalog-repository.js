@@ -51,9 +51,17 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
     // transaction outcome was uncertain. Only these may be taken over before
     // expiry; leases of any other owner keep the full expiry protection.
     var orphanTokens = {}, info = null, infoDeadlineMs = options.storageInfoDeadlineMs || 20000;
+    // Set while a readwrite outcome is uncertain and until the persisted state
+    // has been re-read afterwards. Mutations stay fenced the whole time.
+    var recovery = null, recoveryFailure = null;
     var driver = Store.create({ indexedDB: options.indexedDB || root.indexedDB, timeoutMs: options.timeoutMs, terminalGraceMs: options.terminalGraceMs,
       setTimeout: schedule, clearTimeout: unschedule, now: now, metrics: options.metrics,
-      onSettled: function () { verified = null; provisional = null; },
+      onUncertain: function () { verified = null; provisional = null; if (!recovery) recovery = { outcome: null, running: false, waiting: false }; },
+      onSettled: function (outcome) {
+        verified = null; provisional = null;
+        if (recovery && recovery.outcome !== 'committed') recovery.outcome = outcome;
+        reconcile();
+      },
       onVersionChange: function () { verified = null; fresh = false; if (op) cancel(op, 'REPO_VERSION_CHANGED'); } });
     function newReport(phase) { return { phase: phase, code: 'OK', removedGenerations: 0, removedRecords: 0, cleanupIncomplete: false, quotaBytes: null, usedBytes: null,
       failure: null, cleanupFailure: null, releaseFailure: null, leaseReleased: null }; }
@@ -120,6 +128,33 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
         callback(e);
       });
     }
+    // After every late native outcome, re-read and fully validate the persisted
+    // active pair before lifting the fence, rewrite the mirror from persisted
+    // state and tell the application what is actually stored. The callback
+    // owner of the uncertain operation is always answered first.
+    function reconcile() {
+      if (!recovery || recovery.running || driver.uncertain()) return;
+      if (op || resetting) {
+        if (!recovery.waiting) { recovery.waiting = true; schedule(function () { if (recovery) recovery.waiting = false; reconcile(); }, 25); }
+        return;
+      }
+      var current = recovery; current.running = true;
+      function done(bad, pair) {
+        current.running = false;
+        if (recovery !== current || driver.uncertain()) return;
+        if (bad) bad = step(bad, 'reconcile');
+        var known = !bad || bad.code === 'REPO_ACTIVE_INVALID', result = null;
+        if (!known) { recoveryFailure = detail(bad, 'reconcile'); }
+        else {
+          recovery = null; recoveryFailure = null;
+          if (!bad) result = { outcome: current.outcome, catalog: pair ? summary(pair.metadata) : null, activeUrl: pair ? pair.state.activePlaylistUrl : null,
+            warning: (pair ? mirror(pair.state.activePlaylistUrl) : null) || (pair && pair.warning) || null };
+        }
+        if (options.onReconciled) { try { options.onReconciled(bad || null, result); } catch (ignore) { /* Application hook only. */ } }
+      }
+      init(function (e) { if (e) done(e); else active(null, done); });
+    }
+    function fenced() { if (!driver.uncertain() && !recovery) return false; reconcile(); return true; }
     function fail(owner, e) {
       if (owner.done || owner.finishing) return;
       owner.finishing = true;
@@ -774,7 +809,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
       owner.id = owner.token;
       var job = { cancel: function () { cancel(owner); }, progress: function () { return { phase: owner.progress ? owner.progress.phase : 'initializing', entries: owner.progress ? owner.progress.entries : 0 }; } };
       if (op || resetting) { callback(err('REPO_SYNC_BUSY')); owner.done = true; return job; }
-      if (driver.uncertain()) { callback(err('REPO_STORAGE_UNCERTAIN')); owner.done = true; return job; }
+      if (fenced()) { callback(err('REPO_STORAGE_UNCERTAIN')); owner.done = true; return job; }
       if (!sourceUrl(owner.sourceUrl) || (typeof input.text !== 'string' && typeof input.load !== 'function')) { callback(err('REPO_INPUT_INVALID')); owner.done = true; owner.sourceUrl = null; return job; }
       auditEpoch++;if(provisional)verified=null;provisional=null;op = owner;stopInfo();
       storageReport = newReport('preflight');
@@ -1027,7 +1062,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
       // Reset never cancels or waits for another mutation; it is refused
       // before any state change so an active sync/cleanup keeps ownership.
       if (resetting || op) { callback(err('REPO_SYNC_BUSY')); return; }
-      if (driver.uncertain()) { callback(err('REPO_STORAGE_UNCERTAIN')); return; }
+      if (fenced()) { callback(err('REPO_STORAGE_UNCERTAIN')); return; }
       auditEpoch++;if(provisional)verified=null;provisional=null;resetting = true;stopInfo();
       function report(phase){if(onProgress)onProgress(phase);}
       function finish(error) {
@@ -1087,41 +1122,81 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
     // pointer or lease between batches marks the totals as interrupted.
     var INFO_BATCH = 250;
     function stopInfo() { if (info) info.end('cancelled'); }
+    // Diagnostics read in bounded batches. Each batch rechecks the active
+    // pointer, the lease and the metadata row count; a final transaction then
+    // compares both store counts with the start and with what was visited. A
+    // mutation that leaves all of these equal cannot be excluded, so even a
+    // complete result is reported as a multi-batch estimate, never a snapshot.
     function storageInfo(callback) {
-      if (info) { info.callbacks.push(callback); return { cancel: stopInfo }; }
-      var job = info = { callbacks: [callback], done: false, tx: null, timer: null };
-      var started = now(), totals = { generations: 0, entries: 0, groups: 0, bytes: 0 }, batches = 0, records = 0, signature = null;
+      var caller = { callback: callback }, job = info;
+      if (!job) { job = info = { callers: [], done: false, tx: null, timer: null }; job.callers.push(caller); startInfo(job); }
+      else job.callers.push(caller);
+      return { cancel: function () { job.drop(caller); } };
+    }
+    function startInfo(job) {
+      var started = now(), totals = { generations: 0, entries: 0, groups: 0, bytes: 0 }, batches = 0, records = 0, metaRecords = 0;
+      var signature = null, startEntries = null;
       var deadline = schedule(function () { deadline = null; job.end('deadline'); }, infoDeadlineMs);
+      function value(status) {
+        return { generations: totals.generations, entries: totals.entries, groups: totals.groups, bytes: totals.bytes,
+          status: status, complete: status === 'complete', coherent: false, estimate: true, batches: batches, records: records, elapsedMs: Math.max(0, now() - started) };
+      }
+      job.drop = function (caller) {
+        var at = job.done ? -1 : job.callers.indexOf(caller);
+        if (at < 0) return;
+        job.callers.splice(at, 1);
+        if (!job.callers.length) { job.end('cancelled'); caller.callback(null, value('cancelled')); return; }
+        caller.callback(null, value('cancelled'));
+      };
       job.end = function (status, error) {
         if (job.done) return;
         job.done = true; if (info === job) info = null;
         if (deadline !== null) unschedule(deadline);
         if (job.timer !== null) unschedule(job.timer);
         if (job.tx) { var tx = job.tx; job.tx = null; tx.abort(); }
-        var result = error ? null : { generations: totals.generations, entries: totals.entries, groups: totals.groups, bytes: totals.bytes,
-          status: status, complete: status === 'complete', batches: batches, records: records, elapsedMs: Math.max(0, now() - started) };
-        var list = job.callbacks, i; job.callbacks = [];
-        for (i = 0; i < list.length; i += 1) list[i](error ? step(error, 'storage-info') : null, result);
+        var result = error ? null : value(status);
+        var list = job.callers, i; job.callers = [];
+        for (i = 0; i < list.length; i += 1) list[i].callback(error ? step(error, 'storage-info') : null, result);
       };
+      function guard(api, withEntries, next) {
+        var state = api.store('appState');
+        api.request(state.get('active'),function (s) {
+          api.request(state.get('syncLease'),function (l) {
+            api.request(api.store('catalogMeta').count(),function (metaCount) {
+              var current = (s ? s.catalogId + '|' + s.revision : '-') + '|' + (l ? l.token + '|' + (l.catalogId || '') + '|' + l.expiresAt : '-') + '|' + metaCount;
+              if (!withEntries) { next(current, metaCount, null); return; }
+              api.request(api.store('catalogEntries').count(),function (entryCount) { next(current, metaCount, entryCount); });
+            });
+          });
+        });
+      }
+      function verify() {
+        var changed = true;
+        job.timer = null;
+        job.tx = driver.run(['appState','catalogMeta','catalogEntries'],'readonly',function (api) {
+          guard(api, true, function (current, metaCount, entryCount) {
+            changed = current !== signature || entryCount !== startEntries || entryCount !== totals.entries || metaCount !== metaRecords;
+          });
+        },function (e) {
+          if (job.done) return;
+          job.tx = null;
+          if (e) job.end(null, e); else job.end(changed ? 'interrupted' : 'complete');
+        });
+      }
       function batch(store, after) {
         job.timer = null; batches += 1;
         var visited = 0, last = after, exhausted = false, changed = false;
         job.tx = driver.run(['appState','catalogMeta','catalogEntries'],'readonly',function (api) {
-          var state = api.store('appState');
-          api.request(state.get('active'),function (s) {
-            api.request(state.get('syncLease'),function (l) {
-              var now_ = (s ? s.catalogId + '|' + s.revision : '-') + '|' + (l ? l.token + '|' + (l.catalogId || '') + '|' + l.expiresAt : '-');
-              if (signature === null) signature = now_;
-              else if (signature !== now_) { changed = true; return; }
-              api.request(api.store(store).openCursor(after === null ? undefined : range.lowerBound(after, true)),function (c) {
-                if (!c) { exhausted = true; return; }
-                var v = c.value; last = c.primaryKey; visited += 1;
-                if (store === 'catalogEntries') totals.entries += 1;
-                else if (v.kind === 'catalog') totals.generations += 1;
-                else if (v.kind === 'group') totals.groups += 1;
-                totals.bytes += JSON.stringify(v).length * 2;
-                if (visited < INFO_BATCH) c.continue();
-              });
+          guard(api, signature === null, function (current, metaCount, entryCount) {
+            if (signature === null) { signature = current; startEntries = entryCount; }
+            else if (signature !== current) { changed = true; return; }
+            api.request(api.store(store).openCursor(after === null ? undefined : range.lowerBound(after, true)),function (c) {
+              if (!c) { exhausted = true; return; }
+              var v = c.value; last = c.primaryKey; visited += 1;
+              if (store === 'catalogEntries') totals.entries += 1;
+              else { metaRecords += 1; if (v.kind === 'catalog') totals.generations += 1; else if (v.kind === 'group') totals.groups += 1; }
+              totals.bytes += JSON.stringify(v).length * 2;
+              if (visited < INFO_BATCH) c.continue();
             });
           });
         },function (e) {
@@ -1130,7 +1205,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
           if (e) { job.end(null, e); return; }
           records += visited;
           if (changed) { job.end('interrupted'); return; }
-          if (exhausted && store === 'catalogEntries') { job.end('complete'); return; }
+          if (exhausted && store === 'catalogEntries') { job.timer = schedule(function () { if (!job.done) verify(); }, 0); return; }
           var nextStore = exhausted ? 'catalogEntries' : store, nextAfter = exhausted ? null : last;
           job.timer = schedule(function () { if (!job.done) batch(nextStore, nextAfter); }, 0);
         });
@@ -1140,7 +1215,6 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
         if (error) { job.end(null, error); return; }
         batch('catalogMeta', null);
       });
-      return { cancel: stopInfo };
     }
     return {
       init: init, sync: sync, startup:startup, auditStartup:auditStartup, resetCatalog:resetCatalog, storageInfo:storageInfo,
@@ -1149,11 +1223,12 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
         var o = driver.outcomes();
         return {failurePhase:storageReport.failurePhase || null,phase:storageReport.phase,code:storageReport.code,removedGenerations:storageReport.removedGenerations,removedRecords:storageReport.removedRecords,cleanupIncomplete:storageReport.cleanupIncomplete,quotaBytes:null,usedBytes:null,
           failure:storageReport.failure,cleanupFailure:storageReport.cleanupFailure,releaseFailure:storageReport.releaseFailure,leaseReleased:storageReport.leaseReleased,
-          uncertainTransactions:o.uncertain,lateCommits:o.lateCommits,lateAborts:o.lateAborts};
+          uncertainTransactions:o.uncertain,lateCommits:o.lateCommits,lateAborts:o.lateAborts,
+          recoveryRequired:!!recovery,recoveryFailure:recoveryFailure};
       },
       cleanup: function (callback) {
         if (op || resetting) { callback(err('REPO_SYNC_BUSY')); return; }
-        if (driver.uncertain()) { callback(err('REPO_STORAGE_UNCERTAIN')); return; }
+        if (fenced()) { callback(err('REPO_STORAGE_UNCERTAIN')); return; }
         var owner = { token: 'sx-clean-'+now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-'+(++serial), timer: null, callback: callback, progress: { phase: 'maintenance', entries: 0 } };
         if(provisional){callback(err('REPO_SYNC_BUSY'));return;}
         op = owner;stopInfo();storageReport = newReport('maintenance');
