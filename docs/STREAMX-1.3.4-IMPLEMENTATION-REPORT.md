@@ -194,7 +194,7 @@ version, or dependencies. The 50-element UI window, series performance work,
 
 ### F – Validation
 
-- New `tests/storage-134.test.js` with 33 tests (22 from packages A–F, 11
+- New `tests/storage-134.test.js` with 34 tests (22 from packages A–F, 12
   from the review remediation), run in CI from
   `.github/workflows/validate.yml`.
 - `tests/helpers/idb-model.js` gains `keyRange.lowerBound`, open upper bounds,
@@ -218,13 +218,16 @@ version, or dependencies. The 50-element UI window, series performance work,
 | R9 | `R9 missing abort event…`, `delayed commit after timeout is reported uncertain…`, `adapter: delayed abort keeps the first error…`, `adapter: complete stays authoritative when abort throws…`, `adapter: missing terminal event is bounded…` |
 | R10 | `R10 safeError keeps safe codes and only allow-listed native diagnostics`, `adapter: a synchronously thrown native storage error stays the first cause…` |
 
-| Review F1 | `F1 late publication commit…`, `F1 late publication abort…`, `F1 late reset commit…`, `F1 late reset abort…`, `F1 repository: recovery fences…`, `F1 repository: a reconciliation read failure keeps the fence…` |
+| Review F1 | `F1 late publication commit…`, `F1 late publication abort…`, `F1 late reset commit…`, `F1 late reset commit during catalog-backed live playback…`, `F1 late reset abort…`, `F1 repository: recovery fences…`, `F1 repository: a reconciliation read failure keeps the fence…` |
 | Review F2 | `F2 storageInfo: a complete second-connection cleanup between batches…`, `F2 storageInfo: lease acquire and release on a second connection…` |
 | Review F3 | `F3 storageInfo handles…`, `F3 UI: uncertain quota shows the uncertainty warning…`, `F3 UI: cancelling storage information replaces the pending text…`; `scripts/check-layout.js` asserts `#storage-status` visibility at 1920×1080 and 1280×720 |
 
-All 11 review tests were run against the pre-remediation code
+All 11 original review tests were run against the pre-remediation code
 (`git stash` of `js/idb-store.js`, `js/catalog-repository.js`, `app.js`) and
-**all 11 failed**; with the remediation all 11 pass.
+**all 11 failed**; with the remediation all 11 pass. The 12th test (late
+reset during live playback) failed with only `app.js` and `js/playback-ui.js`
+reverted ("deleted rows must not remain selectable") and passes with the
+correction.
 
 Existing startup, playback, navigation, reset-UI and repository suites run
 unchanged (see Validation).
@@ -309,6 +312,33 @@ uncertain callback.
   no reload, no re-import.
 - Late reset abort: persisted catalog re-adopted.
 
+**Late reset commit during live playback (follow-up correction).**
+The UI reset flow stops AVPlay before calling `resetCatalog`, and an
+uncertain reset clears browsing, so catalog-backed live playback is not
+expected to be running when a late reset commits. The state was therefore
+reached defensively by calling the repository reset API directly while a
+catalog channel played with the sender overlay open.
+
+- *Before:* playback continued, but the overlay kept rows from the deleted
+  catalog selectable. Overlay reads went to the deleted catalog and showed
+  "Laden fehlgeschlagen. Pager mit OK erneut versuchen.", a retry that could
+  never succeed. `chooseGroup` dereferenced `state.catalog.catalogId` (null),
+  and a stale row could start a channel from the deleted catalog.
+- *Defined behaviour (after):* the running stream continues with no stop,
+  restart or reload, and no re-import. `storageReconciled()` calls
+  `playback.refresh()` so deleted rows are removed and shows a toast.
+  `catalogGone()` in `app.js` makes catalog-backed overlay `read`, `group`,
+  `lookup`, `adjacent` and `position` return `REPO_ACTIVE_MISSING` without
+  reading storage. `prefetch` is skipped, `chooseGroup` is a no-op, and the
+  overlay `play` callback refuses entries from a removed catalog. The overlay
+  status reads "Kein lokaler Katalog. Senderliste erst nach erneuter
+  Synchronisierung verfügbar." (`js/playback-ui.js`, read-error branch).
+  Xtream session playback is unaffected (`sessionMode()`).
+- Test: `F1 late reset commit during catalog-backed live playback…` asserts
+  unchanged AVPlay calls, URL and `play()` count, no reload, source retained,
+  no selectable deleted rows in the sender or group lists, the specific status
+  text, and no sync started.
+
 ### Finding 2 – Storage information consistency (confirmed)
 
 **Reproduction (before).** With unreferenced debris (2 syncs,
@@ -347,8 +377,8 @@ host evidence only; none of it was run on Tizen.
 
 | Check | Result |
 | --- | --- |
-| `node --test --test-concurrency=1 tests/*.test.js` | **617/617 pass**, 0 fail after the review remediation (606 before it; 584 on main) |
-| New review tests (`--test-name-pattern="^F[123]"`) against pre-remediation code | 0/11 pass (all fail as expected); 11/11 pass with the remediation |
+| `node --test --test-concurrency=1 tests/*.test.js` | **618/618 pass**, 0 fail, 0 skipped after the review remediation including the late-reset playback correction (617 before that correction; 606 before the remediation; 584 on main) |
+| New review tests (`--test-name-pattern="^F[123]"`) against pre-remediation code | 0/11 pass (all fail as expected); 11/11 pass with the remediation. Late-reset playback test: fails with `app.js`/`js/playback-ui.js` reverted, passes with the correction |
 | Storage subset (`repository*`, `offline-app*`, `phase2-final-fixes`, `phase2-132`, `storage-134`) | 190/190 pass at an intermediate state, superseded by the full run; `storage-134` + `phase2f-performance`: 60/60 after the final change |
 | `node --test tests/avplay.test.js tests/playback-session.test.js tests/series-startup.test.js` | 116/116 pass |
 | `node --expose-internals --test tests/tizen4-avplay-probe/host.test.js` | 45/45 pass |
@@ -441,9 +471,11 @@ meant to distinguish between these candidates:
   would not be detected, so results are always labelled estimates.
 - The uncertain and recovery fence is per instance and in memory. After a
   reload, the persisted state, the startup audit and lease expiry govern.
-- If a reset that was reported uncertain commits late while live playback
-  continues, playback is not interrupted, but overlay channel lists read from
-  the deleted catalog may fail until the user synchronizes again.
+- If a reset that was reported uncertain commits late while catalog-backed
+  live playback continues (not reachable through the normal UI flow), the
+  stream keeps playing. The sender overlay then has no channel list and no
+  channel change until the user explicitly synchronizes again; this is
+  intentional, because the catalog was deleted.
 - If the native terminal event never arrives, mutations stay fenced for the
   rest of the session and the UI asks for an app restart.
 - The `terminalGraceMs` default (≤ 5 s) is a host choice and is not tuned on
