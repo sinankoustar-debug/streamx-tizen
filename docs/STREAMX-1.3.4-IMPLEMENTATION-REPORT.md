@@ -1,0 +1,336 @@
+# StreamX 1.3.4 – Storage Stability Implementation Report
+
+Status: implemented on `hotfix/1.3.4-storage` for independent review. Not
+merged, not version-bumped, not signed, not installed. **No physical-TV
+evidence exists for these changes.**
+
+- Main baseline: `a7639109b4200877fd49b7601d0f489e5057f849`
+- Analysis commit: `4d5eb74c11c6a67398ca974a336627e4a4c22475`
+  ([root cause analysis](STREAMX-1.3.4-ROOT-CAUSE-ANALYSIS.md))
+- Governing documents: [AGENTS.md](../AGENTS.md),
+  [repository workflow](STREAMX-REPOSITORY-WORKFLOW.md),
+  [performance plan](STREAMX-PERFORMANCE-PLAN.md),
+  [1.3.4 hotfix plan](STREAMX-1.3.4-STORAGE-HOTFIX-PLAN.md)
+
+Scope is limited to the authorized packages A–F. There are no changes to the
+database schema, store names, manifest, privileges, application or package ID,
+version, or dependencies. The 50-element UI window, series performance work,
+1.3.5 and Phase 3 are untouched.
+
+## Summary
+
+| RCA finding | Before | After |
+| --- | --- | --- |
+| A. Preflight `REPO_QUOTA` | Reported as phase `preflight`; native name and suboperation lost; UI claimed missing free space | Safe code kept; allow-listed `nativeName`, `store`, exact `subphase` (`acquire`, `validate-active`, `cleanup`, …), `elapsedMs`, `requests`; UI says the write was refused and that free space is not measurable |
+| B. Cleanup failure in preflight | Sync continued with a warning and could keep three generations; `cleanupIncomplete` true when nothing was removed and false when cleanup really failed | Any preflight cleanup error stops sync before download/stage; at most active + debris remain; `cleanupIncomplete`/`cleanupFailure` exactly reflect real cleanup failures |
+| C. Reset `REPO_STORAGE_FAILED` | Atomic rollback already worked; cause invisible | Atomicity unchanged; error carries `nativeName`, `store`, `subphase:'reset'`; diagnostics record the failure |
+| D. `REPO_SYNC_BUSY` | Repository reset cancelled an active sync; failed lease release blocked all mutations for up to 120 s | Reset is refused while any mutation is active, with no side effects; the instance can reclaim its own orphaned lease; foreign leases still block until expiry |
+| E. Timeouts | Missing terminal event meant no callback; a later error overwrote the first cause | Bounded callback after timeout + grace; first cause wins; readwrite outcome reported `uncertain` and further writes fenced until the native event arrives |
+| F. Storage information | No pending feedback; one unbounded readonly scan | Immediate pending text, dedupe, 250-record batches with yields, change detection, cancellation, 20 s repository and 25 s UI deadlines |
+
+## Changes by package
+
+### A – Observability
+
+`js/idb-store.js`
+- `NATIVE_NAMES` (line 14) is an allow-list of DOMException names.
+  `annotate()` (line 19) copies only these fields: an allow-listed
+  `nativeName`; a `store` among the three schema stores; `subphase` and
+  `operation` matching `/^[a-z][a-z-]{0,39}$/`; non-negative integer
+  `elapsedMs` and `requests`; `outcome:'uncertain'`; and `timedOut:true`.
+  Messages, keys, records, URLs, tokens and stacks are never copied.
+- `safeError()` (line 32) keeps the existing safe codes and adds the
+  annotation. `storeOf()` (line 39) reads only the store name from
+  `request.source`.
+- Errors returned from `run()` carry `elapsedMs` and `requests`. Request and
+  transaction errors record the failing store.
+
+`js/catalog-repository.js`
+- `newReport()` / `detail()` / `step()` (lines 58–65) separate `failure`,
+  `cleanupFailure` and `releaseFailure`, and add `leaseReleased`.
+  The `run` wrapper stamps the owner's current `step` as `subphase`.
+- `getStorageDiagnostics()` (line 1148) also returns
+  `uncertainTransactions`, `lateCommits` and `lateAborts`.
+
+`app.js`
+- `errorDetail()` (line 136) appends `(code / nativeName / subphase)` only
+  after checking each value against a pattern.
+- The quota message (line 144) no longer claims that free space was measured.
+- New `REPO_STORAGE_UNCERTAIN` and uncertain-outcome texts.
+- `failReset()` (line 368) gives distinct texts for busy, uncertain and failed
+  outcomes.
+- `storageSummary()` (line 576) includes failure details.
+
+`index.html` (line 83)
+- Adds a dedicated `#storage-status` (`role="status"`, `aria-live="polite"`)
+  under the storage-information button. This avoids overwriting the shared
+  status line and keeps the feedback visible in Settings.
+
+### B – Transaction liveness (`js/idb-store.js` `run()`, lines 132–205)
+
+- **First failure wins.** A later timeout, cancel or follow-up request
+  `AbortError` only asks for an abort and never replaces the recorded cause.
+- **Synchronous native exceptions.** A native exception thrown
+  synchronously inside a handler (for example `UnknownError` from `clear()`)
+  keeps the existing contract in `tests/phase2f-performance.test.js:18`: it
+  maps to `REPO_TRANSACTION_ABORTED`, and now carries
+  `nativeName:'UnknownError'`. Errors raised asynchronously by a request still
+  map to `REPO_STORAGE_FAILED`.
+
+  **Observable change.** In native Chrome the baseline reported
+  `REPO_STORAGE_FAILED` for a thrown `clear()` failure. That happened only
+  because the follow-up request `AbortError` overwrote the first cause
+  (last-error-wins); the model already reported `REPO_TRANSACTION_ABORTED`.
+  First-cause precedence makes both consistent.
+  - Both codes are in the same retryable storage-error class.
+  - The reset UI shows the same "Kataloglöschung fehlgeschlagen" text and now
+    adds the native name and subphase.
+- **Bounded completion.**
+  - On timeout, `timedOut` is set and an abort is requested.
+  - If no terminal event follows within `terminalGraceMs` (default
+    `min(timeout, 5000)`), the watchdog (line 175) calls back once.
+  - For readwrite transactions that callback carries `outcome:'uncertain'`.
+  - Timeout alone is never treated as rollback.
+- **Fencing.** While any readwrite outcome is uncertain, new readwrite runs
+  return `REPO_STORAGE_UNCERTAIN` (line 137); readonly runs continue.
+- **Reconciliation.**
+  - A late `complete` or `abort` calls `settled()` (line 155). This lifts the
+    fence, counts `lateCommits`/`lateAborts` and calls `options.onSettled`.
+  - The repository's `onSettled` (catalog-repository line 56) drops the
+    verified/provisional caches, so the next read re-validates the persisted
+    active catalog.
+  - The user callback is never invoked twice.
+  - `oncomplete` stays authoritative even when `tx.abort()` throws.
+- **Repository side.** When an owner receives an uncertain outcome, its lease
+  token is marked orphaned, which affects only this instance. Sync, cleanup
+  and reset all check `driver.uncertain()` before starting.
+
+### C – Sync and cleanup (`js/catalog-repository.js`)
+
+- **Exact steps.** Sync records these steps: `open`, `acquire`,
+  `validate-active`, `retire-previous`, `cleanup`, `stage`, `download`,
+  `append`, `seal`, `validate-staged`, `prepare`, `publish`. Failures report
+  the step that actually failed.
+- **Cleanup failure stops preflight.** Any cleanup error (around line 795),
+  whether quota or storage I/O, ends the sync before download or staging and
+  sets `cleanupIncomplete`. The old `REPO_CLEANUP_INCOMPLETE` warning path
+  that continued importing was removed. This prevents a third generation.
+- **Accurate failure cleanup.** `fail()` (line 123):
+  - keeps the original error and records `failure` separately from
+    `cleanupFailure`;
+  - runs failed-stage cleanup (step `failed-stage-cleanup`) only if the owner
+    actually staged (`owner.staged`, set at line 595);
+  - releases only if a lease was attempted (`owner.leaseAttempted`, set at
+    line 572).
+- **Lease release** (line 108) records `leaseReleased` and `releaseFailure`.
+  On failure the token is orphaned. `acquire()` may replace an unexpired lease
+  only if this instance orphaned that token. The ownership check is unchanged
+  for every other token, and the 120 s expiry still applies across reloads and
+  other instances.
+- **Active catalog protection.** Active-catalog deletion paths are unchanged,
+  and nothing deletes the active catalog to make space.
+- **Maintenance cleanup** (`cleanup`, line 1154) uses its own `maintenance`
+  report and the uncertain fence, and stops storage-info scans.
+
+### D – Manual reset (`resetCatalog`, line 1026)
+
+- **Refusal before side effects.** Reset returns `REPO_SYNC_BUSY` if a reset,
+  sync or maintenance owner is active. This happens before any state change;
+  reset no longer calls `cancel(op)` and no longer polls.
+- **Uncertain fence.** Reset returns `REPO_STORAGE_UNCERTAIN` while a native
+  write outcome is unknown.
+- **Unchanged atomic transaction.** The single clear-and-verify transaction
+  over `catalogEntries`/`catalogMeta`/`appState` is unchanged. It retains
+  `resetSource`, sets `bootstrap.attempted`, and verifies counts in the same
+  transaction. A live foreign lease is still rejected inside that transaction;
+  only this instance's orphaned tokens are accepted.
+- **Unchanged retention.** The UI confirmation, safe AVPlay stop, settings,
+  navigation, independent resume history and the no-automatic-re-import
+  behavior are unchanged.
+
+### E – Storage information (`storageInfo`, lines 1084–1146; `app.js` 390–405)
+
+- **Bounded reads.** Each batch reads at most `INFO_BATCH = 250` cursor
+  records in a fresh readonly transaction. The next batch resumes with
+  `IDBKeyRange.lowerBound(lastKey, true)` after a `schedule(…, 0)` yield.
+- **Snapshot semantics.**
+  - Each batch compares a signature of the active `catalogId`/revision and the
+    lease token, `catalogId` and `expiresAt`.
+  - Any change ends the scan with `status:'interrupted'`, `complete:false`.
+  - The overall deadline (`storageInfoDeadlineMs`, 20 s) ends it with
+    `status:'deadline'`.
+  - `stopInfo()` from sync, cleanup, reset or close ends it with
+    `status:'cancelled'`.
+- **Deduplication.** Concurrent calls share one scan and are each called back
+  once.
+- **Result shape.** The callback receives
+  `{generations, entries, groups, bytes, status, complete, batches, records,
+  elapsedMs}`.
+- **Logical estimates only.** Bytes are serialized-size estimates. Native
+  quota and physical usage are still reported as unknown.
+- **UI behavior.**
+  - "Speicherinformationen werden ermittelt …" appears immediately.
+  - A repeat press shows "noch ermittelt" and does not start a second scan.
+  - A 25 s UI deadline shows "Zeitlimit erreicht".
+  - A token fence ignores stale callbacks after Settings closes, a sync starts
+    or a reset begins (`cancelStorageInfo()`).
+  - Incomplete results are labelled "unvollständig".
+
+### F – Validation
+
+- New `tests/storage-134.test.js` with 22 tests, run in CI from
+  `.github/workflows/validate.yml`.
+- `tests/helpers/idb-model.js` gains `keyRange.lowerBound`, open upper bounds,
+  and `request.source`.
+- `tests/phase2-132.test.js:123`: the empty `storageInfo` expectation now
+  includes `status:'complete'`, `complete:true` (additive result fields).
+
+## Regression tests for each confirmed defect
+
+| RCA | Test in `tests/storage-134.test.js` |
+| --- | --- |
+| R1 | `R1 quota at lease acquisition…`: no download, active and source kept, `subphase:'acquire'`, `nativeName`, `cleanupIncomplete:false` |
+| R2 | `R2 quota renewing the lease during active validation…` (`validate-active`) |
+| R3 | `R3 preflight cleanup quota stops before download…`, `R3b storage I/O failure in cleanup…`: no third generation, active never deleted |
+| R4 | `R4 reset UnknownError keeps all stores unchanged…` |
+| R5 | `R5 repository reset refuses an active sync without side effects…`, `R5b … during maintenance cleanup and concurrent resets` |
+| R5 (retention) | `reset retains source and settings; no automatic re-import` |
+| R6 | `R6 failed lease release…`, `lease ownership: a live foreign lease blocks sync, cleanup and reset until expiry` |
+| R7 | `R7 storageInfo reads at most 250 cursor records per transaction…`, `storageInfo: … interrupted, deduplicated, deadline-bounded and cancelled by sync` |
+| R8 | `R8 UI shows immediate pending feedback…`, `UI storage-info deadline…`, `UI quota text…` |
+| R9 | `R9 missing abort event…`, `delayed commit after timeout is reported uncertain…`, `adapter: delayed abort keeps the first error…`, `adapter: complete stays authoritative when abort throws…`, `adapter: missing terminal event is bounded…` |
+| R10 | `R10 safeError keeps safe codes and only allow-listed native diagnostics`, `adapter: a synchronously thrown native storage error stays the first cause…` |
+
+Existing startup, playback, navigation, reset-UI and repository suites run
+unchanged (see Validation).
+
+## Validation
+
+Host: Linux, Node.js 26.13.0, Python 3, Google Chrome 158.0.8127.88. This is
+host evidence only; none of it was run on Tizen.
+
+| Check | Result |
+| --- | --- |
+| `node --test --test-concurrency=1 tests/*.test.js` | **606/606 pass**, 0 fail (≈142 s); baseline was 584 |
+| Storage subset (`repository*`, `offline-app*`, `phase2-final-fixes`, `phase2-132`, `storage-134`) | 190/190 pass at an intermediate state, superseded by the full run; `storage-134` + `phase2f-performance`: 60/60 after the final change |
+| `node --test tests/avplay.test.js tests/playback-session.test.js tests/series-startup.test.js` | 116/116 pass |
+| `node --expose-internals --test tests/tizen4-avplay-probe/host.test.js` | 45/45 pass |
+| `node --expose-internals tests/tizen4-avplay-probe/scripts/validate.js` | PASS |
+| `node --expose-internals scripts/check-es5.js` | ES5 PASS for all runtime files and 21 inline startup markers |
+| `node --check` on all `js/*.js` and `app.js` | pass |
+| `node scripts/validate-offline.js` | PASS |
+| `python scripts/validate-project.py` | pass |
+| `node scripts/prepare-release.js --check` | PASS: allow-list of 21 public files; local config not accessed |
+| `runuser -u nobody -- node scripts/check-layout.js /usr/bin/google-chrome` | PASS (1280×720 host layout) |
+| Benchmarks from `validate.yml` (playlist, repository, series-index paired, offline-app, Phase 2F baseline/optimized) | all exit 0 |
+| `actionlint` v1.7.7 | clean |
+| `git diff --check` | clean |
+
+**Native host IndexedDB.** A temporary probe outside the repository ran on
+headless Chrome 158 with a fresh profile, which was deleted afterwards. It
+used only the public modules and synthetic `.invalid` data, and covered four
+cases:
+
+- a 20-entry sync, then storageInfo returned `status:'complete'` in 2 batches;
+- an injected synchronous `UnknownError` on `clear()` returned
+  `REPO_TRANSACTION_ABORTED` with `nativeName:'UnknownError'`,
+  `subphase:'reset'`,
+  rollback kept all 20 entries, and diagnostics recorded the reset failure;
+- `api.fail(QuotaExceededError)` returned `REPO_QUOTA` with
+  `nativeName:'QuotaExceededError'` and no uncertain transaction;
+- an atomic reset succeeded with the source retained.
+
+On its first run, this probe exposed the public-code change described under
+package B. A trial remapping to `REPO_STORAGE_FAILED` broke the existing 2F
+contract and was reverted. The existing contract is kept, and the probe now
+asserts it. This is host-browser evidence, not Tizen evidence.
+
+## Compatibility (Tizen 4.0 / ES5)
+
+- Production code stays ES5. It uses only `var`/functions, callbacks,
+  `setTimeout`/`clearTimeout`, IndexedDB 1.0 cursors, and
+  `IDBKeyRange.lowerBound` (IndexedDB 1.0, already exported via `keyRange`).
+- It does not use `IDBTransaction.commit`, durability hints, `getAll`, the
+  StorageManager or quota APIs, workers, promises or async functions.
+- The `aria-live` attribute is inert where unsupported.
+- No new dependency; the schema version and store layout are unchanged.
+
+## Data integrity and transaction safety
+
+- Native `complete` remains the only publication authority. A timeout or the
+  watchdog never claims rollback: readwrite outcomes are `uncertain` and fence
+  writes until the native event arrives. Caches are then dropped, so the
+  persisted state is re-read.
+- **Orphan reclamation is narrow.** It applies only to tokens issued by this
+  repository instance whose owner has already finished, either through a
+  failed release or an uncertain outcome. It also requires that no readwrite
+  outcome is still pending. Foreign or unknown leases still require expiry.
+- Preflight cleanup failure aborts before any new staging, so the active
+  catalog and its source are never touched by the failure path.
+- Reset remains a single clear-and-verify transaction. If it aborts, catalog,
+  source, settings and resume history are unchanged (R4, plus the native
+  check).
+
+## Remaining device-specific hypotheses (unverified)
+
+The root cause of the TV symptoms is still unproven. The new diagnostics are
+meant to distinguish between these candidates:
+
+- genuine native capacity or quota pressure, or delayed reclamation;
+- native clear or commit I/O failures;
+- missing or delayed terminal events on Tizen 4.0;
+- a lease held by a prior process (still expires after 120 s);
+- slow diagnostic scans on flash storage.
+
+## Known limitations
+
+- The UI deadline (25 s) is longer than the repository deadline (20 s), so the
+  repository normally reports `deadline` first. The UI timer is the outer
+  bound.
+- Storage-info change detection relies on the active-pointer and lease
+  signatures. A writer that changes catalog rows without renewing the lease
+  would not be detected. No such writer exists in the current code.
+- The uncertain fence is per instance and in memory. After a reload, the
+  persisted state and lease expiry govern.
+- The `terminalGraceMs` default (≤ 5 s) is a host choice and is not tuned on
+  the device.
+- Preflight now fails, rather than importing, when cleanup cannot remove old
+  debris. The user keeps the current catalog and gets an explicit error.
+  Recovery is a later sync or an explicit reset.
+
+## Manual TV acceptance checklist (requires separately authorized signed WGT)
+
+1. Upgrade over 1.3.3 with the existing catalog, then check that the catalog,
+   source, settings, navigation position and resume history are all intact.
+2. Cold start: the last area/group/title is restored with no autoplay, and
+   Live TV, Movies and Series all play.
+3. Press Storage Information: pending text appears at once; pressing it again
+   shows "noch ermittelt"; a result or bounded timeout follows; nothing
+   happens after closing Settings.
+4. Sync: on success, record the phase and diagnostics. On `REPO_QUOTA`, record
+   the displayed `nativeName`/`subphase` and confirm the existing catalog
+   still plays.
+5. During a sync, open reset and confirm: a busy message appears, and both
+   the catalog and the sync are unaffected.
+6. With owner consent only: run reset with the explicit confirmation. AVPlay
+   stops safely, the source and settings are retained, and no automatic
+   re-import happens. On failure, record the displayed code, native name and
+   subphase.
+7. Immediately afterwards, run sync, storage info and reset again: there must
+   be no persistent `REPO_SYNC_BUSY` beyond 120 s and no
+   `REPO_STORAGE_UNCERTAIN` that persists.
+8. Copy the storage diagnostics text from Settings into the acceptance
+   record. Do not include URLs or credentials.
+
+## Rollback
+
+All changes are in separate commits on `hotfix/1.3.4-storage` after
+`4d5eb74`.
+
+- To roll back, `git revert` the 1.3.4 implementation commits (do not use
+  reset or force push).
+- The schema and stored data formats are unchanged, so 1.3.3 can read data
+  written by this build. New diagnostic fields are in-memory only.
+- A failed TV acceptance therefore needs no data migration. Re-install the
+  previously signed 1.3.3 package, which the owner keeps outside the
+  repository.
