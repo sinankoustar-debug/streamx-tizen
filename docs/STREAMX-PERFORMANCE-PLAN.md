@@ -447,26 +447,26 @@ The visual and interaction direction is **classic, compact IPTV receiver**, not 
 
 **Acceptance criteria:** common actions (open a group, select a channel, open/close the channel list, switch channels, and return) require few remote presses; the current focus and selected channel are always obvious; no oversized poster-first layout is introduced.
 
-## 6. Codex implementation workflow
+## 6. GitHub Copilot implementation workflow
 
-Codex should implement the plan in small, reviewable pull requests/commits. Do not ask Codex to rewrite the whole app in one task.
+Follow [AGENTS.md](../AGENTS.md) and the
+[repository workflow](STREAMX-REPOSITORY-WORKFLOW.md). Branch from the reviewed
+`main` baseline and submit small, single-scope pull requests for independent
+review. Earlier branch names, assignments and release permissions in this plan
+describe historical checkpoints, not current authorization.
 
-1. Connect the GitHub repository `sinankoustar-debug/streamx-tizen` to Codex.
-2. Start with the repository's `ui-redesign` branch and ask Codex to read this document before editing.
-3. Have Codex complete Phase 0 first, then submit a reviewable change with fixtures/tests and baseline instructions.
-4. Assign one phase at a time. Require Codex to:
-   - inspect the current code and preserve existing behavior;
-   - check Tizen 4.0 compatibility before using APIs/CSS;
-   - avoid dependencies unless justified;
-   - add/update tests and GitHub Actions validation;
-   - run all available checks;
-   - summarize changed files, risks, test results, and manual TV tests still required.
-5. Phase-1 A/B/C/D source packages and D.2 commit/CI are completed; their missing device results are explicitly retained in the final report. For Phase 2 use the three combined packages above with tests from the start. Preserve storage/URL contracts through every UI change.
-6. After Phase-2 host/CI checks, plan **one integrated signed WGT/device session**, not an intermediate build/install per module. Additional corrected candidates require an actual defect. Ordinary app update preserves the existing catalog without uninstallation. Do not claim device validation without real results. No builds, installations, commits or pushes are performed by this documentation update.
-
-### Next planned implementation task (requires a separate assignment)
-
-Implement **P2-A** under the new Phase-2 plan: observer-only timing foundation, compatible indexed data windows, compact horizontal/vertical library and bounded virtual lists. Then integrate P2-B remote/logos/playback and P2-C combined acceptance. Keep dependency-free tests, local data, catalog/URL atomicity and ES5/Tizen 4.0 intact. No isolated 1.1.1, no bootstrap repair or resumed probe/SDB experiments in that UI scope. The current task ends with analysis and documentation only.
+1. Inspect current code and preserve Tizen 4.0 / ES5 compatibility, existing
+   behavior and catalog/source atomicity. Keep dependencies out unless justified.
+2. Update focused tests and GitHub Actions validation as needed. Use synthetic
+   fixtures, run the available checks, and report changes, results, risks and
+   manual tests still required.
+3. Separate host/CI evidence from physical-TV acceptance. Plan signed WGT and
+   device sessions only with separate authorization; preserve the existing
+   catalog by using an ordinary update rather than uninstallation.
+4. Sequence the [1.3.4 storage hotfix](STREAMX-1.3.4-STORAGE-HOTFIX-PLAN.md)
+   before [1.3.5 catalog performance](STREAMX-1.3.5-CATALOG-PERFORMANCE-PLAN.md).
+   The infrastructure PR must be reviewed and merged before creating the
+   hotfix branch. Neither release plan nor Phase 3 is authorized by this update.
 
 ## 7. References
 

@@ -2,9 +2,9 @@ name: StreamX validation
 
 on:
   push:
-    branches: [ui-redesign, tv-redesign]
+    branches: [main, 'hotfix/**', 'feature/**', 'chore/**', ui-redesign, tv-redesign]
   pull_request:
-    branches: [ui-redesign, tv-redesign]
+    branches: [main, 'hotfix/**', 'feature/**', 'chore/**', ui-redesign, tv-redesign]
 
 permissions:
   contents: read

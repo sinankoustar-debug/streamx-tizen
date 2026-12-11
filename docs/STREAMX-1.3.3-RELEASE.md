@@ -9,8 +9,8 @@ completed successfully for that commit. The documentation follow-up is separate
 from the source release commit.
 
 The application targets Tizen 4.0. The installed Samsung TV SDK platform is
-not the app's target version. No TV installation, deinstallation, SDB access,
-or Phase 3 work was performed.
+not the app's target version. The package preparation did not install or
+uninstall the app, use SDB, or start Phase 3.
 
 ## Signed package
 
@@ -89,16 +89,20 @@ results still wait for the full derived index.
 
 ## Known limitations and rollback
 
-Physical-TV acceptance remains outstanding on the target 2018 Samsung TV.
-Remote navigation and focus, search latency, AVPlay behavior, resume, and the
-confirmed catalog-reset/source-retention flow require owner-run device
-validation. Owner-reported 1.3.2 observations and source-level reproduction
-limits are recorded in
-[PHASE-2-TV-ACCEPTANCE-1.3.2.md](PHASE-2-TV-ACCEPTANCE-1.3.2.md); device-specific
-causes not reproduced in a trace remain unknown.
+**Host validation passed (629/629); full physical-TV acceptance is blocked.**
+On the target 2018 Samsung TV, the owner reported a readable existing catalog
+and broadly working functionality, but slow Series loading, `REPO_QUOTA`
+during sync preflight, `REPO_STORAGE_FAILED` on catalog deletion,
+`REPO_SYNC_BUSY` during a storage operation, and no visible feedback from the
+storage information button. See the
+[1.3.3 TV acceptance record](STREAMX-1.3.3-TV-ACCEPTANCE.md) for observations
+and evidence limits. The exact event sequence and native storage errors were
+not captured; these reports do not establish a root cause or count as a full
+device test pass. Preserve the existing catalog; do not uninstall, reset
+automatically or force a re-import.
 
 The source rollback point is the 1.3.2 release commit
 `a31336b382b76d81681028b1192015e4e7830327`. If needed, revert the 1.3.3
 source commit and documentation follow-up with new commits, preserving history
-and the prior signed 1.3.2 package. The WGT is outside the Git repository and
-was not installed on a TV.
+and the prior signed 1.3.2 package. The WGT is outside the Git repository; the
+installed package identity was not independently verified on the TV.
