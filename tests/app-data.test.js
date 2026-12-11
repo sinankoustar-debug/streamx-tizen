@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { harness: offlineHarness } = require('./helpers/app-model');
+const { harness: offlineHarness, until } = require('./helpers/app-model');
 const makePlaylist = require('../scripts/generate-synthetic-playlist').makePlaylist;
 const root = path.resolve(__dirname, '..');
 
@@ -37,8 +37,13 @@ test('M3U app uses bounded repository views and keeps playback and movie/series 
   app.key(10009);assert(app.el('settings').classList.contains('hidden'));
   app.items()[0].click(); assert.equal(app.el('video').paused, false); assert(app.el('video').src.includes('.invalid/'));
   const pauses = app.el('video').pauseCalls;
-  app.el('search').value = 'nonexistent'; app.el('search').emit('input');await app.settle(); assert.equal(app.items().length, 0); assert.equal(app.el('video').pauseCalls, pauses);
-  app.el('search').value = '';app.context.__testAPI.setView('movies');await app.settle();assert.equal(app.items().length, 2);
+  app.search('nonexistent');await until(()=>app.items().length===0&&app.calls.pending===0);
+  assert.equal(app.el('video').pauseCalls, pauses);
+  const searchCache=app.context.__testAPI.searchCache();
+  assert(!searchCache.views.movies||!searchCache.views.movies.pages.some(page=>page.first));
+  assert(!searchCache.views.series||!searchCache.views.series.pages.some(page=>page.first));
+  app.context.__testAPI.player.stop();await app.settle();
+  app.search('');app.context.__testAPI.setView('movies');await app.settle();assert.equal(app.items().length, 2);
   app.context.__testAPI.setView('series');await app.settle();const episode=app.items()[0].streamxRecord;assert(episode.uiEpisode);app.items()[0].click();assert.equal(app.state.selected.stableId,episode.stableId);assert.equal(app.el('video').src,episode.url);assert.equal(app.el('video').paused,false);
 });
 test('group selection and search do not require a flattened Live array', async t => {
@@ -49,7 +54,7 @@ test('group selection and search do not require a flattened Live array', async t
   const group = app.groups()[1],expectedGroup = group.streamxRecord.id; group.click();await app.settle();
   assert.equal(app.state.groupId,expectedGroup);
   assert.equal(app.context.__testAPI.view().rows.length,app.context.__testAPI.view().group.count);assert(app.items().length<=40);
-  assert.equal(app.state.entries.length, 0); app.el('search').value = '1'; app.el('search').emit('input');
+  assert.equal(app.state.entries.length, 0); app.search('1');
   await app.settle();assert(app.items().length > 0);
 });
 test('failed or empty replacement keeps previously loaded catalog, URL and video', async t => {
@@ -94,7 +99,7 @@ test('Xtream remains functional after M3U: live/movie, series and episode playba
   app.start('https://streamx-test.invalid/list'); await app.settle();
   app.el('xtream-host').value = 'https://api.streamx-test.invalid'; app.el('xtream-user').value = 'synthetic-user'; app.el('xtream-pass').value = 'synthetic-pass'; app.el('load-xtream').click(); await app.settle();
   assert(app.el('player-panel').classList.contains('hidden'));assert.equal(app.state.catalog, null); assert.equal(app.state.entries.length, 3); app.items()[0].click(); assert(app.el('video').src.endsWith('/1.ts'));
-  app.state.view = 'movies'; app.el('search').emit('input'); app.items()[0].click(); assert(app.el('video').src.endsWith('/2.mp4'));
-  app.state.view = 'series'; app.el('search').emit('input'); app.items()[0].click(); await app.settle();
+  app.context.__testAPI.setView('movies'); app.items()[0].click(); assert(app.el('video').src.endsWith('/2.mp4'));
+  app.context.__testAPI.setView('series'); app.items()[0].click(); await app.settle();
   app.items()[0].click(); assert(app.el('video').src.endsWith('/4.mp4'));
 });

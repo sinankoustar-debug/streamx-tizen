@@ -1,5 +1,33 @@
 # StreamX Performance & Architecture Plan
 
+# Verbindlicher lokaler Nachtrag – StreamX 1.3.3
+
+Der lokale 1.3.3-Kandidat ergänzt die bestätigte globale Suche über Live TV,
+Filme und Serien, eine generationgebundene Wiederverwendung begrenzter
+Suchansichten, sowie einen kataloggebundenen Serienindex mit verzögerter
+Staffel-/Episodensortierung. Suchauswertungen laufen in begrenzten Abfragen mit
+Yield zwischen leeren Suchabschnitten; eine neue Suche verwirft verspätete
+Antworten und ein nicht bestätigter Eingabetext ändert die Ansicht nicht.
+Bereichswechsel dürfen weiterhin weder Sync noch Playback auslösen.
+
+Der manuelle Katalogreset bleibt an die explizite Bestätigung und einen
+sicheren AVPlay-Stopp gebunden. Er löscht ausschließlich Katalogstores und
+prüft die Löschung innerhalb der Transaktion. Playlistquelle, Einstellungen,
+Navigation und die unabhängig gespeicherte Resume-History bleiben erhalten;
+der Bootstrap-Marker verhindert einen automatischen Neuimport. Sichtbare
+Operationsmeldungen zeigen Stopp, Löschung und Verifikation.
+
+Unverändert bleiben Schema/Recordformat, Katalog-/URL-Atomarität,
+Startup-Fast-Path und vollständiger Hintergrund-Audit aus 1.3.2, mit
+maximal 50 Datensätzen je Auditabschnitt. Der Kandidat bleibt ES5- und
+Tizen-4.0-kompatibel und dependency-frei. Messungen mit Hostmodellen belegen
+weder reale TV-Performance noch Geräteabnahme.
+
+Nur lokale Umsetzung und Prüfung: kein Commit, Push, WGT-Build oder
+TV-/SDB-Zugriff; Phase 3 nicht beginnen. Siehe
+[1.3.3-Implementierungsbericht](STREAMX-1.3.3-IMPLEMENTATION-REPORT.md) und
+[gepaarten Host-Benchmark](STREAMX-1.3.3-BENCHMARK-REPORT.md).
+
 # Verbindlicher lokaler Nachtrag – StreamX 1.3.2
 
 Für den lokalen 1.3.2-Kandidaten bleibt die Prüfung aller Katalogdaten erhalten,
@@ -30,6 +58,30 @@ Messungen und Entscheidungen bleiben darunter unverändert dokumentiert. Siehe
 [Architektur](STREAMX-STARTUP-ARCHITECTURE.md) und
 [1.3.2-Bericht](STREAMX-1.3.2-IMPLEMENTATION-REPORT.md). Keine reale
 TV-Performance oder Geräteabnahme aus Hostmessungen ableiten.
+
+# StreamX 1.3.3 local candidate – current performance limits
+
+Confirmed search prepares first-result pages for Live TV, Movies, and Series
+after the active area renders. The search cache is bounded to one normalized
+term, up to three areas, three pages per area, and 100 rows per page. This is
+synthetic/host behavior; the local candidate still requires a complete
+catalog-derived series index before exposing a complete series-title result
+set. A saved-Series restore can also enter that index path. Do not claim that
+series search, first interactive list, or that restore is progressive.
+
+The paired 1.3.2/1.3.3 host benchmark now uses the actual 1.3.2 commit and three
+paired runs at 2k, 10k, 50k, 75k, 100k, and 200k synthetic series entries.
+It measures index plus first series search and hierarchy calls only, not
+startup, browser paint, IndexedDB, or the 2018 Samsung TV. Current 250-entry
+series-index reads are distinct from the 50-object startup-audit sections and
+other repository operations. Results and query counts are in
+[STREAMX-1.3.3-BENCHMARK-REPORT.md](STREAMX-1.3.3-BENCHMARK-REPORT.md).
+
+The owner-reported 4–5 second startup, approximately 20-second Series search,
+intermittent group marker, reset/source visibility, and keyboard observations
+are recorded in [PHASE-2-TV-ACCEPTANCE-1.3.2.md](PHASE-2-TV-ACCEPTANCE-1.3.2.md).
+They are not revalidated measurements or proof of the local candidate's
+physical-TV behavior. No Phase 3 work or TV action is implied.
 
 ## Verbindlicher Korrekturauftrag 10.12.2026 – StreamX 1.3.1
 

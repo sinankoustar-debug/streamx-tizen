@@ -1,3 +1,18 @@
+# 1.3.3 candidate note – reset and index diagnostics
+
+The 1.3.3 local candidate refuses a manual reset while startup, sync, or
+another protected operation is active rather than cancelling an in-flight
+sync. A successful manual import after reset does not perform an extra reload
+that would replace its completion message. Host regressions verify the
+catalog-only reset, retained source/settings/resume state, explicit re-import,
+and interrupted-reset behavior. The owner-reported TV observation that the
+source address was unavailable after reset was not reproduced on a TV; whether
+the value was removed or merely not displayed remains unknown.
+
+The series-index logical-size estimate is only a serialized-size estimate of
+selected derived metadata. It is not a measurement of IndexedDB, native quota,
+heap, TV RAM, or physical storage.
+
 # 1.3.2 – Reset and storage diagnostics
 
 The confirmed manual catalog reset is a separate recovery operation, not a quota

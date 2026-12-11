@@ -22,12 +22,13 @@
     </header>
     <main class="library">
       <div class="library-head"><div><h1 id="view-title">Live TV</h1><span id="item-count">Lokaler Katalog</span></div>
-        <label class="search-wrap" for="search">Suche <button type="button" class="field-proxy" id="search-focus">Suche bearbeiten</button><input tabindex="-1" class="hidden" id="search" type="search" autocomplete="off" placeholder="Sender oder Medien suchen"></label>
-        <button id="search-scope" class="category" aria-pressed="true">Bereich durchsuchen</button>
+        <div class="search-wrap"><span>Suche</span><button type="button" class="field-proxy" id="search-focus">Suche bearbeiten</button><input tabindex="-1" class="hidden" id="search" type="search" autocomplete="off" placeholder="Sender oder Medien suchen"></div>
+        <button id="search-clear" class="category" aria-label="Suchbegriff löschen">Suche löschen</button>
       </div>
+      <div id="search-status" class="status" role="status" aria-live="polite"></div>
       <div class="sync-line" role="status"><span id="sync-status">Lokaler Katalog wird vorbereitet</span><button id="sync-cancel" class="category hidden" disabled>Abbrechen</button><span id="last-sync" class="status"></span></div>
       <div class="tv-layout">
-        <section class="sidebar" aria-label="Gruppen"><h2>Gruppen</h2><div id="category-list" class="categories"></div>
+        <section class="sidebar" aria-label="Gruppen"><h2>Gruppen</h2><div id="search-group-highlight" class="search-group-highlight hidden" role="status" aria-live="polite"></div><div id="category-list" class="categories"></div>
           <div id="group-pages" class="catalog-pages hidden"><button id="groups-prev" class="category" disabled>Zurück</button><button id="groups-next" class="category" disabled>Weiter</button></div>
         </section>
         <section class="channel-panel" aria-label="Sender und Medien"><div id="items" class="items"></div>
@@ -87,6 +88,9 @@
       </div>
     </div>
 
+    <div id="operation-dialog" class="modal hidden" role="dialog" aria-modal="true" aria-label="Katalogoperation">
+      <div class="dialog"><p id="operation-message" tabindex="0" role="status" aria-live="polite"></p></div>
+    </div>
     <div id="toast" class="toast" role="status"></div>
   </div>
   <script>try { window.StreamXBoot.load("platform"); } catch (ignore) {}</script>

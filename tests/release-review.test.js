@@ -27,7 +27,7 @@ test('review: repeated next clicks while a page is pending cannot duplicate back
 test('review: old page callbacks cannot repaint a newer search',async t=>{
  const h=await app(t),original=h.repo.query,pending=[];
  h.repo.query=(o,cb)=>original(o,(e,v)=>pending.push(()=>cb(e,v)));
- h.el('search').value='Fictional 1';h.el('search').emit('input');await until(()=>pending.length===1);h.el('search').value='Fictional 2';h.el('search').emit('input');pending[0]();
+ h.search('Fictional 1');await until(()=>pending.length===1);h.search('Fictional 2');pending[0]();
  await until(()=>pending.length===2);pending[1]();pending[0]();await h.settle();assert(h.items().every(b=>b.textContent.includes('Fictional 2')));
 });
 test('review: legacy M56 URLSearchParams constructor needs no record overload',async t=>{

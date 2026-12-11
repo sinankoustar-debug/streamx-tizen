@@ -12,7 +12,7 @@ test('P2A: horizontal Flex layout, physical edges and single permanent full-view
  const css=fs.readFileSync('styles.css','utf8'),html=fs.readFileSync('index.html','utf8');
  assert(!/\b(?:gap|grid-gap|inset|place-items|grid-template-columns)\s*:/.test(css));assert(!/display\s*:\s*grid/.test(css));
  assert(/\.main-nav\s*\{\s*display:flex;\s*flex-direction:row/.test(css));assert(/\.tv-layout\s*\{\s*display:flex/.test(css));assert(css.includes('min-height:0'));assert(!css.includes('min-height:720'));
- assert.equal((html.match(/<object\b/g)||[]).length,1);assert(html.includes('id="player-panel" class="player-panel hidden"'));assert(html.indexOf('id="main-nav"')<html.indexOf('<main'));assert(html.includes('id="search-scope"'));
+ assert.equal((html.match(/<object\b/g)||[]).length,1);assert(html.includes('id="player-panel" class="player-panel hidden"'));assert(html.indexOf('id="main-nav"')<html.indexOf('<main'));assert(html.includes('id="search-clear"'));assert(!html.includes('id="search-scope"'));
 });
 test('P2A: numeric-only bounded metrics ignore unknown phases/fields and report clock reversal',()=>{
  let clock=30;const m=Metrics.create({now:()=>clock});assert.equal(m.begin('https://streamx-test.invalid/private'),null);
@@ -22,7 +22,9 @@ test('P2A: numeric-only bounded metrics ignore unknown phases/fields and report 
 });
 test('P2A: faulty metrics observer cannot change repository requests, import or commit',async()=>{
  const result=[];for(const metrics of [undefined,{begin(){throw Error('SYNTHETIC');},end(){throw Error('SYNTHETIC');}}]){
-  const db=model(),r=R.create({indexedDB:db,keyRange:db.keyRange,metrics});await call(r,'sync',{sourceUrl:'https://streamx-test.invalid/source',text:generate(20)});await call(r,'getActive');result.push({...db.metrics});r.close();
+  const db=model(),r=R.create({indexedDB:db,keyRange:db.keyRange,metrics}),committed=await call(r,'sync',{sourceUrl:'https://streamx-test.invalid/source',text:generate(20)});
+  assert.equal(committed.catalog.count,20);result.push({...db.metrics});
+  const active=await call(r,'getActive');assert.equal(active.catalog.count,20);r.close();
  }assert.equal(result[0].requests,result[1].requests);assert.equal(result[0].commits,result[1].commits);
 });
 test('P2A: readWindow exclusive next/prev traversal has no duplicates, including noncontiguous group sequences',async()=>{
@@ -46,8 +48,14 @@ test('P2A: group windows support reverse order and actual neighbor stays in its 
 test('P2A: normal startup is real-group only; explicit search reaches other groups without aggregate group',async t=>{
  const text='#EXTINF:-1 group-title="First",Fictional One\nhttps://streamx-test.invalid/one\n#EXTINF:-1 group-title="Second",Fictional Target\nhttps://streamx-test.invalid/two';
  const h=await app(t,2,text);assert.equal(h.items().length,1);assert(h.groups().every(g=>g.textContent!=='Alle'));assert.equal(h.requests.length,0);
- h.el('search').value='Target';h.el('search').emit('input');await h.settle();assert.equal(h.items().length,1);assert.equal(h.items()[0].streamxRecord.name,'Fictional Target');
- h.el('search-scope').click();await h.settle();assert.equal(h.items().length,0);assert.equal(h.state.category,'First');
+ h.search('Target');await h.settle();assert.equal(h.items().length,1);assert.equal(h.items()[0].streamxRecord.name,'Fictional Target');
+ h.groups()[0].click();await h.settle();assert.equal(h.items().length,1);assert.equal(h.items()[0].streamxRecord.name,'Fictional Target');assert.equal(h.state.category,'First');
+});
+test('P2A: bounded search snapshots are reused when returning to a searched area',async t=>{
+ const text='#EXTINF:-1 group-title="First",Fictional Live Target\nhttps://streamx-test.invalid/live\n#EXTINF:-1 group-title="Cinema Movies",Fictional Movie Target\nhttps://streamx-test.invalid/movie.mp4';
+ const h=await app(t,2,text);h.search('Target');await h.settle();assert.equal(h.items()[0].streamxRecord.name,'Fictional Live Target');const prepared=h.calls.methods.query||0,cache=h.context.__testAPI.searchCache();
+ assert(cache.views.movies.pages.some(page=>page.first));h.context.__testAPI.setView('movies');await h.settle();assert.equal(h.items()[0].streamxRecord.name,'Fictional Movie Target');assert.equal(h.calls.methods.query||0,prepared);
+ h.context.__testAPI.setView('live');await h.settle();assert.equal(h.items()[0].streamxRecord.name,'Fictional Live Target');assert.equal(h.calls.methods.query||0,prepared);
 });
 test('P2A: coalesced rapid group changes never paint a stale group or issue one read per repeat',async t=>{
  const h=await app(t,300),original=h.repo.query,pending=[];h.repo.query=(o,cb)=>original(o,(e,p)=>pending.push(()=>cb(e,p)));

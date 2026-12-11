@@ -1,3 +1,21 @@
+# Lokaler Kandidatenstand – StreamX 1.3.3
+
+The current 1.3.3 working tree remains a local candidate. Confirmed search
+prepares bounded first pages for Live TV, Movies, and Series; its one-term
+cache is capped at three areas, three 100-row pages per area. Series-title
+results still wait for a complete in-memory index, built with at most 250
+records per repository query. This does not change the required 50-object
+startup-audit sections. The paired synthetic benchmark measures only the
+series index and hierarchy, not first interactive list, browser layout, or TV
+latency. See [search architecture](STREAMX-SEARCH-ARCHITECTURE.md),
+[benchmark](STREAMX-1.3.3-BENCHMARK-REPORT.md), and
+[candidate report](STREAMX-1.3.3-IMPLEMENTATION-REPORT.md).
+
+The reported 1.3.2 TV observations are recorded separately in
+[PHASE-2-TV-ACCEPTANCE-1.3.2.md](PHASE-2-TV-ACCEPTANCE-1.3.2.md). They are not a
+new acceptance run. This note does not authorize commit, push, package build,
+TV action, or Phase 3.
+
 # Verbindlicher lokaler Nachtrag – StreamX 1.3.2
 
 Dieser Nachtrag ersetzt für den lokalen 1.3.2-Kandidaten die frühere

@@ -63,14 +63,11 @@ test('2A opposite paging after group backward does not replay a previous reverse
  const h=await app(t,180,60);h.groups()[0].focus();for(let i=1;i<55;i++)await arrow(h,40);for(let i=54;i>=49;i--)await arrow(h,38);
  const g=h.document.activeElement.streamxRecord;h.key(13);h.up();await h.settle();h.key(39);assert.equal(h.document.activeElement.streamxKind,'item');assert.equal(h.document.activeElement.streamxRecord.groupId,g.id);bounds(h);
 });
-test('2A sparse search empty sections keep an accessible next control until done',async t=>{
- const h=await app(t,3101);h.el('search').value='Fictional 3100';h.el('search').emit('input');await h.settle();assert.equal(h.items().length,0);assert(!h.el('page-next').disabled);
- h.el('search-focus').focus();h.key(40);assert.equal(h.document.activeElement,h.el('page-next'));
- for(let i=0;i<3;i++){h.key(13);h.up();await h.settle();h.advance(1300);}
- assert.equal(h.items()[0].streamxRecord.sequence,3100);assert(h.el('page-next').disabled);bounds(h);
+test('2A sparse global search yields across bounded pages and finds a late result',async t=>{
+ const h=await app(t,3101);h.search('Fictional 3100');await h.settle();assert(h.items().some(item=>item.streamxRecord.sequence===3100));assert(h.items().every(item=>item.streamxRecord.name.includes('3100')));assert(h.el('page-next').disabled);assert(h.el('search-status').textContent.includes('abgeschlossen'));bounds(h);
 });
 test('2A automatic boundary search yields across empty scan pages and allows context cancellation',async t=>{
- const h=await app(t,3101);h.el('search').value='Fictional 0';h.el('search').emit('input');await h.settle();h.items()[0].focus();assert.equal(h.document.activeElement.streamxRecord.sequence,0);
+ const h=await app(t,3101);h.search('Fictional 0');await h.settle();h.items()[0].focus();assert.equal(h.document.activeElement.streamxRecord.sequence,0);
  h.key(40);await h.settle();assert(h.el('page-next').disabled);assert.equal(h.document.activeElement.streamxRecord.sequence,0);assert.equal(h.requests.length,0);bounds(h);
 });
 test('2A OK without keyup and trailing click after page focus change cannot start playback or skip a page',async t=>{
@@ -90,10 +87,10 @@ test('2A synchronization generation switch fences an unfinished prefetch and ret
  assert.equal(h.context.__testAPI.view().catalogId,id);assert(h.items().every(b=>b.streamxRecord.catalogId===id));assert.equal(h.state.activeUrl,'https://streamx-test.invalid/next');assert.equal(h.requests.length,1);bounds(h);
 });
 test('2A actual Remote: bounded sparse scan can be superseded without continuing the old search',async t=>{
- const h=await app(t,3101),query=h.repo.query;let reply;
- h.el('search').value='Fictional 0';h.el('search').emit('input');await h.settle();h.repo.query=(o,cb)=>query(o,(...a)=>{if(o.search==='Fictional 0'&&o.afterSequence>=999)reply=()=>cb(...a);else cb(...a);});
- h.items()[0].focus();h.key(40);await until(()=>reply);h.el('search').value='Fictional 3100';h.el('search-focus').focus();h.el('search').emit('input');reply();await h.settle();assert.equal(h.context.__testAPI.view().rows.length,0);
- h.key(40);h.key(13);h.up();await h.settle();h.advance(1300);h.key(13);h.up();await h.settle();h.advance(1300);h.key(13);h.up();await h.settle();assert.equal(h.items()[0].streamxRecord.sequence,3100);bounds(h);
+ const h=await app(t,3101),query=h.repo.query;let reply,oldQueries=0;
+ h.repo.query=(o,cb)=>{if(o.search==='Fictional 0'){oldQueries++;reply=()=>query(o,cb);}else query(o,cb);};
+ h.search('Fictional 0');await until(()=>reply);h.search('Fictional 3100');reply();await h.settle();
+ assert(h.items().some(item=>item.streamxRecord.sequence===3100));assert(h.items().every(item=>item.streamxRecord.name.includes('3100')));assert.equal(oldQueries,1);bounds(h);
 });
 for(const type of ['movies','series'])test('2A local '+type+' uses the same real remote paging without activation',async t=>{
  const db=model(),r=R.create({indexedDB:db,keyRange:db.keyRange});await call(r,'sync',{sourceUrl:'https://streamx-test.invalid/source',text:synthetic(134,1,type)});r.close();const h=harness({db});t.after(()=>h.close());await h.settle();
@@ -105,7 +102,7 @@ test('2A overlay 50-to-51 group boundary keeps selected group and playback indep
 });
 test('2A Session sparse terminal boundary retains the last matching entry and does not wrap',async t=>{
  const h=harness();t.after(()=>h.close());await h.settle();h.el('settings').classList.add('hidden');h.state.local=false;h.state.view='live';h.state.entries=Array.from({length:3101},(_,i)=>({name:i===0?'Fictional Match':'Synthetic Other '+i,group:'Synthetic',type:'live',url:'https://streamx-test.invalid/'+i}));h.context.__testAPI.render();
- h.el('search').value='Fictional Match';h.el('search').emit('input');h.items()[0].focus();h.key(40);await h.settle();assert.equal(h.document.activeElement.streamxRecord.sequence,0);assert(h.el('page-next').disabled);assert.equal(h.el('video').playCalls,0);
+ h.search('Fictional Match');h.items()[0].focus();h.key(40);await h.settle();assert.equal(h.document.activeElement.streamxRecord.sequence,0);assert(h.el('page-next').disabled);assert.equal(h.el('video').playCalls,0);
 });
 test('2A reverse overlay failure offers the correct previous-page retry and retains the loaded page',async t=>{
  const h=await app(t,134);h.items()[0].focus();h.key(13);h.up();h.key(13);h.up();await h.settle();for(let i=1;i<=100;i++)await arrow(h,40);const read=h.repo.readWindow;let fail=true;
@@ -142,7 +139,7 @@ test('2A canceled page intent cannot suppress the replacement generation after s
 test('2A late query after search replacement cannot overwrite new search',async t=>{
  const h=await app(t,300),query=h.repo.query;let reply;
  h.repo.query=(o,cb)=>query(o,(...a)=>{if(o.afterSequence>0&&!o.search)reply=()=>cb(...a);else cb(...a);});h.items()[0].focus();for(let i=1;i<100;i++)h.key(40,{repeat:true});h.key(40);await until(()=>reply);
- h.el('search').value='Fictional 250';h.el('search-focus').focus();h.el('search').emit('input');reply();await h.settle();assert.equal(h.items()[0].streamxRecord.sequence,250);assert.equal(h.document.activeElement,h.el('search-focus'));bounds(h);
+ h.search('Fictional 250');reply();await h.settle();assert.equal(h.items()[0].streamxRecord.sequence,250);assert.equal(h.document.activeElement,h.el('search-focus'));bounds(h);
 });
 test('2A shared read budget caps two active operations and duplicate page demands share one read',async()=>{
  const gate=Data.budget(),pending=[];let calls=0;

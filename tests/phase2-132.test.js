@@ -92,6 +92,10 @@ test('manual reset cancels a yielded background audit without republishing catal
  const audit=new Promise(resolve=>repo.auditStartup(resolve,()=>{yielded=true;if(!resetPromise)resetPromise=call(repo,'resetCatalog');return true;}));
  assert.equal(await audit,null);await resetPromise;assert(yielded);assert.equal(await call(repo,'getActive'),null);
 });
+test('manual reset reports its removal and verification phases',async t=>{
+ const {repo}=await setup(t),phases=[];await new Promise((resolve,reject)=>repo.resetCatalog(error=>error?reject(error):resolve(),phase=>phases.push(phase)));
+ assert.deepEqual(phases,['removing','verifying']);assert.equal(await call(repo,'getActive'),null);
+});
 test('background corruption invalidates the visible generation and does not start playback',async t=>{
  const {repo,db}=await setup(t);const startup=await call(repo,'startup');repo.close();
  db.corrupt(Repo.DATABASE_NAME,'catalogEntries',[startup.catalog.catalogId,900],e=>({...e,searchName:'broken'}));
@@ -140,14 +144,103 @@ for(const [area,group] of [['live','Synthetic Live'],['movies','Synthetic Movies
   assert.equal(h.items().length,1);assert.match(h.items()[0].streamxRecord.name,/Needle/);assert.equal(h.native.calls.length,0);
  });
 }
+test('confirmed global search prepares bounded first pages in every media area and reuses them on navigation',async t=>{
+ const db=model({bulk:true}),repo=Repo.create({indexedDB:db,keyRange:db.keyRange,digest:Resume.digest,seriesInfo:Series.episode});
+ const entries=[
+  ['Live News','Needle Live','/live/1'],
+  ['Movie List','An unrelated movie','/movie/1'],
+  ['Movie Drama','Needle Movie','/movie/2'],
+  ['Drama Series','Needle Show S01E01','/series/1']
+ ];
+ const text='#EXTM3U\n'+entries.map((row,i)=>'#EXTINF:-1 group-title="'+row[0]+'",'+row[1]+'\nhttps://streamx-test.invalid'+row[2]).join('\n');
+ await call(repo,'sync',{sourceUrl:url,text});repo.close();
+ const h=harness({db});t.after(()=>h.close());await h.settle();
+ const before=h.calls.methods.query||0;h.search('Needle',false);await h.settle();
+ assert.equal(h.calls.methods.query||0,before,'unconfirmed text must not query the catalog');
+ h.el('search').streamxFinish(true);await h.settle();
+ const cache=h.context.__testAPI.searchCache();assert.deepEqual(Object.keys(cache.views).sort(),['live','movies','series']);
+ for(const area of ['live','movies','series']){assert.equal(cache.views[area].pages.length,1);assert(cache.views[area].pages[0].first);assert(cache.views[area].pages[0].snapshot.rows.length);}
+ const preparedQueries=h.calls.methods.query||0,preparedGroups=h.calls.methods.getGroups||0;
+ h.context.__testAPI.setView('movies');await h.settle();assert.equal(h.el('search').value,'Needle');
+ assert.equal(h.calls.methods.query||0,preparedQueries);assert.equal(h.calls.methods.getGroups||0,preparedGroups);
+ const movie=h.items()[0],target=movie.streamxRecord.groupId,active=h.state.groupId;assert.notEqual(target,active);
+ movie.focus();assert.equal(h.document.activeElement,movie);assert(h.groups().some(group=>group.streamxKey===target&&group.classList.contains('search-result-group')));
+ assert(h.el('search-group-highlight').textContent.includes('Movie Drama'));
+ assert.equal(h.state.groupId,active,'visual group marking must not activate a group filter');
+ assert.equal(h.calls.methods.query||0,preparedQueries);
+ h.context.__testAPI.setView('series');await h.settle();assert(h.items()[0].streamxRecord.uiSeries);
+ h.items()[0].click();await h.settle();assert.equal(h.el('view-title').textContent,'Staffeln');
+ h.items()[0].click();await h.settle();assert(h.items()[0].streamxRecord.uiEpisode);
+ h.el('series-back').click();await h.settle();assert.equal(h.el('view-title').textContent,'Staffeln');
+ h.el('series-back').click();await h.settle();assert.equal(h.el('view-title').textContent,'Serien');
+ assert.equal(h.el('search').value,'Needle');assert.equal(h.requests.length,0);
+});
+test('global search pauses cross-area preparation during playback and resumes after stop',async t=>{
+ const {db}=await setup(t),h=harness({db,avplay:{manual:true}});t.after(()=>h.close());await h.settle();
+ function hasFirstPage(type){const cache=h.context.__testAPI.searchCache(),area=cache&&cache.views[type];return !!area&&area.pages.some(page=>page.first);}
+ h.items()[0].click();h.native.complete();assert.equal(h.native.state,'PLAYING');
+ h.search('Needle');
+ await until(()=>h.items().some(item=>item.streamxRecord.name.includes('Needle'))&&h.calls.pending===0);
+ assert(hasFirstPage('live'));assert(!hasFirstPage('movies'));assert(!hasFirstPage('series'));
+ h.context.__testAPI.player.stop();await h.settle();
+ assert(hasFirstPage('movies'));assert(hasFirstPage('series'));
+});
+test('global search cache keeps one term, at most three areas, three pages per area and 900 result references',async t=>{
+ const {db}=await setup(t),h=harness({db});t.after(()=>h.close());await h.settle();h.search('Example');await h.settle();
+ for(let i=0;i<5;i++){assert(!h.el('page-next').disabled);h.el('page-next').click();await h.settle();}
+ let cache=h.context.__testAPI.searchCache();assert(cache);assert(cache.views.live.pages.length<=3);assert(cache.views.live.pages.some(page=>page.first));
+ let references=0;Object.keys(cache.views).forEach(area=>{assert(cache.views[area].pages.length<=3);cache.views[area].pages.forEach(page=>{references+=page.snapshot.rows.length;});});
+ assert(Object.keys(cache.views).length<=3);assert(references<=900);
+ h.search('Needle');await h.settle();cache=h.context.__testAPI.searchCache();assert(cache.key.endsWith('|needle'));assert(Object.keys(cache.views).length<=3);
+});
+test('confirmed search surfaces a bounded repository error instead of leaving a false loading status',async t=>{
+ const {db}=await setup(t),h=harness({db});t.after(()=>h.close());await h.settle();const query=h.repo.query;
+ h.repo.query=(request,callback)=>request.search?callback({code:'REPO_READ_FAILED'}):query(request,callback);
+ h.search('Needle');await h.settle();assert(h.el('search-status').textContent.includes('Suche in Live TV fehlgeschlagen'));
+ assert(!h.el('search-status').textContent.includes('synthetic-sensitive-error'));assert.equal(h.requests.length,0);
+});
 test('cancel is the default in the reset dialog and preserves the playable generation',async t=>{
  const {db}=await setup(t),h=harness({db});t.after(()=>h.close());await h.settle();
  h.pointer(h.el('settings-btn'));h.pointer(h.el('catalog-reset'));assert.equal(h.document.activeElement.id,'reset-no');
  h.key(13);h.up();assert(h.el('reset-dialog').classList.contains('hidden'));assert.equal((await call(h.repo,'getActive')).catalog.count,1101);
 });
 test('confirmed reset stops active AVPlay before deleting the catalog',async t=>{
- const {db}=await setup(t),h=harness({db,avplay:{manual:true}});t.after(()=>h.close());await h.settle();h.advance(1300);
+ const {db}=await setup(t),h=harness({db,avplay:{manual:true}});t.after(()=>h.close());await h.settle();
+ const resumeEntry={type:'movies',stableId:'synthetic-movie',name:'Fictional Movie',url:'https://streamx-test.invalid/movie'};assert(h.context.__testAPI.resumeHistory.save(resumeEntry,20000,60000));
+ await call(h.repo,'setLiveGroup',h.state.groupId);h.advance(1300);
  h.items()[0].click();assert.equal(h.native.state,'IDLE');h.native.complete();assert.equal(h.native.state,'PLAYING');
  h.pointer(h.el('settings-btn'));h.pointer(h.el('catalog-reset'));h.pointer(h.el('reset-yes'));
- assert.equal(h.native.state,'NONE');await until(()=>h.context.location.reloaded);assert.equal(await call(h.repo,'getActive'),null);
+ h.el('reset-yes').click();assert.equal(h.native.state,'NONE');await until(()=>h.context.location.reloaded);assert.equal(await call(h.repo,'getActive'),null);
+ assert.equal(h.calls.methods.resetCatalog,1);assert.equal(h.calls.completed.resetCatalog,1);h.calls.assertExactlyOnce();
+ const restarted=harness({db,store:h.store});t.after(()=>restarted.close());await restarted.settle();assert.equal(restarted.requests.length,0);assert.equal(restarted.state.catalog,null);
+ assert.equal(restarted.el('playlist-url').value,url);assert.equal(restarted.el('playlist-url-focus').textContent,url);
+ assert(restarted.el('sync-status').textContent.includes('erfolgreich gelöscht'),'completion must remain visible after reload');
+ assert.equal(restarted.context.__testAPI.resumeHistory.get(resumeEntry).position,20000);
+ assert(db.inspect(Repo.DATABASE_NAME,'appState').some(record=>record.key==='preferences'));
+ restarted.start(url);await restarted.settle();assert.equal(restarted.requests.length,1);assert.equal(restarted.state.activeUrl,url);
+ assert(restarted.el('sync-status').textContent.includes('Synchronisiert:'));
+});
+test('reset refuses a concurrent sync, and an interrupted reset keeps the old catalog without false success',async t=>{
+ const {db}=await setup(t),h=harness({db});t.after(()=>h.close());await h.settle();const old=await call(h.repo,'getActive');let resolve;
+ h.respond(()=>new Promise(r=>{resolve=r;}));h.start(url+'-pending');await until(()=>h.requests.length===1);
+ h.pointer(h.el('settings-btn'));h.pointer(h.el('catalog-reset'));h.pointer(h.el('reset-yes'));
+ assert.equal(h.calls.methods.resetCatalog||0,0);assert(h.el('sync-status').textContent.includes('Synchronisierung'));
+ resolve({ok:true,text:async()=>'#EXTM3U\n#EXTINF:-1 group-title="Synthetic Live",Manual retry\nhttps://streamx-test.invalid/reimport'});await h.settle();assert.notEqual((await call(h.repo,'getActive')).catalog.catalogId,old.catalog.catalogId);
+ h.db.onRequest=request=>request.store==='catalogEntries'&&request.method==='clear'?'UnknownError':null;
+ h.pointer(h.el('catalog-reset'));h.pointer(h.el('reset-yes'));h.el('reset-yes').click();await h.settle();h.db.onRequest=null;
+ assert.equal(h.context.location.reloaded,false);assert.equal((await call(h.repo,'getActive')).catalog.catalogId,h.state.catalog.catalogId);
+ assert(h.el('sync-status').textContent.includes('Kataloglöschung fehlgeschlagen'));
+ assert.equal(h.calls.methods.resetCatalog,1);assert.equal(h.calls.completed.resetCatalog,1);h.calls.assertExactlyOnce();
+});
+test('Playlist synchronization exposes actual import phases through the settings DOM and completes once',async t=>{
+ const {db}=await setup(t),h=harness({db});t.after(()=>h.close());await h.settle();
+ const phases=[],messages=[],original=h.repo.sync;
+ h.repo.sync=(input,callback)=>original({...input,onProgress(progress){phases.push(progress.phase);if(input.onProgress)input.onProgress(progress);messages.push(h.el('sync-status').textContent);}},callback);
+ h.pointer(h.el('settings-btn'));h.pointer(h.el('playlist-url-focus'));h.el('playlist-url').value=url+'-manual';
+ h.el('load-playlist').focus();h.key(13);h.up();await h.settle();
+ assert.deepEqual(phases,['downloading','parsing','staging','validating','preparing','publishing']);
+ assert.deepEqual(messages,['Playlist wird heruntergeladen…','Playlist wird verarbeitet…','Verarbeiten und Speichern: 10 Einträge',
+  'Gespeicherte Einträge werden geprüft: 10','Neue Ansicht wird vorbereitet…','Geprüfter Katalog wird aktiviert…']);
+ assert(h.el('sync-status').textContent.includes('Synchronisiert: 10 Einträge.'));
+ assert.equal(h.requests.length,1);assert.equal(h.calls.completed.sync,1);h.calls.assertExactlyOnce();
 });

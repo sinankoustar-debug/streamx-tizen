@@ -100,10 +100,11 @@ test('missing keyup recovers after a quiet gap, arrows repeat, genuine pointers 
  h.key(10009);assert(h.el('settings').classList.contains('hidden'));
 });
 test('navigation, search, focus and natural playback survive a successful sync, using latest user intent',async t=>{
- const h=await app(t,await seed(4,small()));h.items()[0].click();h.el('video').currentTime=87;const video=videoSnapshot(h),selected=h.state.selected.stableId;let resolve;
+ const h=await app(t,await seed(4,small()));const oldCatalog=h.state.catalog.catalogId;h.items()[0].click();h.el('video').currentTime=87;const video=videoSnapshot(h),selected=h.state.selected.stableId;let resolve;
  h.respond(()=>new Promise(r=>{resolve=r;}));h.start(url('new'));await until(()=>!!resolve);
- h.context.__testAPI.setView('movies');await until(()=>h.items()[0]&&h.items()[0].streamxKey.includes('movies'));h.groups()[0].click();h.el('search').value='Fictional';h.el('search').emit('input');h.el('search-focus').focus();
- await tick();const group=h.state.groupId;resolve(response(small()));await h.settle();
+ h.key(10009);h.context.__testAPI.setView('movies');await until(()=>h.items()[0]&&h.items()[0].streamxKey.includes('movies'));h.groups()[0].click();h.search('Fictional');
+ await tick();const group=h.state.groupId;resolve(response(small()));
+ await until(()=>h.calls.completed.sync===1&&h.state.catalog.catalogId!==oldCatalog&&h.calls.pending===0&&h.document.activeElement===h.el('search-focus'));
  assert.equal(h.state.view,'movies');assert.equal(h.state.groupId,group);assert.equal(h.el('search').value,'Fictional');assert.equal(h.document.activeElement,h.el('search-focus'));assert.equal(h.state.selected.stableId,selected);assert.deepEqual(videoSnapshot(h),video);
 });
 test('removed playing channel/group keeps its independent playback descriptor and uses a valid navigation fallback',async t=>{
@@ -165,10 +166,9 @@ test('sender pagination uses bounded replaceable pages with correct next/back an
  h.el('page-next').focus();h.el('page-next').click();await h.settle();assert.equal(h.context.__testAPI.view().rows.length,40);assert(h.items().length<=40);assert(h.el('page-next').disabled);assert.equal(h.document.activeElement,h.items()[0]);
  h.el('page-prev').click();await h.settle();assert.equal(h.context.__testAPI.view().rows.length,100);assert(h.items().length<=40);assert(h.el('page-prev').disabled);
 });
-test('sparse search does not call an empty bounded scan the end of the search',async t=>{
- const h=await app(t,await seed(1100,small(Array(1100).fill('News'))));h.el('search').value='1099';h.el('search').emit('input');await h.settle();
- assert.equal(h.items().length,0);assert(!h.el('page-next').disabled);assert(h.el('list-hint').textContent.includes('fortsetzen'));
- h.el('page-next').click();await h.settle();assert.equal(h.items().length,1);assert(h.el('page-next').disabled);
+test('confirmed sparse search yields across bounded pages and reaches the final matching record',async t=>{
+ const h=await app(t,await seed(1100,small(Array(1100).fill('News'))));h.search('1099');await h.settle();
+ assert.equal(h.items().length,1);assert.equal(h.items()[0].streamxRecord.sequence,1099);assert(h.el('page-next').disabled);assert(h.el('search-status').textContent.includes('abgeschlossen'));
 });
 test('group pages keep all real groups reachable without loading all entries',async t=>{
  const h=await app(t,await seed(120,small(Array.from({length:120},(_,i)=>'Synthetic Group '+i))));

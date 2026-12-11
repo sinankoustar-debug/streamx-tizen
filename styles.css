@@ -71,6 +71,16 @@ button:focus,input:focus {
   border-color:#55e0bd;
   color:#55e0bd
 }
+.category.search-result-group {
+  border-color:#f6bf66;
+  color:#f6bf66
+}
+.search-group-highlight {
+  border-left:3px solid #f6bf66;
+  color:#f6bf66;
+  padding:6px 8px;
+  margin-bottom:6px
+}
 .playlist-btn {
   height:48px;
   color:#55e0bd;
@@ -107,6 +117,9 @@ button:focus,input:focus {
   width:410px;
   margin:0 14px 0 20px
 }
+.search-wrap>span {
+  margin-right:10px
+}
 #search {
   width:100%;
   min-width:0;
@@ -115,6 +128,10 @@ button:focus,input:focus {
   padding:6px 12px;
   background:#101824;
   border:1px solid #34495e
+}
+#search-status {
+  min-height:0;
+  margin:0 0 4px
 }
 .sync-line {
   flex-shrink:0;

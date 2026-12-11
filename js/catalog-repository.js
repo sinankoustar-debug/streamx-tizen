@@ -350,6 +350,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
     // A prepared view is available only through the temporary validated candidate
     // capability. Public readers continue to follow the active pointer exclusively.
     function viewRead(context, body, callback) {
+      if (resetting) { callback(err('REPO_RESET_IN_PROGRESS')); return; }
       if (context) {
         if (context.owner.done || context.owner.finishing || context.owner.published) { callback(err('REPO_PREVIEW_CLOSED')); return; }
         driver.run(['appState','catalogMeta','catalogEntries'],'readonly',function (api) {
@@ -973,11 +974,12 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
         });
       },epoch,shouldYield);
     }
-    function resetCatalog(callback) {
+    function resetCatalog(callback,onProgress) {
       if (resetting) { callback(err('REPO_SYNC_BUSY')); return; }
       auditEpoch++;if(provisional)verified=null;provisional=null;resetting = true;
       if (op) cancel(op);
       var deadline = now() + leaseMs;
+      function report(phase){if(onProgress)onProgress(phase);}
       function finish(error) {
         resetting = false;
         if (!error) { verified = null; fresh = false; }
@@ -990,25 +992,47 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
         }
         init(function (error) {
           if (error) { finish(error); return; }
+          report('removing');
           driver.run(['catalogEntries','catalogMeta','appState'],'readwrite',function (api) {
             var state = api.store('appState');
             api.request(state.get('syncLease'),function (lock) {
               if (lock && lock.expiresAt > now()) throw err('REPO_SYNC_BUSY');
               api.request(state.get('active'),function (activeState) {
-                if (activeState) state.put({key:'resetSource',url:activeState.activePlaylistUrl});
-                state.put({key:'bootstrap',attempted:true});
-                state.delete('active');state.delete('syncLease');state.delete('quarantine');
-                ['catalogMeta','catalogEntries'].forEach(function (name) {
-                  var store = api.store(name);
-                  api.request(store.clear(),function () {
-                    api.request(store.count(),function (count) {
-                      if (count !== 0) throw err('REPO_RESET_INCOMPLETE');
+                api.request(state.get('resetSource'),function (saved) {
+                  if (activeState && !sourceUrl(activeState.activePlaylistUrl)) throw err('REPO_RESET_SOURCE_INVALID');
+                  if (saved && !sourceUrl(saved.url)) throw err('REPO_RESET_SOURCE_INVALID');
+                  var retained=activeState?activeState.activePlaylistUrl:saved&&saved.url||null;
+                  if(retained)state.put({key:'resetSource',url:retained});
+                  state.put({key:'bootstrap',attempted:true});
+                  state.delete('active');state.delete('syncLease');state.delete('quarantine');
+                  var pending=2;
+                  function cleared(){
+                    pending-=1;if(pending)return;
+                    report('verifying');
+                    api.request(api.store('catalogEntries').count(),function(entries){
+                      if(entries!==0)throw err('REPO_RESET_INCOMPLETE');
+                      api.request(api.store('catalogMeta').count(),function(metadata){
+                        if(metadata!==0)throw err('REPO_RESET_INCOMPLETE');
+                        var checks=0;
+                        function checked(){checks-=1;if(!checks)api.result({sourcePreserved:retained!==null});}
+                        function verify(key,valid){checks+=1;api.request(state.get(key),function(value){if(valid(value))throw err('REPO_RESET_INCOMPLETE');checked();});}
+                        verify('active',function(value){return !!value;});
+                        verify('syncLease',function(value){return !!value;});
+                        verify('quarantine',function(value){return !!value;});
+                        verify('bootstrap',function(value){return !value||value.attempted!==true;});
+                        verify('resetSource',function(value){return retained?(!value||value.url!==retained):!!value&&!!value.url;});
+                      });
+                    });
+                  }
+                  ['catalogMeta','catalogEntries'].forEach(function(name){
+                    api.request(api.store(name).clear(),function(){
+                      api.request(api.store(name).count(),function(count){if(count!==0)throw err('REPO_RESET_INCOMPLETE');cleared();});
                     });
                   });
                 });
               });
             });
-          },finish);
+          },function(error,result){finish(error,result);});
         });
       }
       waitForOwner();

@@ -2,19 +2,22 @@
 
 A lightweight, dependency-free Samsung Smart TV web app for M3U/M3U Plus playlists and Xtream Codes-compatible APIs.
 
-**Current local candidate: StreamX 1.3.2, native Samsung AVPlay only.**
-This candidate keeps the existing Tizen 4.0 identity and catalog schema. Startup
-checks the active catalog/URL generation pair and its bounded metadata before
-showing the last saved view, then audits all persisted records in 50-record
-background batches. Returned rows remain individually validated; a failed audit
-quarantines the generation and blocks further playback from it. This is a
-deliberate separation of fast startup consistency from full content validation,
-not proof that every stored record is valid before the first view appears.
-Playlist search fields are activated deliberately with OK, and the catalog reset
-is a confirmed manual action that stops AVPlay before deleting catalog stores.
-See the [1.3.2 implementation report](docs/STREAMX-1.3.2-IMPLEMENTATION-REPORT.md)
-and [startup architecture](docs/STREAMX-STARTUP-ARCHITECTURE.md). These changes
-have no new physical-TV acceptance; host benchmarks and tests are not TV evidence.
+**Current local candidate: StreamX 1.3.3, native Samsung AVPlay only; not a release.**
+It retains the Tizen 4.0 identity, catalog schema and 1.3.2 startup integrity
+checks. Confirmed search prepares bounded first pages across Live TV, Movies
+and Series. The full in-memory series index is still required before complete
+series-title results, so no progressive-series or TV-latency claim is made.
+Catalog deletion remains explicit and AVPlay-safe; it retains the source,
+settings and independent resume history and never starts an automatic
+re-import. See the
+[1.3.3 implementation report](docs/STREAMX-1.3.3-IMPLEMENTATION-REPORT.md),
+[paired host benchmark](docs/STREAMX-1.3.3-BENCHMARK-REPORT.md),
+[search architecture](docs/STREAMX-SEARCH-ARCHITECTURE.md),
+[reported TV observations](docs/PHASE-2-TV-ACCEPTANCE-1.3.2.md),
+[1.3.2 implementation report](docs/STREAMX-1.3.2-IMPLEMENTATION-REPORT.md) and
+[startup architecture](docs/STREAMX-STARTUP-ARCHITECTURE.md). This is a local
+candidate without new physical-TV acceptance; host tests and benchmarks are not
+TV evidence.
 
 Historical 1.3.1 state:
 The owner reported **61/62** combined TV form points passed for 1.3.0 plus a

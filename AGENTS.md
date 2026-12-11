@@ -12,6 +12,8 @@ Before changing StreamX, read `docs/STREAMX-PERFORMANCE-PLAN.md`.
 - In the 1.3.2 startup path, a fast active catalog/URL/metadata consistency check precedes the first view; the full catalog audit runs afterward in bounded 50-record batches. This is not a full-content proof at first render. Validate every returned record, and quarantine/invalidate the active generation if the audit finds corruption.
 - Catalog deletion is never automatic: require the explicit confirmation flow, stop AVPlay safely before deletion, delete only catalog stores, and retain settings, the stored playlist source, and independent resume history. Quota errors must not trigger reset.
 - Storage diagnostics may report logical serialized-size estimates only; native IndexedDB quota, physical storage use, and flash reclamation remain unknown.
+- In the local 1.3.3 candidate, confirmed search prepares bounded first pages across Live TV, Movies, and Series with a one-term cache capped at 900 result references. Series-title results still wait for the full derived index; the 250-record index read size is not the 50-object startup-audit limit. Do not describe the synthetic benchmark as first-list or TV performance.
+- Manual reset must not cancel an active sync, must retain the stored playlist source, settings, and independent resume history, and must not trigger an automatic re-import. Keep its explicit confirmation and safe AVPlay stop.
 - No EPG.
 - Do not commit or request private playlist URLs, provider credentials, local `playlist-config.js`, or real user playlist data.
 - Never put credentials into fixtures, test output, screenshots, logs, or CI artifacts.
