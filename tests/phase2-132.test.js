@@ -120,7 +120,7 @@ test('reset transaction rolls back on abort, preserves selection and URL across 
  await call(repo,'resetCatalog');repo.close();const next=Repo.create(opts);t.after(()=>next.close());
  assert.equal(await call(next,'getActive'),null);assert.equal(await call(next,'claimBootstrap'),false);
  assert.equal((await call(next,'getConfiguration',{})).seedUrl,url);
- assert.deepEqual(await call(next,'storageInfo'),{generations:0,entries:0,groups:0,bytes:0});
+ const emptyInfo=await call(next,'storageInfo');assert.deepEqual({generations:emptyInfo.generations,entries:emptyInfo.entries,groups:emptyInfo.groups,bytes:emptyInfo.bytes,status:emptyInfo.status,complete:emptyInfo.complete},{generations:0,entries:0,groups:0,bytes:0,status:'complete',complete:true});
  db.onRequest=i=>i.method==='add'&&i.store==='catalogEntries'?'QuotaExceededError':null;
  await assert.rejects(call(next,'sync',{sourceUrl:url,text}),{code:'REPO_QUOTA'});db.onRequest=null;
  assert.equal(await call(next,'getActive'),null);await call(next,'sync',{sourceUrl:url,text});

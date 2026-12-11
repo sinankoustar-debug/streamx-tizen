@@ -12,9 +12,10 @@ function getPath(value,p) { if(Array.isArray(p)){const a=p.map(k=>value[k]);retu
 function named(name) { return Object.assign(new Error('synthetic IDB model error'),{name}); }
 const keyRange = {
   bound(lower,upper,lowerOpen=false,upperOpen=false){if(cmp(lower,upper)>0||(cmp(lower,upper)===0&&(lowerOpen||upperOpen)))throw named('DataError');return {lower,upper,lowerOpen,upperOpen};},
-  only(value){return this.bound(value,value);}
+  only(value){return this.bound(value,value);},
+  lowerBound(lower,lowerOpen=false){return {lower,upper:undefined,lowerOpen,upperOpen:false};}
 };
-function includes(r,k){return !r || ((cmp(k,r.lower)>0 || (!r.lowerOpen && cmp(k,r.lower)===0)) && (cmp(k,r.upper)<0 || (!r.upperOpen && cmp(k,r.upper)===0)));}
+function includes(r,k){return !r || ((cmp(k,r.lower)>0 || (!r.lowerOpen && cmp(k,r.lower)===0)) && (r.upper===undefined || cmp(k,r.upper)<0 || (!r.upperOpen && cmp(k,r.upper)===0)));}
 function names(values){return Object.assign(values,{contains(v){return this.indexOf(v)>=0;}});}
 function model(options={}) {
   const databases=new Map(), queue=[]; let busy=false;
@@ -95,7 +96,7 @@ function model(options={}) {
           if(!changes(name).size)schema.cache.set(cacheKey,result);
         }
         function bound(value,open,upper){let lo=0,hi=result.length;while(lo<hi){const mid=(lo+hi)>>1,c=cmp(result[mid].k,value);if(c<0||(c===0&&(upper?!open:open)))lo=mid+1;else hi=mid;}return lo;}
-        return {all:result,start:r?bound(r.lower,!!r.lowerOpen,false):0,end:r?bound(r.upper,!!r.upperOpen,true):result.length};
+        return {all:result,start:r?bound(r.lower,!!r.lowerOpen,false):0,end:r&&r.upper!==undefined?bound(r.upper,!!r.upperOpen,true):result.length};
       }
       function fault(method,k,value){const f=factory.onRequest&&factory.onRequest({store:name,method,key:clone(k),value:clone(value)},tx);if(f)throw named(f);}
       const store={keyPath:spec?spec.keyPath:schema.keyPath,unique:spec?spec.unique:undefined,indexNames:names([...schema.indexes.keys()]),
@@ -154,6 +155,9 @@ function model(options={}) {
           changes(name).set(key(k),v);return clone(k);
         });
       }
+      // Like native requests, expose the store/index that issued them.
+      const origin=indexName?{name:indexName,objectStore:{name}}:{name};
+      for(const method of ['get','count','clear','add','put','delete','openCursor']){const call=store[method];store[method]=function(...args){const req=call.apply(this,args);req.source=origin;return req;};}
       return store;
     }
     tx.objectStore=name=>{if(!db.stores.has(name)||(!upgrade&&!storeNames.includes(name)))throw named('NotFoundError');return source(name);};
