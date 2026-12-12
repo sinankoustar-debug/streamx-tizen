@@ -21,6 +21,8 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
   function layout(){
    els.root.classList.toggle('hidden',!overlay||overlay==='info');els.sender.classList.toggle('hidden',overlay!=='senders');els.group.classList.toggle('hidden',overlay!=='groups');
    els.panel.classList.toggle('hidden',!fullscreen);els.app.classList.toggle('playing-fullscreen',fullscreen);els.label.textContent=overlay==='groups'?'Gruppen':'Sender';
+   // Phase 3D: name the playing entry separately from the focused row (no tune, text only).
+   if(els.playing){var now=playing&&playing.entry&&typeof playing.entry.name==='string'&&playing.entry.name?'Läuft: '+playing.entry.name:'';if(els.playing.textContent!==now)els.playing.textContent=now;}
    els.prev.disabled=(overlay==='groups'?groupPreviousDone:previousDone)&&pageError!=='prev';els.next.disabled=(overlay==='groups'?groupDone:done)&&pageError!=='next';
   }
   function read(request){

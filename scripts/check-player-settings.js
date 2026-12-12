@@ -1,0 +1,205 @@
+#!/usr/bin/env node
+'use strict';
+// Phase 3D installed-browser regression: the production app (fictional playlist, stubbed fetch, in-page
+// AVPlay call recorder, no network) drives Live fullscreen, group/channel overlays, VOD controls,
+// settings, credential masking and dialogs at 1920x1080 and 1280x720 through Remote key events.
+// Host Chrome evidence only; not Tizen/TV/AVPlay evidence. Optional argv[3]: screenshot directory.
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),cp=require('node:child_process'),assert=require('node:assert/strict');
+const {pathToFileURL}=require('node:url');
+const browser=process.argv[2],shots=process.argv[3];if(!browser||!path.isAbsolute(browser)||!fs.existsSync(browser))throw Error('EXPLICIT_INSTALLED_BROWSER_REQUIRED');
+if(shots)fs.mkdirSync(shots,{recursive:true});
+const temp=fs.mkdtempSync(path.join(os.tmpdir(),'streamx-player-'));
+const SEED='https://streamx-test.invalid/phase3d-seed.m3u';
+// Synthetic sentinels only; they must never appear in non-edit visible text.
+const SENTINEL={host:'http://sentinel-host-3d.invalid:8080',user:'sentinel_user_3d',pass:'sentinel_pass_3d',url:'https://sentinel-url-3d.invalid/get.php?username=sentinel_u&password=sentinel_p'};
+const live=Array.from({length:30},(_,i)=>'#EXTINF:-1 group-title="Synthetic Live '+(i%2)+'",Fictional Channel '+i+(i===2?' with a deliberately long synthetic name for ellipsis checks':'')+'\nhttps://streamx-test.invalid/live/'+i+'.ts');
+const movies=Array.from({length:6},(_,i)=>'#EXTINF:-1 group-title="Synthetic Movies",Fictional Movie '+i+(i===0?' with a deliberately long synthetic title that must ellipsize in the transport panel':'')+'.mp4\nhttps://streamx-test.invalid/movie/'+i+'.mp4');
+const playlist='#EXTM3U\n'+live.concat(movies).join('\n');
+// Minimal synchronous-state AVPlay recorder. Duration/position/tracks are scenario-controlled.
+const avplay=`window.__av={calls:[],duration:0,position:0,state:'NONE',listener:{}};window.webapis={avplay:{
+ getState:function(){return __av.state;},open:function(u){__av.calls.push('open');__av.state='IDLE';},close:function(){__av.calls.push('close');__av.state='NONE';},
+ setListener:function(l){__av.listener=l||{};},setDisplayRect:function(){__av.calls.push('setDisplayRect');},
+ prepareAsync:function(ok){__av.calls.push('prepareAsync');setTimeout(function(){__av.state='READY';ok();},20);},
+ play:function(){__av.calls.push('play');__av.state='PLAYING';},pause:function(){__av.calls.push('pause');__av.state='PAUSED';},
+ seekTo:function(ms,ok){__av.calls.push('seekTo');__av.position=ms;setTimeout(ok,10);},
+ getDuration:function(){return __av.duration;},getCurrentTime:function(){return __av.position;},getCurrentStreamInfo:function(){return [];},
+ getStreamingProperty:function(){return 'FALSE';},
+ getTotalTrackInfo:function(){return [{type:'AUDIO',index:0,extra_info:'{"language":"deu"}'},{type:'AUDIO',index:1,extra_info:'{"language":"eng"}'}];},
+ setSelectTrack:function(){__av.calls.push('setSelectTrack');},setSilentSubtitle:function(){},setDisplayMethod:function(){}}};`;
+function stage(){
+ const root=path.join(temp,'app');fs.mkdirSync(path.join(root,'js'),{recursive:true});
+ for(const f of fs.readdirSync('js'))if(f.endsWith('.js'))fs.copyFileSync(path.join('js',f),path.join(root,'js',f));
+ fs.copyFileSync('styles.css',path.join(root,'styles.css'));
+ const app=fs.readFileSync('app.js','utf8');assert(/\}\)\(\);\s*$/.test(app),'APP_HOOK_ANCHOR');
+ fs.writeFileSync(path.join(root,'app.js'),app.replace(/\}\)\(\);\s*$/,'window.__p3d={state:state,setView:setView,items:itemList,remote:remote,player:player,vod:vod,openSettings:openSettings,busy:function(){return startupBusy||!!syncRun||!!reading||!!pendingLocal||pagingTimer!==null;},view:function(){return localSnapshot;}};\n})();'));
+ fs.writeFileSync(path.join(root,'playlist-config.js'),avplay+'localStorage.setItem("streamx_playlist_url",'+JSON.stringify(SEED)+');window.fetch=function(url){return url==='+JSON.stringify(SEED)+'?Promise.resolve({ok:true,status:200,text:function(){return Promise.resolve('+JSON.stringify(playlist)+');}}):Promise.reject(new Error("BLOCKED_IN_HOST_CHECK"));};');
+ const html=fs.readFileSync('index.html','utf8').replace(/<script src="\$WEBAPIS[^"]*"><\/script>/,'');assert(html.includes('playlist-config.js'));
+ fs.writeFileSync(path.join(root,'index.html'),html);return pathToFileURL(path.join(root,'index.html')).href;
+}
+function cdp(child){
+ let id=0,buf=Buffer.alloc(0);const waiting=new Map();
+ child.stdio[4].on('data',d=>{buf=Buffer.concat([buf,d]);let at;while((at=buf.indexOf(0))>=0){const msg=JSON.parse(buf.subarray(0,at).toString());buf=buf.subarray(at+1);
+  if(msg.id&&waiting.has(msg.id)){const w=waiting.get(msg.id);waiting.delete(msg.id);msg.error?w.reject(Error(JSON.stringify(msg.error))):w.resolve(msg.result);}}});
+ return (method,params,sessionId)=>new Promise((resolve,reject)=>{const m={id:++id,method,params:params||{}};if(sessionId)m.sessionId=sessionId;waiting.set(m.id,{resolve,reject});child.stdio[3].write(JSON.stringify(m)+'\0');});
+}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+async function run(w,h){
+ const url=stage();
+ const child=cp.spawn(browser,['--headless=new','--disable-gpu','--no-first-run','--disable-background-networking','--disable-extensions','--no-default-browser-check','--force-device-scale-factor=1',
+  '--window-size='+w+','+h,'--user-data-dir='+path.join(temp,'profile-'+w),'--remote-debugging-pipe','about:blank'],{stdio:['ignore','ignore','pipe','pipe','pipe']});
+ let stderr='';child.stderr.on('data',d=>{stderr+=d;});
+ const send=cdp(child),evidence={viewport:w+'x'+h};
+ try{
+  const {targetInfos}=await send('Target.getTargets');const page=targetInfos.find(t=>t.type==='page');assert(page,'NO_PAGE_TARGET '+stderr);
+  const {sessionId}=await send('Target.attachToTarget',{targetId:page.targetId,flatten:true});
+  const s=(m,p)=>send(m,p,sessionId);
+  async function evaluate(fn,...args){const r=await s('Runtime.evaluate',{expression:'('+fn+')('+args.map(a=>JSON.stringify(a)).join(',')+')',awaitPromise:true,returnByValue:true});
+   if(r.exceptionDetails)throw Error('PAGE_EXCEPTION '+JSON.stringify(r.exceptionDetails).slice(0,600));return r.result.value;}
+  async function until(fn,label,ms=20000){const end=Date.now()+ms;while(Date.now()<end){if(await evaluate(fn))return;await wait(50);}throw Error('TIMEOUT '+label+' '+w);}
+  async function frame(){await evaluate(function(){return new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(r,50))));});}
+  async function key(code,name){for(const type of ['rawKeyDown','keyUp'])await s('Input.dispatchKeyEvent',{type,windowsVirtualKeyCode:code,nativeVirtualKeyCode:code,key:name,code:name});await wait(40);}
+  async function shot(name){if(!shots)return;await frame();const r=await s('Page.captureScreenshot',{format:'png'});const file=path.join(shots,'phase3d-'+name+'-'+w+'x'+h+'.png');fs.writeFileSync(file,Buffer.from(r.data,'base64'));console.log('HOST_SCREENSHOT '+file);}
+  const opens=()=>evaluate(function(){return __av.calls.filter(function(c){return c==='open';}).length;});
+  const active=()=>evaluate(function(){return document.activeElement&&(document.activeElement.id||document.activeElement.streamxKey||document.activeElement.className);});
+  const inside=function(id,parentId){var e=document.getElementById(id),r=e.getBoundingClientRect(),p=parentId?document.getElementById(parentId).getBoundingClientRect():{left:0,top:0,right:innerWidth,bottom:innerHeight};return r.width>0&&r.height>0&&r.left>=p.left-0.5&&r.right<=p.right+0.5&&r.top>=p.top-0.5&&r.bottom<=p.bottom+0.5;};
+  const visibleText=function(){return document.body.innerText;};
+  await s('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:false});
+  await s('Page.enable');await s('Page.navigate',{url});
+  await until(function(){var p=window.__p3d;return !!(p&&p.state.local&&p.view()&&!p.busy());},'startup',60000);
+  await until(function(){return document.getElementById('settings').classList.contains('hidden')&&window.__p3d.view().rows.length>0;},'live rows');
+  await frame();
+
+  // 1. Live fullscreen: transparent surface, full-viewport video geometry, one open.
+  await evaluate(function(){window.__p3d.items.focus(1);});const playingName=await evaluate(function(){return document.activeElement.streamxRecord&&document.activeElement.streamxRecord.name;});assert(/deliberately long/.test(playingName),'LONG_CHANNEL_FOCUSED '+playingName);await key(13,'Enter');
+  await until(function(){return __av.state==='PLAYING'&&document.getElementById('app').classList.contains('playing-fullscreen');},'live playing');await frame();
+  evidence.fullscreen=await evaluate(function(){var v=document.getElementById('video').getBoundingClientRect(),bg=function(id){return getComputedStyle(document.getElementById(id)).backgroundColor;};
+   return {video:[v.left,v.top,v.width,v.height],app:bg('app'),panel:bg('player-panel'),body:getComputedStyle(document.body).backgroundColor,html:getComputedStyle(document.documentElement).backgroundColor,videoBorder:getComputedStyle(document.getElementById('video')).borderTopWidth};});
+  assert.deepEqual(evidence.fullscreen.video,[0,0,w,h],'VIDEO_GEOMETRY');
+  for(const k of ['app','panel','body','html'])assert(/rgba\(0, 0, 0, 0\)|transparent/.test(evidence.fullscreen[k]),'TRANSPARENT_'+k+' '+evidence.fullscreen[k]);
+  assert.equal(evidence.fullscreen.videoBorder,'0px');assert.equal(await opens(),1,'LIVE_ONE_OPEN');
+  await shot('live-fullscreen');
+
+  // 2. Channel overlay: playing entry is named separately; arrows move focus only, never tune.
+  await key(13,'Enter');await until(function(){return !document.getElementById('playback-overlay').classList.contains('hidden')&&document.getElementById('overlay-items').querySelector('.item');},'senders overlay');
+  await key(40,'ArrowDown');await key(40,'ArrowDown');await frame();
+  evidence.senders=await evaluate(function(inside){inside=eval('('+inside+')');var o=document.getElementById('playback-overlay').getBoundingClientRect(),a=document.activeElement,p=document.getElementById('overlay-playing');
+   return {label:document.getElementById('overlay-label').textContent,playing:p.textContent,playingEllipsis:p.scrollWidth>p.clientWidth,playingVisible:inside('overlay-playing','playback-overlay'),width:o.width,right:o.right,bottom:o.bottom,focusedIsPlaying:!!(a&&a.classList.contains('selected')),focusedInside:a&&a.getBoundingClientRect().bottom<=o.bottom,panelOpaque:getComputedStyle(document.getElementById('playback-overlay')).backgroundColor};},inside.toString());
+  assert.equal(evidence.senders.label,'Sender');assert.equal(evidence.senders.playing,'Läuft: '+playingName,'OVERLAY_PLAYING');
+  assert(evidence.senders.playingVisible&&evidence.senders.playingEllipsis,'OVERLAY_PLAYING_ELLIPSIS');assert(evidence.senders.width<=600&&evidence.senders.right<=w&&evidence.senders.bottom<=h);
+  assert(!evidence.senders.focusedIsPlaying,'FOCUS_DISTINCT_FROM_PLAYING');assert(evidence.senders.focusedInside);assert.equal(evidence.senders.panelOpaque,'rgb(21, 30, 43)');
+  assert.equal(await opens(),1,'ARROWS_NEVER_TUNE');
+  await shot('channel-overlay');
+  await key(37,'ArrowLeft');await until(function(){return document.getElementById('overlay-label').textContent==='Gruppen'&&document.getElementById('overlay-groups').querySelector('button');},'groups overlay');
+  evidence.groups=await evaluate(function(){return {playing:document.getElementById('overlay-playing').textContent,active:!!document.getElementById('overlay-groups').querySelector('.active')};});
+  assert(evidence.groups.playing.indexOf('Läuft: ')===0&&evidence.groups.active,'GROUP_OVERLAY_PLAYING');
+  await key(40,'ArrowDown');assert.equal(await opens(),1,'GROUP_ARROWS_NEVER_TUNE');
+  await shot('group-overlay');
+  for(let i=0;i<3&&!(await evaluate(function(){return document.getElementById('playback-overlay').classList.contains('hidden');}));i++)await key(10009,'Escape');
+  await until(function(){return document.getElementById('playback-overlay').classList.contains('hidden');},'overlay closed');assert.equal(await opens(),1,'BACK_NEVER_TUNES');
+  // Stop through the real transport Stop control (single native owner closes once).
+  await wait(1300);assert(await evaluate(function(){var ok=window.__p3d.vod.open();document.getElementById('vod-stop').focus();return ok&&document.activeElement.id==='vod-stop';}),'STOP_FOCUS');await key(13,'Enter');
+  await until(function(){return __av.state==='NONE'&&!document.getElementById('app').classList.contains('playing-fullscreen');},'live stopped');
+
+  // 3. VOD: unknown duration hides timeline/time parts; known duration shows exact time; capabilities gate tracks.
+  await evaluate(function(){window.__p3d.setView('movies');});
+  await until(function(){var p=window.__p3d;return p.state.view==='movies'&&!p.busy()&&p.view()&&p.view().rows.length>0;},'movies');
+  await evaluate(function(){__av.duration=0;__av.position=0;window.__p3d.items.focus(0);});await wait(1300);await key(13,'Enter');
+  await until(function(){return window.__p3d.remote.context()==='movie-detail';},'detail');await evaluate(function(){document.getElementById('detail-play').focus();});
+  const before=await opens();await wait(1300);await key(13,'Enter');
+  await until(function(){return __av.state==='PLAYING';},'vod playing');assert.equal(await opens(),before+1,'VOD_ONE_OPEN');
+  await evaluate(function(){window.__p3d.vod.open();});await frame();
+  evidence.vodUnknown=await evaluate(function(){var g=function(id){var e=document.getElementById(id);return {hidden:e.classList.contains('hidden'),disabled:e.disabled,shown:e.offsetWidth>0};};
+   return {time:document.getElementById('vod-time').textContent,progress:g('vod-progress'),rewind:g('vod-rewind'),audio:g('vod-audio'),track:document.getElementById('vod-track-status').offsetHeight,active:document.activeElement.id,titleEllipsis:document.getElementById('vod-title').scrollWidth>document.getElementById('vod-title').clientWidth};});
+  assert.equal(evidence.vodUnknown.time,'0:00:00','UNKNOWN_DURATION_TIME');assert(evidence.vodUnknown.progress.hidden&&evidence.vodUnknown.progress.disabled&&!evidence.vodUnknown.progress.shown,'UNKNOWN_PROGRESS_HIDDEN');
+  assert(evidence.vodUnknown.rewind.shown&&evidence.vodUnknown.rewind.disabled,'UNSUPPORTED_SEEK_VISIBLE_DISABLED');assert(evidence.vodUnknown.audio.shown&&!evidence.vodUnknown.audio.disabled);
+  assert.equal(evidence.vodUnknown.track,0,'EMPTY_TRACK_STATUS_HIDDEN');assert.equal(evidence.vodUnknown.active,'vod-play');assert(evidence.vodUnknown.titleEllipsis,'LONG_TITLE_ELLIPSIS');
+  await shot('vod-unknown');
+  await evaluate(function(){__av.duration=7200000;__av.position=1200000;window.__p3d.player.getInfo();window.__p3d.vod.update();});await frame();
+  evidence.vodKnown=await evaluate(function(inside){inside=eval('('+inside+')');var buttons=Array.prototype.filter.call(document.querySelectorAll('#vod-controls button'),function(b){return b.offsetWidth>0;});
+   return {time:document.getElementById('vod-time').textContent,progress:inside('vod-progress','vod-controls'),panel:inside('vod-controls'),buttons:buttons.length,inside:buttons.filter(function(b){return inside(b.id,'vod-controls');}).length,timeInside:inside('vod-time','vod-controls')};},inside.toString());
+  assert.equal(evidence.vodKnown.time,'0:20:00 / 2:00:00 | Rest: 1:40:00');assert(evidence.vodKnown.progress&&evidence.vodKnown.panel&&evidence.vodKnown.timeInside);assert.equal(evidence.vodKnown.inside,evidence.vodKnown.buttons);assert.equal(evidence.vodKnown.buttons,11);
+  // Remote traversal: Up -> timeline, Down -> play, Right walks only visible enabled buttons.
+  await key(38,'ArrowUp');assert.equal(await active(),'vod-progress');await key(40,'ArrowDown');assert.equal(await active(),'vod-play');
+  const order=[];for(let i=0;i<10;i++){await key(39,'ArrowRight');order.push(await active());}
+  assert.deepEqual(order,['vod-forward','vod-audio','vod-text','vod-off','vod-format','vod-menu','vod-stop','vod-settings','vod-settings','vod-settings'],'VOD_ROW_ORDER');
+  for(let i=0;i<10;i++)await key(37,'ArrowLeft');assert.equal(await active(),'vod-rewind');
+  await shot('vod-known');
+  // Unsupported track/format API: buttons are hidden and skipped (capabilities re-read on state change).
+  await evaluate(function(){var a=window.webapis.avplay;delete a.getTotalTrackInfo;delete a.setDisplayMethod;window.__p3d.player.pause();window.__p3d.vod.update();document.getElementById('vod-play').focus();});
+  evidence.vodUnsupported=await evaluate(function(){var g=function(id){return document.getElementById(id).offsetWidth>0;};return {audio:g('vod-audio'),text:g('vod-text'),format:g('vod-format'),off:g('vod-off'),play:document.getElementById('vod-play').textContent};});
+  assert(!evidence.vodUnsupported.audio&&!evidence.vodUnsupported.text&&!evidence.vodUnsupported.format&&evidence.vodUnsupported.off,'UNSUPPORTED_HIDDEN '+JSON.stringify(evidence.vodUnsupported));
+  const skipped=[];for(let i=0;i<3;i++){await key(39,'ArrowRight');skipped.push(await active());}
+  assert.deepEqual(skipped,['vod-forward','vod-off','vod-menu'],'UNSUPPORTED_SKIPPED');
+  await shot('vod-unsupported');
+  assert.equal(await opens(),before+1,'VOD_NO_RETUNE');
+
+  // 4. Settings from VOD: compact sections, every control reachable by Remote with visible focus.
+  await evaluate(function(){document.getElementById('vod-settings').focus();});await key(13,'Enter');
+  await until(function(){return !document.getElementById('settings').classList.contains('hidden');},'settings');await frame();
+  const dialogFits=await evaluate(function(){var d=document.querySelector('#settings .dialog'),r=d.getBoundingClientRect();return {fits:r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight,overflowX:d.scrollWidth>d.clientWidth,width:r.width,height:r.height};});
+  assert(dialogFits.fits&&!dialogFits.overflowX,'SETTINGS_FITS '+JSON.stringify(dialogFits));
+  await evaluate(function(){document.getElementById('close-settings').focus();});
+  const walk=[];for(let i=0;i<16;i++){const m=await evaluate(function(inside){inside=eval('('+inside+')');var a=document.activeElement,d=document.querySelector('#settings .dialog').getBoundingClientRect(),r=a.getBoundingClientRect(),cs=getComputedStyle(a);
+    return {id:a.id,visible:r.width>0&&r.top>=d.top-1&&r.bottom<=d.bottom+1&&r.left>=d.left-0.5&&r.right<=d.right+0.5,outline:cs.outlineStyle+' '+cs.outlineWidth};},inside.toString());
+   if(!walk.length||walk[walk.length-1].id!==m.id)walk.push(m);await key(40,'ArrowDown');}
+  evidence.settingsWalk=walk.map(m=>m.id);
+  for(const id of ['close-settings','playlist-url-focus','load-playlist','xtream-host-focus','xtream-user-focus','xtream-pass-focus','load-xtream','storage-info','catalog-reset','clear-resume','metrics-btn'])assert(evidence.settingsWalk.includes(id),'SETTINGS_REACHABLE '+id+' '+evidence.settingsWalk);
+  const stroke=w>=1920?'4px':'3px';for(const m of walk){assert(m.visible,'SETTINGS_FOCUS_VISIBLE '+m.id);assert.equal(m.outline,'solid '+stroke,'SETTINGS_FOCUS_STROKE '+m.id);}
+  await shot('settings');
+  // Metrics panel scroll reachability.
+  await evaluate(function(){document.getElementById('metrics-btn').focus();});await key(13,'Enter');await frame();
+  evidence.metrics=await evaluate(function(inside){inside=eval('('+inside+')');var m=document.getElementById('metrics-panel');m.focus();return {shown:m.offsetHeight>0,visible:inside('metrics-panel','settings'),height:m.getBoundingClientRect().height};},inside.toString());
+  assert(evidence.metrics.shown&&evidence.metrics.visible,'METRICS_VISIBLE');await key(10009,'Escape');
+
+  // 5. Credential masking: reveal only the edited field; remask on submit, native Cancel, blur, close, pagehide.
+  async function edit(id,value,finishKey){await evaluate(function(id){document.getElementById(id+'-focus').focus();},id);await key(13,'Enter');
+   await until(function(){return document.activeElement&&document.activeElement.tagName==='INPUT';},'edit '+id);
+   await evaluate(function(id){var f=document.getElementById(id);f.value='';},id);await s('Input.insertText',{text:value});
+   const during=await evaluate(function(id){var f=document.getElementById(id);return {type:f.type,shown:f.offsetWidth>0,proxyShown:document.getElementById(id+'-focus').offsetWidth>0,text:document.body.innerText};},id);
+   if(finishKey)await key(finishKey[0],finishKey[1]);return during;}
+  const host=await edit('xtream-host',SENTINEL.host,[13,'Enter']);assert(host.shown&&!host.proxyShown,'EDITED_FIELD_REVEALED');
+  for(const v of [SENTINEL.user,SENTINEL.pass])assert(!host.text.includes(v));
+  const user=await edit('xtream-user',SENTINEL.user,[65376,'Done']);assert(!user.text.includes(SENTINEL.host),'OTHER_FIELD_MASKED_WHILE_EDITING');
+  const pass=await edit('xtream-pass',SENTINEL.pass,[65385,'Cancel']);assert.equal(pass.type,'password','PASSWORD_STAYS_MASKED');
+  const plist=await edit('playlist-url',SENTINEL.url,null);await evaluate(function(){document.getElementById('load-playlist').focus();});await frame();
+  evidence.masking=await evaluate(function(s){var t=document.body.innerText,leak=Object.keys(s).filter(function(k){return t.indexOf(s[k])>=0||t.indexOf('sentinel')>=0;});
+   return {leak:leak,values:[document.getElementById('xtream-host').value===s.host,document.getElementById('xtream-user').value===s.user,document.getElementById('xtream-pass').value===s.pass,document.getElementById('playlist-url').value===s.url],
+    proxies:['playlist-url','xtream-host','xtream-user','xtream-pass'].map(function(id){return document.getElementById(id+'-focus').textContent;}),inputsHidden:['playlist-url','xtream-host','xtream-user','xtream-pass'].every(function(id){return document.getElementById(id).offsetWidth===0;})};},SENTINEL);
+  assert.deepEqual(evidence.masking.leak,[],'CREDENTIAL_LEAK');assert.deepEqual(evidence.masking.values,[true,true,true,true],'VALUES_PRESERVED');assert(evidence.masking.inputsHidden,'REMASKED_AFTER_BLUR');
+  assert(evidence.masking.proxies.every(t=>t==='•••••••• (hinterlegt)'),'MASKED_PROXIES '+evidence.masking.proxies);assert(!plist.text.includes(SENTINEL.host));
+  await shot('settings-masked');
+  // Close while editing, then reopen: still masked, value preserved.
+  await edit('xtream-host',SENTINEL.host,null);await key(10009,'Escape');
+  await evaluate(function(){window.__p3d.openSettings();});await frame();
+  const reopened=await evaluate(function(s){return {leak:document.body.innerText.indexOf('sentinel')>=0,hostHidden:document.getElementById('xtream-host').offsetWidth===0,value:document.getElementById('xtream-host').value===s.host};},SENTINEL);
+  assert(!reopened.leak&&reopened.hostHidden&&reopened.value,'REMASK_ON_CLOSE '+JSON.stringify(reopened));
+
+  // 6. Dialogs: reset confirmation inside settings, then resume/error/operation dialogs fit and focus visibly.
+  await evaluate(function(){document.getElementById('catalog-reset').focus();});await key(13,'Enter');await frame();
+  evidence.reset=await evaluate(function(inside){inside=eval('('+inside+')');return {no:inside('reset-no','settings'),yes:inside('reset-yes','settings'),active:document.activeElement.id};},inside.toString());
+  assert(evidence.reset.no&&evidence.reset.yes&&evidence.reset.active==='reset-no','RESET_DIALOG');await shot('reset-dialog');await key(10009,'Escape');
+  assert.equal(await evaluate(function(){return document.getElementById('reset-dialog').classList.contains('hidden');}),true,'RESET_DISMISSED');
+  for(const [modal,focus] of [['vod-resume','vod-continue'],['playback-error','dismiss-error'],['operation-dialog','operation-message']]){
+   const m=await evaluate(function(modal,focus,inside){inside=eval('('+inside+')');document.getElementById('settings').classList.add('hidden');var el=document.getElementById(modal);el.classList.remove('hidden');
+    if(modal==='vod-resume'){document.getElementById('vod-resume-text').textContent='Bei 0:20:00 fortsetzen?';['vod-continue','vod-restart','vod-cancel'].forEach(function(id){document.getElementById(id).tabIndex=0;});}
+    if(modal==='operation-dialog')document.getElementById('operation-message').textContent='Wiedergabe wird sicher beendet …';
+    document.getElementById(focus).focus();var d=el.querySelector('.dialog').getBoundingClientRect(),cs=getComputedStyle(document.activeElement);
+    var buttons=Array.prototype.filter.call(el.querySelectorAll('button'),function(b){return b.offsetWidth>0;});
+    return {fits:d.left>=0&&d.right<=innerWidth&&d.top>=0&&d.bottom<=innerHeight,buttons:buttons.length,inside:buttons.filter(function(b){return inside(b.id,modal);}).length,focus:document.activeElement.id,outline:cs.outlineStyle,backdrop:getComputedStyle(el).backgroundColor,z:+getComputedStyle(el).zIndex};},modal,focus,inside.toString());
+   assert(m.fits&&m.inside===m.buttons&&m.focus===focus,'DIALOG '+modal+' '+JSON.stringify(m));if(modal!=='operation-dialog')assert.equal(m.outline,'solid');
+   evidence[modal]={buttons:m.buttons,z:m.z};await shot(modal);await evaluate(function(modal){document.getElementById(modal).classList.add('hidden');},modal);
+  }
+  // 7. Background while editing: pagehide remasks the edited field and keeps its value.
+  await evaluate(function(){document.getElementById('vod-resume').classList.add('hidden');window.__p3d.openSettings();});
+  await edit('xtream-user',SENTINEL.user,null);
+  const bg=await evaluate(function(s){window.dispatchEvent(new Event('pagehide'));return {hidden:document.getElementById('xtream-user').offsetWidth===0,value:document.getElementById('xtream-user').value===s.user,leak:document.body.innerText.indexOf('sentinel')>=0};},SENTINEL);
+  assert(bg.hidden&&bg.value&&!bg.leak,'REMASK_ON_PAGEHIDE');
+  evidence.calls=await evaluate(function(){var c={};__av.calls.forEach(function(n){c[n]=(c[n]||0)+1;});return c;});
+  assert.equal(evidence.calls.open,2,'TOTAL_OPENS');assert.equal(evidence.calls.prepareAsync,2,'TOTAL_PREPARES');
+  console.log('PASS installed browser Phase 3D player/settings (host Chrome, production app, fictional data, stubbed AVPlay) '+JSON.stringify(evidence));
+ }finally{child.kill();await wait(200);}
+}
+(async()=>{for(const [w,h] of [[1920,1080],[1280,720]])await run(w,h);})().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{
+ const target=fs.realpathSync(temp);assert.equal(path.dirname(target),fs.realpathSync(os.tmpdir()));assert(path.basename(target).startsWith('streamx-player-'));
+ try{fs.rmSync(target,{recursive:true,force:true,maxRetries:3,retryDelay:200});}catch{console.log('Temporary isolated browser profile retained; fictional data only: '+target);}
+});
