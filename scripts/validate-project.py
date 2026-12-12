@@ -33,6 +33,9 @@ try:
         require(app.attrib.get("id") == "StrmX2026A.StreamX", "config.xml: unexpected application id")
         require(app.attrib.get("package") == "StrmX2026A", "config.xml: unexpected package id")
         require(app.attrib.get("required_version") == "4.0", "config.xml: required_version must remain 4.0")
+    icons = manifest.findall("{http://www.w3.org/ns/widgets}icon")
+    require(len(icons) == 1 and icons[0].attrib.get("src") == "icon.png", "config.xml: exactly one <icon src=\"icon.png\"/> required")
+    require((ROOT / "icon.png").is_file(), "icon.png: approved launcher icon missing")
 except (ET.ParseError, OSError) as exc:
     errors.append(f"config.xml: {exc}")
 

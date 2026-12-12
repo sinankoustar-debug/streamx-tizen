@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 'use strict';
 // Copies an allow-list only. Never invokes Tizen, signs, installs or modifies config.
-const fs=require('node:fs'),path=require('node:path');
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const ROOT=path.resolve(__dirname,'..');
-const PUBLIC=Object.freeze(['js/startup-trace.js','js/series-browser.js','config.xml','index.html','styles.css','app.js','js/m3u-parser.js','js/catalog.js','js/idb-store.js','js/catalog-repository.js','js/catalog-browser.js','js/performance-metrics.js','js/list-data.js','js/logo-loader.js','js/remote-controller.js','js/player-avplay.js','js/resume-store.js','js/playback-session.js','js/vod-controls.js','js/playback-ui.js','js/virtual-list.js']);
+const PUBLIC=Object.freeze(['js/startup-trace.js','js/series-browser.js','config.xml','index.html','styles.css','app.js','js/m3u-parser.js','js/catalog.js','js/idb-store.js','js/catalog-repository.js','js/catalog-browser.js','js/performance-metrics.js','js/list-data.js','js/logo-loader.js','js/remote-controller.js','js/player-avplay.js','js/resume-store.js','js/playback-session.js','js/vod-controls.js','js/playback-ui.js','js/virtual-list.js','icon.png']);
+const ICON_SHA256='4edc7cd10600ddd9faae827395cf8eb453f9499eaaaacd290fe114d38a10e027';
 const CONFIG='playlist-config.js';
 function fail(code){throw new Error(code);}
 function files(dir,prefix=''){
@@ -20,6 +21,8 @@ function check(){
  if(refs.some(v=>!PUBLIC.includes(v)&&v!==CONFIG&&v!=='$WEBAPIS/webapis/webapis.js'))fail('RELEASE_REFERENCE_NOT_ALLOWED');
  const manifest=fs.readFileSync(path.join(ROOT,'config.xml'),'utf8');
  if(!manifest.includes('version="1.3.4"')||!manifest.includes('StrmX2026A.StreamX')||!manifest.includes('package="StrmX2026A"'))fail('RELEASE_IDENTITY_INVALID');
+ if((manifest.match(/<icon\b[^>]*>/g)||[]).join()!=='<icon src="icon.png"/>')fail('RELEASE_ICON_MANIFEST_INVALID');
+ if(crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT,'icon.png'))).digest('hex')!==ICON_SHA256)fail('RELEASE_ICON_HASH_INVALID');
  return [...PUBLIC,CONFIG];
 }
 function verify(directory,{signed=false}={}){
@@ -52,4 +55,4 @@ function main(args){
  fail('RELEASE_ARGUMENTS_INVALID');
 }
 if(require.main===module){try{main(process.argv.slice(2));}catch(e){console.error(/^RELEASE_[A-Z_]+$/.test(e.message)?e.message:'RELEASE_PREPARATION_FAILED');process.exitCode=1;}}
-module.exports={PUBLIC,check,verify,stage};
+module.exports={PUBLIC,ICON_SHA256,check,verify,stage};
