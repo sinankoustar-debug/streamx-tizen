@@ -98,7 +98,10 @@
         if (run.openAbort) run.openAbort();
         if (run.tx) {
           try { run.tx.abort(); } catch (ignore) {}
-        } else finish('cancelled');
+        } else {
+          if (run.owner) fenced = true;
+          finish('cancelled');
+        }
       }
       run.stop = stop;
       run.deadline = schedule(function () { stop('deadline'); }, 120000);
@@ -145,7 +148,7 @@
       function transaction(step, mode, body, next, intentionalAbort, acquiring) {
         if (run.finished) return;
         if (run.cancelled || now() - run.start >= 120000) { finish('cancelled'); return; }
-        var tx, reason = null, terminal = false, start = now(), count = 0, grace;
+        var tx, reason = null, terminal = false, start = now(), count = 0, grace, abortIssued = false;
         var timer;
         function end(event) {
           if (terminal) return;
@@ -168,8 +171,9 @@
           tx.oncomplete = function () { end('complete'); };
           tx.onabort = function () { end('abort'); };
           tx.onerror = function (event) {
-            if (!reason) reason = (event.target && event.target.error) || tx.error || fault('UnknownError');
-            emit(step, 'error', count, start, reason);
+            var error = (event.target && event.target.error) || tx.error || fault('UnknownError');
+            if (!reason && !(intentionalAbort && abortIssued && error.name === 'AbortError')) reason = error;
+            emit(step, 'error', count, start, error);
           };
           timer = schedule(function () {
             reason = reason || fault('TimeoutError');
@@ -182,7 +186,14 @@
           }, 15000);
           function wrap(request, success) {
             count += 1;
-            request.onerror = function () { if (!reason) reason = request.error; };
+            request.onerror = function () {
+              if (intentionalAbort && abortIssued && request.error && request.error.name === 'AbortError') return;
+              if (!reason) reason = request.error;
+              if (reason && reason.name === 'QuotaExceededError') {
+                emit(step, 'quota-abort-request', count, start, reason);
+                try { tx.abort(); } catch (ignore) {}
+              }
+            };
             request.onsuccess = function () {
               if (run.finished) return;
               try { if (success) success(request.result); }
@@ -192,7 +203,7 @@
           function perform() {
             try {
               body(tx, wrap);
-              if (intentionalAbort) tx.abort();
+              if (intentionalAbort) { abortIssued = true; tx.abort(); }
             } catch (e) { reason = e; try { tx.abort(); } catch (ignore) {} }
           }
           if (acquiring) perform();
@@ -228,11 +239,13 @@
           }, false, true);
       }
       function reopen(next) {
+        if (run.finished) return;
         if (run.db) { run.db.close(); run.db = null; }
         emit('reopen', 'start', 0, run.start);
         open(false, next);
       }
       function afterWrite(next) {
+        if (run.finished) return;
         if (!run.cancelled) { next(); return; }
         run.cancelled = false;
         reopen(function () { verify(function () { finish('cancelled'); }); });
@@ -242,7 +255,10 @@
         transaction('state', 'readonly', function (tx, request) {
           if (run.db.objectStoreNames.length !== 3 ||
               tx.objectStore('catalogMeta').keyPath !== 'key' || tx.objectStore('appState').keyPath !== 'key' ||
-              JSON.stringify(tx.objectStore('catalogEntries').keyPath) !== JSON.stringify(['catalogId', 'sequence'])) throw fault('ValidationError');
+              JSON.stringify(tx.objectStore('catalogEntries').keyPath) !== JSON.stringify(['catalogId', 'sequence']) ||
+              tx.objectStore('catalogMeta').indexNames.length !== 2 ||
+              tx.objectStore('catalogEntries').indexNames.length !== 3 ||
+              tx.objectStore('appState').indexNames.length !== 0) throw fault('ValidationError');
           INDEXES.forEach(function (i) {
             var index = tx.objectStore(i[0]).index(i[1]);
             if (JSON.stringify(index.keyPath) !== JSON.stringify(i[2]) || index.unique !== i[3]) throw fault('ValidationError');
@@ -269,6 +285,7 @@
               if (!c) { end = true; return; }
               var r = c.value, g = r.catalogId === 'g1' ? 0 : r.catalogId === 'g2' ? 1 : -1;
               if (g < 0 || r.sequence !== seen[g] || r.sequence >= expected.counts[g] ||
+                  JSON.stringify(c.primaryKey) !== JSON.stringify([r.catalogId, r.sequence]) ||
                   JSON.stringify(r) !== JSON.stringify(record(r.catalogId, r.sequence, expected.options.size))) throw fault('ValidationError');
               [['byType', [r.catalogId, r.type, r.sequence]],
                 ['byGroup', [r.catalogId, r.type, r.groupId, r.sequence]],

@@ -69,6 +69,42 @@ for (const variant of ['baseline','unlimitedstorage']) {
     assert.equal(h.idb.connections(h.core.databaseName),0);
   });
 }
+test('intentional abort tolerates native AbortError bubbling but still verifies after reopen', async () => {
+  const h = harness(), options = {records:100,size:768,batch:50,generations:1};
+  assert.equal((await h.run('append',options)).status,'verified');
+  const open = h.idb.open;
+  h.idb.open = name => {
+    const request = open(name);
+    let success;
+    Object.defineProperty(request,'onsuccess',{get(){return success;},set(fn){
+      success = function () {
+        const db = request.result, transaction = db.transaction;
+        db.transaction = function (...args) {
+          const tx = transaction.apply(db,args), store = tx.objectStore, abort = tx.abort;
+          let explicit = false;
+          tx.objectStore = function (name) {
+            const result = store.call(tx,name);
+            if (name === 'catalogMeta') {
+              const clear = result.clear;
+              result.clear = function () { explicit = true; return clear.apply(result,arguments); };
+            }
+            return result;
+          };
+          tx.abort = function () {
+            if (explicit && tx.onerror) tx.onerror({target:{error:{name:'AbortError'}}});
+            return abort.call(tx);
+          };
+          return tx;
+        };
+        fn();
+      };
+    }});
+    return request;
+  };
+  assert.equal((await h.run('abort',options)).status,'verified-abort');
+  assert.ok(h.events.some(e=>e.step==='intentional-abort' && e.event==='error' && e.nativeName==='AbortError'));
+  assert.equal((await h.run('verify',options)).status,'verified');
+});
 test('two generations, 50-row batches: cleanup removes g1 and preserves exact g2', async () => {
   const h = harness(), options = {...defaults,batch:50,generations:2,size:768};
   assert.equal((await h.run('append',options)).status,'verified');
@@ -85,7 +121,7 @@ test('quota append abort stops batches and explicit recovery verifies committed 
   assert.equal(result.status,'failed'); assert.equal(result.nativeName,'QuotaExceededError');
   assert.equal(result.committed,250);
   assert.equal(h.idb.inspect(h.core.databaseName,'catalogEntries').length,250);
-  assert.ok(h.events.some(e => e.step === 'append' && e.event === 'error'));
+  assert.ok(h.events.some(e => e.step === 'append' && e.event === 'quota-abort-request'));
   assert.ok(h.events.some(e => e.step === 'append' && e.event === 'abort'));
   assert.equal(h.events.filter(e => e.event === 'batch-committed').length,1);
   h.idb.onRequest = null;
@@ -259,6 +295,46 @@ test('corrupt counts, metadata and out-of-range generation never verify or auto-
     assert.equal((await h.run('recover',options)).status,'failed',kind);
   }
 });
+test('wrong index membership fails verification even if index counts still match', async () => {
+  const h = harness(), options = {records:100,size:768,batch:50,generations:1};
+  assert.equal((await h.run('append',options)).status,'verified');
+  const open = h.idb.open;
+  h.idb.open = name => {
+    const request = open(name);
+    let success;
+    Object.defineProperty(request,'onsuccess',{get(){return success;},set(fn){
+      success = function () {
+        const db = request.result, transaction = db.transaction;
+        db.transaction = function (...args) {
+          const tx = transaction.apply(db,args), store = tx.objectStore;
+          tx.objectStore = function (name) {
+            const result = store.call(tx,name), index = result.index;
+            result.index = function (indexName) {
+              const found = index.call(result,indexName), get = found.get;
+              if (name === 'catalogEntries' && indexName === 'byType') {
+                found.get = function (...key) {
+                  const req = get.apply(found,key);
+                  let done;
+                  Object.defineProperty(req,'onsuccess',{get(){return done;},set(fn){
+                    done = function (event) { if (req.result) req.result.sequence += 1; fn(event); };
+                  }});
+                  return req;
+                };
+              }
+              return found;
+            };
+            return result;
+          };
+          return tx;
+        };
+        fn();
+      };
+    }});
+    return request;
+  };
+  assert.equal((await h.run('verify',options)).status,'failed');
+  assert.equal(h.idb.inspect(h.core.databaseName,'catalogEntries').length,100);
+});
 test('cancel between batches and reject concurrent operation', async () => {
   const h = harness();
   h.idb.afterCommit = tx => {
@@ -269,6 +345,20 @@ test('cancel between batches and reject concurrent operation', async () => {
   const result = await pending;
   assert.equal(result.status,'cancelled');
   assert.equal(h.idb.inspect(h.core.databaseName,'catalogEntries').length,250);
+});
+test('cancellation in batch completion callback retains ownership until reopened recovery', async () => {
+  const idb = model(), open = idb.open, options = {records:100,size:768,batch:50,generations:1};
+  idb.open = name=>open(name,1);
+  let core, results = 0;
+  core = Capacity.create({variant:'baseline',indexedDB:idb,keyRange,log(e) {
+    if (e.event === 'batch-committed') core.cancel();
+  }});
+  const result = await new Promise(resolve=>core.run('append',options,r=>{results++;resolve(r);}));
+  assert.equal(result.status,'cancelled'); assert.equal(result.fenced,true);
+  await new Promise(resolve=>setTimeout(resolve,20));
+  assert.equal(results,1); assert.equal(idb.inspect(core.databaseName,'catalogEntries').length,50);
+  assert.equal((await new Promise(resolve=>core.run('verify',options,resolve))).status,'rejected');
+  assert.equal((await new Promise(resolve=>core.run('recover',options,resolve))).status,'verified');
 });
 test('missing terminal event produces uncertain outcome and fences mutations', async () => {
   const jobs = [];

@@ -105,9 +105,9 @@ authorized; never use a production package or uninstall/clear StreamX.
    private data. Open the legacy probe and choose **Isolated bounded capacity
    experiments** (Baseline: reveal the legacy button panel first). Entering
    either screen performs no database operation.
-2. Choose records/generation (2,000, 10,000, 50,000), target record bytes
+2. Choose records/generation (100, 2,000, 10,000, 50,000), target record bytes
    (768, 1,400, 4,096), append/read/delete batch (50 or 250), and generations
-   (1 or 2). Start with **2,000 / 1,400 / 250 / 1**.
+   (1 or 2). Start with **100 / 768 / 50 / 1**.
    ASCII JSON entry lengths are within four bytes of the selected target.
    This is a deliberately synthetic profile, not real playlist sampling.
 3. Press **Write permission** once, then **Append to selected bound**.
@@ -122,12 +122,14 @@ authorized; never use a production package or uninstall/clear StreamX.
    store/index shapes and index counts. Metadata is bounded at 480 records.
    Reported sizes include serialized entries, metadata and journal only;
    index/engine/physical overhead is unknown.
-5. Choose **Reopen and fully verify** independently, including after an
-   owner-confirmed full app restart. Verification never creates a missing
+5. Arm writes and choose **Reopen and fully verify** independently, including
+   after an owner-confirmed full app restart. Even verification writes and
+   releases the probe-only ownership marker; it does not change catalog data.
+   Verification never creates a missing
    database. Do not turn a missing database or malformed data into PASS by
    appending first.
 6. Arm writes and choose **Write and intentionally abort**. It queues an
-   entry mutation and metadata/state clears in one transaction, requires
+   entry mutation, metadata clear and journal deletion in one transaction, requires
    native `abort` (not `complete`), then reopens and verifies the previous
    committed state. This proves only explicit transaction abort behavior,
    not process-crash recovery.
@@ -138,16 +140,18 @@ authorized; never use a production package or uninstall/clear StreamX.
    `g2` record unchanged. This is a maintenance-shape experiment, not the
    production cleanup implementation.
 8. To reset only this capacity database, arm writes, explicitly choose
-   **Confirm probe-only reset: YES**, then **Reset all three probe catalog
-   stores**. `clear()` of all three stores is one transaction; native terminal
+   **Confirm probe reset / exclusive recovery: YES**, then **Reset probe
+   catalog and journal**. Clearing the two catalog stores and deleting the
+   journal are one transaction; the ownership marker remains until verified
+   release. Native terminal
    success must be followed by reopened empty-store/index verification.
    Neither legacy probe records nor any production database are touched.
    Reset does not automatically append.
 9. **Abort current run** stays available. Back requests abort during a run;
    otherwise it focuses Return without changing data. Do not leave the screen
    during an unresolved mutation. A native abort/complete during cancellation
-   is followed by reopen verification when the remaining deadline permits.
-   Save uncertain/failure evidence before explicitly requesting cleanup.
+   may need explicit recovery before another operation. Save uncertain/failure
+   evidence and stop on quota errors; do not automatically request cleanup.
 10. For each new configuration, explicitly reset first; a populated database
     refuses an incompatible append profile. Repeat the same bounded matrix in
     the other isolated package, including 50 versus 250 batches. Increase
@@ -155,21 +159,53 @@ authorized; never use a production package or uninstall/clear StreamX.
     configurations rather than silently reducing the bound. Stop on unexpected
     device behavior; never intentionally fill the TV's whole storage.
 
+**Shared storage risk:** distinct package/database IDs do not guarantee
+separate physical storage or quota. The probe may harm production availability
+if device storage is already constrained. Do not start when free space is
+unknown or low without separate owner risk acceptance and a recovery plan.
+The logical cap is not a reservation or available-space check. Even the
+100-record starting profile can encounter quota errors. On any quota error,
+stop the session immediately, preserve evidence and do not fill or reset
+production. Probe cleanup only targets the exact capacity database; it cannot
+guarantee physical flash reclamation.
+
 Hard caps: 100,000 total entries, 128 MiB logical budget with a conservative
 2 MiB metadata reserve, 120 seconds per run, 15 seconds per transaction and
-5 seconds terminal grace. For example, 50,000 × 2 × 1,400 is rejected by the
+5 seconds terminal grace and 15 seconds per open/upgrade request. For example, 50,000 × 2 × 1,400 is rejected by the
 logical budget. These are experiment safety limits, not measured native quota
 or device-tuned performance targets. A deadline requests abort; if no native
 terminal event arrives within grace, the outcome is **uncertain**, never
-rollback/PASS. Further mutations are fenced for that screen session. Late
-terminal events are logged but cannot change the completed result or trigger
-more batches. Verification remains available; an unresolved native transaction
-may also block it. A full restart and independent verification is required
-before another write session. Run/cancel can take up to the terminal grace
-beyond the overall deadline; post-cancel verification is not promised when the
-deadline is exhausted.
+rollback/PASS. A timed-out or blocked open may not be cancellable: late upgrade
+is aborted and late successful connections are closed; that screen rejects
+new operations while its open is pending. No new batch starts from a late
+callback. Run/cancel can take up to the terminal grace beyond the overall
+deadline; post-cancel verification is not promised when the deadline is exhausted.
 
-The screen retains the latest 80 event rows and exact final aggregate counts,
+Every action first claims a durable probe-only owner marker transactionally.
+Every subsequent transaction checks that marker before issuing work. It is
+released only after native completion and full reopen verification; failures,
+uncertainty and interrupted runs retain it. Other instances fail closed rather
+than overlap. After preserving evidence and separately deciding it is safe to
+continue, **close all other instances**, arm writes, explicitly confirm
+**exclusive recovery**, and choose **Recover and verify**. Recovery atomically
+claims the marker, reopens and verifies the committed catalog and indexes, then
+releases it only after verified completion. Earlier owners can no longer issue
+new transactions using their old marker. A pending native transaction may block
+recovery; timeout is not proof of rollback. Recovery reports the current
+consistent state, not whether an uncertain original operation committed.
+Failed verification retains the marker; do not repair or reset to obtain PASS.
+Restart alone does not clear an existing marker. An open that never returns
+requires closing/restarting the probe before attempting recovery.
+
+This coordination relies on native IndexedDB atomicity and serial transaction
+ordering, and does not coordinate with the legacy probe or StreamX. Physical
+Tizen behavior remains unverified. Only a single capacity instance is
+recommended; recovery is not permission to run concurrent experiments.
+The historical legacy experiments are not covered by the new capacity-screen
+ownership protocol or its 100-row default; do not treat them as equivalent or
+run them as part of this safety protocol.
+
+The screen retains the latest 80 event rows and final aggregate counts,
 not a full historical trace. Record each final result before starting the next
 run. Native QuotaExceededError on delete/clear is recorded as its own failure;
 it neither proves a quota size nor justifies production reset.
@@ -195,7 +231,7 @@ ownership expressly excludes `.github/workflows`; the new focused test command
 must be run explicitly alongside existing checks until separately authorized
 CI wiring. No green CI or host result unblocks the release.
 
-### Executed desktop native IndexedDB protocol
+### Earlier desktop native IndexedDB protocol (`fde6570`)
 
 Only the staged isolated capacity sources were served from `/tmp` over
 localhost. Browser: Linux HeadlessChrome **158.0.0.0**. No WGT, Tizen privilege,
@@ -226,7 +262,7 @@ Both namespaces share one host origin; this does **not** compare installed
 baseline/unlimitedstorage packages or their permissions. No native quota
 failure was induced. Synthetic host fault injection covers quota paths.
 
-### Final automated host results
+### Earlier automated host results (`fde6570`)
 
 | Check | Exact result |
 | --- | --- |
@@ -254,6 +290,44 @@ CI evidence read through GitHub Actions: tested candidate PR run
 confirmed no failed jobs. This is a delivery/approval gate, not a reproduced
 build failure. No workflow permissions were altered or approval bypassed.
 Local checks are not a claim that the investigation's latest CI ran.
+
+### PR #16 safety follow-up validation
+
+The prior PR head `fde6570299dc12689d2680e0e45840ba3fc9a069` passed
+GitHub Actions run **48954254922**, attempt 2. That run does not validate
+this follow-up. The new implementation has a 15-second open deadline,
+late-callback containment, a persistent probe-database ownership marker,
+explicit exclusive recovery, per-record index lookups, and a 100-row default.
+Interrupted or failed operations do not automatically release ownership.
+
+On Linux HeadlessChrome **158.0.0.0**, using only synthetic files served from
+`/tmp`, both isolated namespaces passed **14/14** sequential native operations:
+100 rows per generation, 768 bytes, 50-row batches, two generations; append,
+reopen verify, intentional abort, cleanup, reset, empty verify and recovery.
+Append verified 200 rows and **187,683 logical bytes**; cleanup verified one
+generation and **93,890 logical bytes**; reset verified zero bytes. This is
+neither a Tizen package nor a privilege comparison.
+
+A separate native interruption check cancelled after a committed 50-row batch.
+For each namespace a second core was rejected, then explicit recovery, verify
+and probe-only reset succeeded. This does not simulate a hard crash or a
+missing native terminal event; those paths are covered by host fault models.
+An earlier native run exposed normal `AbortError` bubbling from an intentional
+abort; the implementation and regression test were corrected and the native
+matrix rerun successfully. No real quota failure was induced.
+
+| Follow-up host check | Result |
+| --- | --- |
+| `node --expose-internals --test tests/tizen4-idb-probe/host.test.js` | **26/26 pass**, 0 failures/skips |
+| `node --test --test-concurrency=1 tests/*.test.js` | **584/584 pass**, 0 failures/skips |
+| Isolated AVPlay host suite | **45/45 pass**, 0 failures/skips; **655/655 total** |
+| ES5 production and probe grammar, offline/privacy, Python project, release allow-list, AVPlay probe validation, manifest XML and helper syntax | Pass |
+| Interrupted open/upgrade, late commit/abort, concurrent cores, corrupted records/journal/index lookups, quota abort and explicit recovery | Passed host fault-model tests; not TV proof |
+
+These are checks on the main-based investigation branch, not the tested PR
+#11 production candidate. Native missing-terminal events, real device storage
+pressure, quota sharing, Tizen package lifecycle and physical Smart Remote
+behavior remain untested. No WGT was built, installed or signed.
 
 Physical TV gates still open: signed isolated-package compatibility, Smart
 Remote gestures, actual quota failures, delete/clear latency, terminal delivery,

@@ -8,7 +8,13 @@ The new **Isolated bounded capacity experiments** button opens a separate
 screen, initially locked and without storage access. Baseline users first
 reveal the legacy button panel; entering the capacity screen does not require
 the legacy schema/write permission. Both variants require their own explicit,
-one-run capacity write permission; reset requires a separate confirmation.
+one-run capacity write permission even for verification (it claims a
+probe-only ownership marker); reset and exclusive recovery require separate
+confirmation. The default profile is 100 synthetic rows of 768 bytes in
+50-row batches. Package isolation does not isolate shared physical storage:
+stop immediately on quota errors, never fill the TV, and do not start if
+production data or available space is at risk. Follow the recovery protocol
+before resuming after interrupted work.
 
 See [the exact protocol, TV evidence versus hypotheses and host results](../../docs/STREAMX-TV-STORAGE-PROBE.md).
 It uses only new variant-specific `*-capacity-v1` databases, deterministic
