@@ -22,8 +22,11 @@ packaging, TV installation or physical acceptance. Phase 3C is not started.
   Hint text follows the existing OK contract (same entry: back to running
   playback, no reopen; other entry: play). Content uses `textContent` only;
   the logo is a clone of an already loaded row image, otherwise the initial
-  letter. It issues no new image request, repository read, write or tuning.
-  Updates are signature-cached; the panel contains no focusable element.
+  letter. Cloning uses the already-loaded row image; the panel does not
+  enqueue a logo-loader job, read or write the catalog, or tune the player.
+  Only rows from the current published window can populate the candidate.
+  Replacing a record refreshes its label and group even if the stable ID
+  matches. The panel contains no focusable element.
 - **Live row geometry** (`js/virtual-list.js`): new `setRowHeight()` /
   `rowHeight()` (and `stats().rowHeight`). `app.js` measures the hidden
   `#row-metric` via `getComputedStyle` (64px Live at 1080p, 43px at ≤1450px,
@@ -32,19 +35,21 @@ packaging, TV installation or physical acceptance. Phase 3C is not started.
   `rowHeight||52` and the playback overlay's separate 52px lists are unchanged.
   A window `resize` listener re-measures.
 - **Search presentation** (`app.js` `setSearchStatus`, `snapshotListState`,
-  `hideStaleResults`, `restoreAfterFailedSearch`):
+  `prepareLocalView`, `showViewReadError`):
   - Separate scope badge `#search-context` ("Area · „term“").
   - Distinct `search-pending/partial/complete/empty/error` status classes. The
     existing status texts are unchanged.
   - A new `#list-state` line in the channel panel.
-  - A new term or uncached area hides the previous rows while pending, only
-    when focus is not inside `#items`. Old rows are never presented as the new
-    result.
+  - The requested view is separate from the published page. A new term,
+    uncached area or catalog generation retires the old rows, groups and
+    pager anchors immediately. Focus moves off controls being retired before
+    they are disabled; current keyboard, modal and player focus stays put.
   - A definitive "Keine Treffer" appears only for a `done` window. Unfinished
     windows say so, and no counts are fabricated.
-  - A failed read restores the previous rows and pagers, labelled "Laden
-    fehlgeschlagen – angezeigt wird die vorherige Liste, nicht das neue
-    Ergebnis.", so retry and paging remain possible.
+  - A failed transition leaves the requested area visible with an empty,
+    non-actionable results window and an explicit retry. Same-view paging
+    can keep its coherent source page on a recoverable read failure;
+    catalog invalidation discards both windows and their anchors.
   - Phase 2 cross-area search, indexing, cancellation and cache behavior are
     unchanged.
 - The badge ID is `search-context`, not `search-scope`: the retired 1.3.3
@@ -84,9 +89,11 @@ was added.
   - Text-only long/markup names and a missing-logo fallback.
   - Distinct search states, including a held pending read with stale rows
     hidden and no false empty state.
-  - Error restore and retry.
-  - Stale Live search callback after an area switch: no Live geometry, status
-    or image downloads.
+  - Failed term and area transitions, disabled stale actions, retry/clear,
+    first-load failure, and re-ordered replies across three areas without
+    stealing keyboard focus.
+  - Stale catalog paging behind Settings, and same-ID metadata refresh
+    after catalog replacement without additional logo-loader requests.
   - Movies/Series reachability and ID inventory.
 - `scripts/check-layout.js` (sandboxed Chrome, synthetic DOM, 1920×1080 and
   1280×720):
@@ -94,7 +101,8 @@ was added.
     row; DOM ≤40; focus at 51/99 visible.
   - Column widths 378/738/644 ±1 with 16px gaps, plus 720p proportion.
   - Info panel unclipped, no focusables, `LÄUFT` badge.
-  - Five search states visible with scope and list state.
+  - Five search states visible with scope and list state; the error retry
+    fits and has a visible focus outline at both sizes.
   - Non-live areas at 52px without panel; overlay rows stay 52.
 - CI (`validate.yml`) runs the new test file, and the layout step name now
   covers 3B.

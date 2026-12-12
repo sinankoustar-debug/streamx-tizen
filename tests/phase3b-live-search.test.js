@@ -17,6 +17,20 @@ async function app(t,text,options={}){
 async function arrow(h,code){h.key(code,{repeat:true});if(h.context.__testAPI.busy())await h.settle();}
 function visible(h,row){const list=h.el('items'),top=parseFloat(row.style.top),height=parseFloat(row.style.height);return top>=list.scrollTop&&top+height<=list.scrollTop+list.clientHeight;}
 const text=id=>id.textContent;
+const nav=h=>h.context.__testAPI;
+const press=(h,key=13)=>{h.key(key);h.up(key);};
+const opens=h=>h.native.calls.filter(c=>c==='open').length;
+const selectionWrites=h=>h.calls.methods.setSelection||0;
+function holdQueries(h,match){
+ const query=h.repo.query,held=[];
+ h.repo.query=(o,cb)=>match(o)?held.push({o,reply(error){if(error)cb(error);else query(o,cb);}}):query(o,cb);
+ return held;
+}
+function noPublishedPage(h){
+ assert.equal(nav(h).view(),null);assert.equal(h.items().length,0);assert.equal(h.groups().length,0);
+ for(const id of ['page-prev','page-next','groups-prev','groups-next'])assert(h.el(id).disabled,id);
+ assert(h.el('search-group-highlight').classList.contains('hidden'));
+}
 
 test('3B: Live TV uses the measured 64px row; other areas and the overlay keep 52px',async t=>{
  const h=await app(t,synthetic(30)+'\n'+synthetic(3,1,'movies'));const list=h.context.__testAPI.lists.items;
@@ -83,15 +97,72 @@ test('3B: search states are distinct; pending hides stale rows and never claims 
  h.search('');await h.settle();assert(h.el('search-context').classList.contains('hidden'));assert(!/search-(pending|partial|complete|empty|error)/.test(h.el('search-status').className));
  assert.equal(h.native.calls.filter(c=>c==='open').length,0);
 });
-test('3B: failed search read is an explicit error and restores the labelled previous list for retry',async t=>{
- const h=await app(t,synthetic(20));const query=h.repo.query;let fail=true;
- h.repo.query=(o,cb)=>o.search&&fail?query(o,()=>cb(Object.assign(Error('SYNTHETIC_READ'),{name:'SyntheticError'}))):query(o,cb);
- h.el('search-focus').focus();const previous=h.items().map(r=>r.streamxKey);
- h.search('Fictional 1');await h.settle();
- assert(h.el('search-status').className.includes('search-error'));assert(text(h.el('search-status')).includes('fehlgeschlagen'));
- assert(h.el('list-state').className.includes('list-error'));assert(text(h.el('list-state')).includes('vorherige Liste'));
- assert.deepEqual(h.items().map(r=>r.streamxKey),previous);
- fail=false;h.search('Fictional 12');await h.settle();assert(h.items().length>0);assert(h.el('list-state').classList.contains('hidden'));
+test('3B: changed-term failure fences old rows and anchors; remote Retry and Clear use the current intent',async t=>{
+ const h=await app(t,synthetic(130,55));h.search('Fictional');await h.settle();
+ const oldItem=h.items()[0],oldGroup=h.groups()[0];assert(!h.el('page-next').disabled&&!h.el('groups-next').disabled);
+ let hold=true;const held=holdQueries(h,o=>hold&&o.type==='live'&&o.search==='Fictional 12'),writes=selectionWrites(h);
+ h.search('Fictional 12');await until(()=>held.length===1);noPublishedPage(h);
+ held[0].reply({code:'REPO_READ_FAILED'});await h.settle();noPublishedPage(h);
+ assert(h.el('search-status').classList.contains('search-error'));assert(h.el('list-state').classList.contains('list-error'));
+ assert(!h.el('view-retry').classList.contains('hidden'));assert.equal(text(h.el('info-name')),'Kein Sender ausgew\u00e4hlt');
+ h.advance(1300);for(const b of [oldItem,oldGroup,h.el('page-next'),h.el('groups-next')]){b.focus();h.nativeClick(b);}
+ assert.equal(h.document.activeElement,h.el('search-focus'));assert.equal(selectionWrites(h),writes);assert.equal(opens(h),0);assert.equal(held.length,1);
+ h.key(40);assert.equal(h.document.activeElement,h.el('view-retry'));press(h);await until(()=>held.length===2);
+ assert.equal(held[1].o.afterSequence,-1);assert.equal(held[1].o.groupId,null);assert.equal(h.document.activeElement,h.el('search-focus'));noPublishedPage(h);
+ hold=false;held[1].reply();await h.settle();assert(h.items().length>0);assert(h.items().every(b=>b.streamxRecord.name.includes('Fictional 12')));
+ assert(h.el('view-retry').classList.contains('hidden'));assert(h.el('list-state').classList.contains('hidden'));assert.equal(opens(h),0);
+ hold=true;h.search('Fictional');await h.settle();h.search('Fictional 12');await until(()=>held.length===3);held[2].reply({code:'REPO_READ_FAILED'});await h.settle();
+ h.el('search-clear').focus();press(h);await h.settle();assert.equal(h.el('search').value,'');
+ assert(h.el('view-retry').classList.contains('hidden'));assert(!h.el('search-status').classList.contains('search-error'));assert(h.items().length>0);assert.equal(opens(h),0);
+});
+for(const searching of [false,true])test('3B: a focused item hands off before a failed '+(searching?'searched':'unfiltered')+' area transition',async t=>{
+ const h=await app(t,synthetic(120,55)+'\n'+synthetic(4,1,'movies'));
+ let hold=true;const held=holdQueries(h,o=>hold&&(o.type==='movies'||searching&&o.type==='live'&&o.search));
+ const oldItem=h.items()[0],oldGroup=h.groups()[0];
+ if(searching){h.search('Fictional');await until(()=>held.length===1);}
+ else {oldItem.focus();await until(()=>selectionWrites(h)>0);}
+ const writes=selectionWrites(h);nav(h).setView('movies');noPublishedPage(h);
+ assert.equal(h.document.activeElement,h.el('search-focus'));assert.equal(text(h.el('view-title')),'Filme');
+ assert(!h.el('app').classList.contains('area-live'));assert.equal(nav(h).lists.items.stats().rowHeight,52);
+ assert(h.el('list-state').classList.contains('list-pending'));assert(h.el('view-retry').classList.contains('hidden'));
+ await until(()=>held.some(q=>q.o.type==='movies'));held.find(q=>q.o.type==='movies').reply({code:'REPO_READ_FAILED'});await h.settle();
+ if(searching){held[0].reply();await h.settle();assert(text(h.el('search-context')).startsWith('Filme'));}
+ noPublishedPage(h);assert(h.el('list-state').classList.contains('list-error'));assert.equal(h.document.activeElement,h.el('search-focus'));
+ h.advance(1300);h.nativeClick(oldItem);h.nativeClick(oldGroup);h.nativeClick(h.el('groups-next'));
+ assert.equal(selectionWrites(h),writes);assert.equal(opens(h),0);assert.equal(h.state.groupId,null);
+ hold=false;h.key(40);press(h);await h.settle();assert(h.items().length>0);assert(h.items().every(b=>b.streamxRecord.type==='movies'));
+ assert(h.el('view-retry').classList.contains('hidden'));assert.equal(opens(h),0);
+});
+test('3B: rapid A–B–C search transitions ignore late success and failure without moving native keyboard focus',async t=>{
+ const h=await app(t,synthetic(10)+'\n'+synthetic(3,1,'movies')+'\n'+synthetic(3,1,'series'));
+ let hold=true;const held=holdQueries(h,o=>hold&&o.search&&(o.type==='live'||o.type==='movies'));
+ h.search('Fictional');await until(()=>held.length===1);nav(h).setView('movies');await until(()=>held.length===2);
+ nav(h).setView('series');noPublishedPage(h);h.search('Draft',false);
+ hold=false;held[1].reply({code:'REPO_READ_FAILED'});await until(()=>h.items().length>0);
+ assert.equal(h.document.activeElement,h.el('search'));assert(text(h.el('search-context')).startsWith('Serien'));
+ held[0].reply();await h.settle();assert.equal(h.document.activeElement,h.el('search'));assert(h.items().every(b=>b.streamxRecord.type==='series'));
+ press(h,10009);assert.equal(h.el('search').value,'Fictional');assert.equal(h.document.activeElement,h.el('search-focus'));
+ assert(!h.el('search-status').classList.contains('search-error'));assert.equal(opens(h),0);
+});
+test('3B: first-page failure can retry without a published snapshot',async t=>{
+ let fail=true;
+ const h=await app(t,synthetic(3),{beforeStart(context){
+  liveMetric(context);const create=context.StreamXRepository.create;context.StreamXRepository.create=o=>{
+   const repo=create(o),query=repo.query;repo.query=(request,cb)=>fail?cb({code:'REPO_READ_FAILED'}):query(request,cb);return repo;
+  };
+ }});
+ noPublishedPage(h);assert(h.el('list-state').classList.contains('list-error'));
+ fail=false;h.el('search-focus').focus();h.key(40);assert.equal(h.document.activeElement,h.el('view-retry'));press(h);
+ await h.settle();assert.equal(h.items().length,3);assert(h.el('view-retry').classList.contains('hidden'));assert.equal(opens(h),0);
+});
+test('3B: a stale catalog page clears both windows and retry starts at the first anchor behind Settings',async t=>{
+ const h=await app(t,synthetic(1,1,'live')+'\n'+synthetic(120,1,'movies'));nav(h).setView('movies');await h.settle();
+ const held=holdQueries(h,o=>o.type==='movies'&&o.afterSequence>=0);h.el('page-next').click();await until(()=>held.length===1);
+ h.el('settings-btn').click();const focus=h.document.activeElement;
+ held[0].reply({code:'REPO_STALE_PAGE'});await h.settle();noPublishedPage(h);
+ assert.equal(h.document.activeElement,focus);assert(!h.el('settings').classList.contains('hidden'));
+ h.el('close-settings').click();h.el('search-focus').focus();h.key(40);assert.equal(h.document.activeElement,h.el('view-retry'));press(h);await h.settle();
+ assert.equal(nav(h).view().rows[0].name,'Fictional Movie 0.mp4');assert.equal(held.length,1);assert.equal(opens(h),0);
 });
 test('3B: stale Live search callback after switching area cannot repaint Live geometry, panel or list state',async t=>{
  const h=await app(t,synthetic(101,51)+'\n'+synthetic(2,2,'movies'));const query=h.repo.query;let reply;const images=h.images.length;
@@ -108,4 +179,22 @@ test('3B: Movies, Series and playback controls remain reachable in the three-col
  for(const view of ['movies','series','live']){h.context.__testAPI.setView(view);await h.settle();assert(h.items().length>0,view);assert.equal(h.el('app').classList.contains('area-live'),view==='live');}
  const html=fs.readFileSync('index.html','utf8');for(const id of ['category-list','items','page-prev','page-next','search','search-clear','player-panel','video','live-info','list-state','row-metric','search-context'])assert(html.includes('id="'+id+'"'),id);
  assert(!html.includes('id="search-scope"'));
+});
+test('3B: a new catalog republishes same-ID display metadata; information logos clone only loaded row images',async t=>{
+ const source=synthetic(2).replace('tvg-id="fiction-live-0"','tvg-id="fiction-live-0" tvg-logo="https://streamx-test.invalid/logo.png"');
+ const h=await app(t,source,{manualImages:true});const old=h.items()[0].streamxRecord;
+ h.items()[0].focus();await until(()=>h.images[0]&&h.images[0].onload);
+ assert.equal(text(h.el('info-logo')),'F');h.images[0].onload();await until(()=>h.el('info-logo').children.length===1);
+ assert.notEqual(h.el('info-logo').children[0],h.items()[0].logoPart.children[0]);
+ assert.equal(h.el('info-logo').children[0].src,h.items()[0].logoPart.children[0].src);
+ const downloads=h.images.length;await arrow(h,40);await arrow(h,38);assert.equal(h.images.length,downloads);
+ // Canonical IDs currently include name/group. Simulate corrected display metadata at the view boundary, not in storage.
+ const load=h.context.StreamXCatalogBrowser.load;
+ h.context.StreamXCatalogBrowser.load=(input,request,cb)=>load(input,request,(error,snapshot)=>{
+  if(snapshot&&snapshot.catalogId!==old.catalogId)snapshot.rows=snapshot.rows.map(r=>r.stableId===old.stableId?{...r,name:'Refreshed label',group:'Refreshed group'}:r);
+  cb(error,snapshot);
+ });
+ h.respond(async()=>({ok:true,text:async()=>source}));h.start('https://streamx-test.invalid/replacement');await h.settle();
+ assert.notEqual(h.state.catalog.catalogId,old.catalogId);assert.equal(h.document.activeElement.streamxKey,old.stableId);
+ assert.equal(text(h.el('info-name')),'Refreshed label');assert.equal(text(h.el('info-group')),'Refreshed group');assert.equal(opens(h),0);
 });
