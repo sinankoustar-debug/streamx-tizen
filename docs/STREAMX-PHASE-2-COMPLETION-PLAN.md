@@ -94,7 +94,8 @@ better.
    seek/resume and privacy-safe bounded hashes/numeric references; optional
    preference failures cannot block startup/playback. Host tests plus
    individually recorded owner TV cases are required.
-3. **P1 — startup and Series/search responsiveness.** First measure with
+3. **P1 — startup and Series/search responsiveness: measurement only until
+   the performance gate is resolved.** Measure with
    existing instrumentation and fictional data: cold/warm startup, first
    usable/focusable list and processed input, full Series index/search,
    return-to-Series, page-boundary focus and logo work separately. Maintain
@@ -102,7 +103,9 @@ better.
    fallback only. Keep the consistency check, bounded full audit and
    corruption invalidation. Acceptance: no lost catalog coverage, false
    empty/end, stale focus, broken restore or weakened validation; report
-   medians/ranges and distinguish host model from real TV results.
+   medians/ranges and distinguish host model from real TV results. No Series
+   index, logo or other gated performance implementation is authorized by this
+   measurement task.
 4. **P1 — gated performance design, not implementation yet.** Review [PR #8](https://github.com/sinankoustar-debug/streamx-tizen/pull/8)
    before any work on a 50-record UI page or progressive Series indexing.
    Current content data pages can be 100 while the per-list DOM pool is
@@ -114,7 +117,7 @@ better.
    replies; no schema change. Obtain explicit gate resolution first as above.
 5. **Deferred — storage and final joint acceptance.** Preserve all evidence
    and existing catalog; no new sync/reset experiments or redesign until the
-   owner reopens storage. Subsequent authorized work must resolve and
+   owner explicitly reopens and authorizes storage work. Subsequent work must resolve and
    separately verify failed/incomplete checks; no automatic deletion, quota
    reset or forced re-import. Storage diagnostics are logical serialized-size
    estimates, not native quota, flash use or reclamation.
@@ -126,11 +129,22 @@ schema/permission changes or a claim that Phase 2 is complete. For Phase 3
 implementation, first obtain explicit owner authorization and a reviewed
 baseline, completed functional gap fixes with focused host/CI regressions,
 and recorded owner-run target-TV results for the affected Phase 2 paths. Any
-remaining unverified cases must be explicitly identified and their disposition
-approved; storage-dependent acceptance remains blocked, not waived. Full Phase
+remaining unverified functional cases must be explicitly identified and their
+disposition approved for Phase 3 entry; that decision cannot turn failed or
+incomplete storage checks into passes or close the storage release gate. Full Phase
 2 completion and release/merge of PR #11 still require resolution and
 separate acceptance of its failed/incomplete storage cases under a reopened,
 authorized effort, plus the existing review and release gates.
+
+Use the [joint TV acceptance plan](PHASE-2-FINAL-TV-ACCEPTANCE-PLAN.md)
+T01–T16 as the starting case matrix, adapted and approved for the exact
+candidate and later startup decision: include a group of at least 134 items,
+99/100/101 and 50/51 boundaries, 50 channel changes, 60 minutes playback,
+series hierarchy, seek, resume, focus and session. Record unavailable cases
+as not verified. T14's sync case remains blocked until storage work and device
+testing are separately authorized; do not perform it in this task. For
+performance, the plan asks for at least five defined cold and warm starts and
+20 group/overlay/channel changes, with medians and ranges.
 
 Future device checks require a separately authorized signed WGT and the 2018
 Samsung Tizen 4.0 TV: navigation across boundaries, focus/modals, search and
