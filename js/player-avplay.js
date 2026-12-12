@@ -159,7 +159,9 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
   function display(mode){var s=active;if(!s||!ready(s)||typeof s.api.setDisplayMethod!=='function'||['PLAYER_DISPLAY_MODE_LETTER_BOX','PLAYER_DISPLAY_MODE_AUTO_ASPECT_RATIO','PLAYER_DISPLAY_MODE_FULL_SCREEN'].indexOf(mode)<0)return false;
    try{s.api.setDisplayMethod(mode);displayMode=mode;return true;}catch(ignore){return false;}
   }
-  return {select:select,play:play,pause:pause,stop:stop,seekBy:seekBy,snapshot:snapshot,tracks:tracks,selectTrack:selectTrack,subtitlesOff:subtitlesOff,display:display,
+  // Read-only feature probe (typeof only, no native call) for Phase 3D control visibility.
+  function capabilities(){var s=active,a=s&&current(s)&&!s.retire?s.api:null;return {tracks:!!a&&typeof a.getTotalTrackInfo==='function'&&typeof a.setSelectTrack==='function',subtitlesOff:!!a&&typeof a.setSilentSubtitle==='function',display:!!a&&typeof a.setDisplayMethod==='function'};}
+  return {select:select,play:play,pause:pause,stop:stop,seekBy:seekBy,snapshot:snapshot,tracks:tracks,capabilities:capabilities,selectTrack:selectTrack,subtitlesOff:subtitlesOff,display:display,
    getInfo:function(){if(active)readInfo(active);return snapshot();},
    suspend:function(){if(suspended||destroyed)return;var s=active;resumeSource=latest?{url:latest.url,type:latest.type,paused:latest.paused}:s?{url:s.demand.url,type:s.demand.type,paused:s.paused}:null;suspended=true;stop(true);},
    resume:function(){if(!resumeSource||destroyed)return false;var saved=resumeSource;resumeSource=null;suspended=false;select({url:saved.url,type:saved.type==='live'?'live':'movies'},null,saved.paused);return true;},

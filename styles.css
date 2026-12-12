@@ -782,3 +782,64 @@ button:focus,input:focus,#metrics-panel:focus {
 .search-context { margin:0 8px 6px 0;padding:1px 8px }
 .list-state { padding:8px 12px }
 }
+
+/* Phase 3D player overlays, VOD controls and settings (tokens from Phase 3A).
+   Fullscreen video surface stays transparent; menus/panels are opaque surfaces.
+   Flex longhands only, no gap/grid/variables/transform; 1450px query = 720p scale. */
+.overlay-playing { flex-shrink:0;margin:0 0 8px;padding:4px 12px;font-size:22px;color:#54e0bd;background:#0b1018;border-radius:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
+.overlay-playing:empty { display:none }
+.vod-controls { background:#151e2b;padding:24px 32px 16px }
+.vod-head { display:flex;align-items:baseline;min-width:0 }
+.vod-head h2 { flex-grow:1;flex-shrink:1;min-width:0;margin:0 }
+.vod-controls .vod-head p { flex-shrink:0;margin:0 0 0 24px;font-size:28px;color:#f4f7fb;white-space:nowrap }
+.vod-controls .vod-head p:empty { display:none }
+.vod-progress { margin:16px 0 }
+.vod-progress.hidden { display:none }
+.vod-buttons { display:flex;flex-wrap:wrap;align-items:center }
+.vod-group { display:flex;flex-wrap:wrap;align-items:center;margin-right:32px }
+.vod-group.vod-end { margin-left:auto;margin-right:0 }
+.vod-buttons button { margin:4px 8px 4px 0;font-size:24px;padding:8px 16px }
+.vod-buttons button[disabled] { color:#a6b3c5;opacity:.55 }
+.vod-controls #vod-track-status { margin:8px 0 0 }
+.vod-controls #vod-track-status:empty { display:none }
+.dialog-compact { width:760px }
+.dialog-compact p { font-size:26px;word-wrap:break-word }
+.dialog-compact .dialog-actions { text-align:left }
+.dialog-compact h2 { margin:0 0 16px }
+.settings-dialog { width:1200px;padding:24px 32px }
+.settings-dialog .settings-section { margin-top:16px;padding-top:8px }
+.settings-dialog .dialog-actions { margin-top:8px }
+.settings-row { display:flex;align-items:center;min-width:0 }
+.settings-row>.field-proxy,.settings-row>input { flex-grow:1;flex-shrink:1;min-width:0;width:auto;margin:4px 8px 4px 0 }
+.settings-row>button { flex-shrink:0 }
+.settings-field { flex-grow:1;flex-shrink:1;flex-basis:0;min-width:0;margin-right:16px }
+.settings-field:last-child { margin-right:0 }
+.settings-field label { margin-top:8px }
+.settings-field .field-proxy { display:block;width:100%;margin:4px 0 }
+.settings-actions { flex-wrap:wrap }
+.settings-actions>button { margin:4px 8px 4px 0;font-size:22px;padding:8px 16px }
+.reset-dialog { margin-top:8px;padding:16px;border:1px solid #35445a;border-radius:6px;background:#0b1018 }
+.reset-dialog p { margin:0 0 8px }
+.settings-dialog #metrics-panel { margin:8px 0 0 }
+.settings-dialog #storage-status:empty { display:none }
+#settings-status { margin:16px 0 0 }
+@media(max-width:1450px) {
+.overlay-playing { font-size:16px;padding:2px 8px;margin-bottom:6px }
+.vod-controls { padding:16px 24px 12px }
+.vod-controls .vod-head p { font-size:18px;margin-left:16px }
+.vod-progress { margin:8px 0 }
+.vod-group { margin-right:16px }
+.vod-buttons button { font-size:18px;padding:6px 12px;margin:3px 6px 3px 0 }
+.dialog-compact { width:560px }
+.dialog-compact p { font-size:18px }
+.settings-dialog { width:900px;padding:16px 24px }
+.settings-dialog .settings-section { margin-top:8px;padding-top:4px }
+.settings-field { margin-right:12px }
+.settings-field label { margin-top:4px }
+.reset-dialog { padding:12px }
+.settings-actions>button { font-size:16px;padding:6px 12px }
+#settings-status { margin-top:8px }
+}
+
+.credential-warning { margin:8px 0 0;padding:8px 12px;border:2px solid #54E0BD;border-radius:8px;color:#F4F7FB;background:#253244;font-size:22px }
+@media (max-width:1450px) { .credential-warning { font-size:16px;padding:6px 10px } }
