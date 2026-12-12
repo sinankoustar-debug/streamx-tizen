@@ -42,10 +42,10 @@ flash remain **storage deferred** (#24).
 
 | Item | Value |
 |---|---|
-| Source commit (integration branch) | `__________` (expected runtime-identical to `75abef2`) |
+| Source commit (integration branch) | `__________` (expected runtime-identical to `75abef2` except owner-approved manifest version) |
 | CI run for that commit | `__________` (must be green) |
 | Signed WGT SHA-256 | `__________` |
-| Version in package | 1.3.4 (unchanged; record if the owner approved a different one) |
+| Version in package | 1.4.0 (owner-approved acceptance candidate) |
 | App ID / package / `required_version` | `StrmX2026A.StreamX` / `StrmX2026A` / 4.0 |
 | Author/distributor certificate matches installed build | yes / no — **if no, stop** (in-place update would fail or require uninstall) |
 | Previously installed version and its catalog state | `__________` |
