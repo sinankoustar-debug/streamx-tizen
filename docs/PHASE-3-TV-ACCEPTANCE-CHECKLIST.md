@@ -121,7 +121,7 @@ Status columns:
 | E8 | T10/3D | Seekable VOD: ±15 s, held arrows, progress bar, Play/Pause, start/end; unknown-duration VOD | Seeks coalesce and clamp; no parallel seek. Current/total/remaining time correct. Unknown/linear sources hide the timeline safely. | PASS | pending |
 | E9 | T13/3D | Audio tracks, subtitles, subtitles off, three picture modes; overlays/settings over video | Supported choices work; missing ones are hidden or harmless. Picture overlays correctly. | PASS (stub) | pending |
 | E10 | 3D/3E | Focus a VOD control (audio/format/progress), Blue → Settings → close | Focus returns to that control, or to Play if the control became unavailable. Navigation still works, with no reprepare. | PASS (3E tests 1–4) | pending |
-| E11 | T11 | Save a position >10 s, fully restart, then Continue / Restart / Cancel; clear history | Matching item only; explicit decision required; no Live history; nonseekable Continue plays from the start | PASS | pending |
+| E11 | T11 | Save a position >10 s, fully restart, then Continue / Restart / Cancel (use an explicitly designated test item; do not clear all history) | Matching item only; explicit decision required; no Live history; nonseekable Continue plays from the start | PASS | pending |
 | E12 | T15 | Home/background → return; new deliberate choice; repeated switches | Resources released safely; no automatic restart; old callbacks start nothing | PASS (model) | pending |
 | E13 | T16 | ≥60 min real playback while switching lists, overlays, settings and media | Picture, sound and controls stay stable; no growing work; no freeze | — | pending |
 
@@ -133,7 +133,7 @@ Status columns:
 | F2 | 3D | Edit a field with the IME; Done, Cancel and Back | Cancel/Back restore the masked proxy; Done keeps the new value masked afterwards | PASS (host keys) | pending |
 | F3 | 3D | Relaunch the app with stored credentials | Still masked; source still active | PASS (model) | pending |
 | F4 | 2/3D | Open Performance / Messwerte and Speicherinformationen | Opens and returns focus. Shows only logical estimates; no URLs or credentials. | PASS | pending |
-| F5 | T14 | Sync: run **only if the owner explicitly chooses to**, never as part of this checklist by default | (Optional, see §5) | — | optional |
+| F5 | T14 | Inspect Sync and Reset controls only; do not activate either | Reachable controls; no catalog-changing operation | PASS (host) | storage deferred |
 
 ## 4. Responsiveness measurement (targets, not PASS criteria)
 
@@ -176,21 +176,24 @@ target is recorded with its phase and its effect on usability, not hidden.
 These run only with explicit owner choice. They are not required for the core
 decision.
 
-- **T14 sync**: navigate during playback or the overlay during a successful
-  catalog change with removed rows, a safe failure, and a cancellation. The
-  running stream must stay unchanged and old rows invalid. This changes the
-  catalog, so run it only if the owner accepts that.
+- **T14 sync** remains deferred under #24 and is excluded from this entire
+  consolidated acceptance, even as an optional case. Revisit only in a
+  separately authorized storage investigation with its own reviewed safety plan.
+- Inspect the clear-history control without activating it. Clearing all resume
+  positions is excluded from this run; it requires separate owner approval.
+  Explicit Restart on a designated test item may change only that item's saved
+  position through the existing playback contract.
 - Specific codec, HDR, 4K or multi-audio sources the owner has available.
-- Any case needing reset, reimport, uninstall, downgrade or storage exhaustion
+- Any case needing sync, reset, reimport, uninstall, downgrade or storage exhaustion
   is **excluded** (#24 deferred).
 
 ## 6. Decision
 
 | Outcome | Condition |
 |---|---|
-| GO for the next owner decision | All A–F cases PASS or explicitly accepted by the owner; no critical data, focus or playback defect |
+| GO for the next owner decision | All applicable non-deferred A–F cases PASS or explicitly accepted by the owner; no critical data, focus or playback defect |
 | NO-GO | Any data loss, autoplay, uncontrolled playback, retune on arrows, credential exposure or identity mismatch. Record steps to reproduce; the fix goes through a new reviewed PR. |
-| Open | Unrun optional, stream or resource cases stay **NOT SHOWN**. Only an explicit owner decision can accept them. |
+| Open | Unrun optional, stream or resource cases stay **NOT SHOWN**. Only an explicit owner decision can accept them. Deferred storage cases are not accepted or waived by this run. |
 
 Storage capacity/quota (#24) stays deferred regardless of the outcome, and
 release/main merge stays blocked by it.
