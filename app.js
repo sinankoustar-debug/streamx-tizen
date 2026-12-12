@@ -35,7 +35,7 @@ var repository=window.StreamXRepository.create({metrics:metrics,digest:window.St
  getItem:function(key){return localStorage.getItem(key);},setItem:function(key,value){localStorage.setItem(key,value);}
 }});
 dataSource=window.StreamXListData.create(repository,readBudget);
-seriesView=window.StreamXSeries.create({source:dataSource,digest:window.StreamXResume.digest,metrics:metrics});
+seriesView=window.StreamXSeries.create({source:dataSource,digest:window.StreamXResume.digest,metrics:metrics,onIndex:function(kind){seriesIndexChanged(kind);}});
 function flushSelection(){if(selectionTimer!==null)clearTimeout(selectionTimer);selectionTimer=null;if(selectionWriting)return;var value=selectionPending;selectionPending=null;if(value){selectionWriting=true;repository.setSelection(value,function(){selectionWriting=false;if(selectionPending)selectionTimer=setTimeout(flushSelection,0);});}}
 function rememberSelection(row){
  if(!state.local||!state.catalog||restoringSelection)return;
@@ -282,7 +282,7 @@ function applySnapshot(snapshot,expectedFocus,fromCache){
  if(snapshot.selectedMatch&&state.selected&&state.selected.stableId===snapshot.selectedMatch.stableId)state.selected=snapshot.selectedMatch;
  groupList.setWindow(snapshot.groups);itemList.setWindow(snapshot.rows);snapshot.itemNodes=null;snapshot.groupNodes=null;
  $('view-title').textContent=state.view==='live'?'Live TV':state.view==='movies'?'Filme':seriesView.title();
- $('item-count').textContent=snapshot.rows.length+' geladen / '+state.catalog.counts[state.view]+' im Bereich';
+ itemCount(snapshot);
  $('list-hint').textContent=snapshot.rows.length?'Pfeile: navigieren / OK: ausw\u00e4hlen':snapshot.done?'Keine Treffer in diesem Suchbereich.':'Suchabschnitt ohne Treffer; mit Weiter fortsetzen.';
  searchStatus(snapshot);if(!fromCache){recordSearchResult(state.view,snapshot);cacheSearchSnapshot(snapshot);}
  if(state.view==='series'&&seriesView.stats().limited)$('list-hint').textContent='Indexgrenze: Einträge einzeln abspielbar. Pfeile / OK wie gewohnt.';
@@ -291,6 +291,7 @@ function applySnapshot(snapshot,expectedFocus,fromCache){
  $('catalog-pages').classList.remove('hidden');$('group-pages').classList.remove('hidden');$('series-back').classList.toggle('hidden',state.view!=='series'||!seriesView.depth());
  finishPaging(focus);if(!restoringSelection&&saveSelection)rememberSelection(document.activeElement&&document.activeElement.parentNode===$('items')?document.activeElement.streamxRecord:snapshot.rows[0]||null);metrics.end(h,'ok',{rows:itemList.stats().nodes,groups:groupList.stats().nodes});measuredReady();if(confirmedSearch.trim()&&state.local)scheduleGlobalSearchPreparation(0);
 }
+function itemCount(snapshot){$('item-count').textContent=snapshot.rows.length+' geladen / '+state.catalog.counts[state.view]+' im Bereich'+(state.view==='series'&&snapshot.provisional&&seriesView.stats().building?' · vorläufig, Serienindex wird aufgebaut …':'');}
 function renderLocal(reconcile,done){
  if(resetInProgress){pendingLocal=null;if(done)done({code:'REPO_RESET_IN_PROGRESS'});return;}
  if(reading){pendingLocal={reconcile:reconcile,done:done};return;}
@@ -596,8 +597,16 @@ function loadXtream(){
   playback.reset();playbackSession=null;$('player-panel').classList.add('hidden');xtreamBusy=false;state.entries=all;state.catalog=null;state.local=false;state.episodeList=null;state.selected=null;player.stop();$('player-placeholder').classList.remove('hidden');$('settings-status').textContent=all.length+' Inhalte geladen. Zugangsdaten bleiben nur bis zum Schließen der App im Arbeitsspeicher.';setView('live');closeSettings();toast('Xtream verbunden: '+all.length+' Inhalte');
  }).catch(function(){if(generation!==loadGeneration)return;xtreamBusy=false;state.xtream=null;status('Xtream-Verbindung fehlgeschlagen. Netzwerk und Eingaben prüfen.');});
 }
+// Provisional Series title pages: 'complete' clears the label; 'replaced' (index
+// limit after publication) invalidates title-position anchors and reloads.
+function seriesIndexChanged(kind){
+ if(!state.local||state.episodeList||resetInProgress)return;
+ if(kind==='complete'){if(state.view==='series'&&!reading&&localSnapshot&&localSnapshot.provisional)itemCount(localSnapshot);return;}
+ if(kind!=='replaced')return;if(searchResultsCache&&searchResultsCache.views)delete searchResultsCache.views.series;
+ if(state.view!=='series')return;resetPaging(true,true);seriesView.clearPath();seriesParents=[];pageAfter=-1;pageBackward=false;pageHistory=[];navRevision++;renderLocal(false);
+}
 function openSeries(series){
- if(state.local){if(series.uiSeries||series.uiSeason){cancelGlobalSearchPreparation();var parent={after:pageAfter,groupAfter:groupAfter,focus:focusSnapshot()};resetPaging();seriesParents.push(parent);seriesParents=seriesParents.slice(-2);seriesView.open(series);pageAfter=-1;pageBackward=false;navRevision++;pendingFocus={kind:'item',last:false};renderLocal(false);return;}play(series);return;}
+ if(state.local){if(series.uiSeries||series.uiSeason){cancelGlobalSearchPreparation();var parent={after:pageAfter,groupAfter:groupAfter,focus:focusSnapshot()};resetPaging(true);seriesView.detach();seriesParents.push(parent);seriesParents=seriesParents.slice(-2);seriesView.open(series);pageAfter=-1;pageBackward=false;navRevision++;pendingFocus={kind:'item',last:false};renderLocal(false);return;}play(series);return;}
  if(!state.xtream){if(series.url)play(series);else toast('Dieser Eintrag enthält keine einzeln auflösbaren Episoden.');return;}
  var generation=loadGeneration,episodeRequest=++episodeGeneration,view=state.view,parent={groupId:state.groupId,after:pageAfter,groupAfter:groupAfter,focus:focusSnapshot()};
  $('item-count').textContent='Episoden werden geladen…';
@@ -613,7 +622,7 @@ document.querySelectorAll('.nav-btn').forEach(function(b){b.addEventListener('cl
 $('settings-btn').addEventListener('click',openSettings);$('close-settings').addEventListener('click',closeSettings);$('load-playlist').addEventListener('click',loadPlaylist);$('load-xtream').addEventListener('click',loadXtream);$('sync-cancel').addEventListener('click',cancelSync);$('settings-cancel').addEventListener('click',cancelSync);
 $('search-clear').addEventListener('click',function(){if(resetInProgress)return;commitSearch('');$('search-focus').focus();});
 $('close-player').addEventListener('click',closePlayer);
-function leaveEpisodes(){if(state.local&&state.view==='series'&&seriesView.depth()){var parent=seriesParents.pop();resetPaging();seriesView.back();navRevision++;pageBackward=false;pageAfter=parent?parent.after:-1;groupAfter=parent?parent.groupAfter:-1;pendingFocus={kind:'item',last:false,key:parent&&parent.focus.key};renderLocal(false,function(){if(!seriesView.depth())scheduleGlobalSearchPreparation(0);});return;}resetPaging();navRevision+=1;state.episodeList=null;sessionEntries=null;restoreEpisode=episodeReturn;episodeReturn=null;pageBackward=false;render();}
+function leaveEpisodes(){if(state.local&&state.view==='series'&&seriesView.depth()){var parent=seriesParents.pop();resetPaging(true);seriesView.detach();seriesView.back();navRevision++;pageBackward=false;pageAfter=parent?parent.after:-1;groupAfter=parent?parent.groupAfter:-1;pendingFocus={kind:'item',last:false,key:parent&&parent.focus.key};renderLocal(false,function(){if(!seriesView.depth())scheduleGlobalSearchPreparation(0);});return;}resetPaging();navRevision+=1;state.episodeList=null;sessionEntries=null;restoreEpisode=episodeReturn;episodeReturn=null;pageBackward=false;render();}
 $('series-back').addEventListener('click',leaveEpisodes);
 function failureText(f){return f?f.code+(f.nativeName?' / '+f.nativeName:'')+(f.subphase?' / '+f.subphase:'')+(f.store?' / '+f.store:'')+(f.elapsedMs!==null&&f.elapsedMs!==undefined?' / '+f.elapsedMs+' ms':'')+(f.outcome?' / '+f.outcome:''):'–';}
 function storageSummary(){var d=repository.getStorageDiagnostics?repository.getStorageDiagnostics():null;return d?'Speicher: '+d.phase+' / '+d.code+' / Fehlerphase: '+(d.failurePhase||'–')+' / Fehler: '+failureText(d.failure)+' / Bereinigungsfehler: '+failureText(d.cleanupFailure)+' / Lease-Freigabe: '+(d.leaseReleased===null||d.leaseReleased===undefined?'–':d.leaseReleased?'ok':'fehlgeschlagen '+failureText(d.releaseFailure))+' / entfernte Generationen: '+d.removedGenerations+' / entfernte Datensaetze: '+d.removedRecords+' / Bereinigung offen: '+d.cleanupIncomplete+(d.uncertainTransactions?' / unbestätigte Transaktionen: '+d.uncertainTransactions:'')+'\nNative Quote / Belegung / RAM: unbekannt / unbekannt / unbekannt':'Speicherdiagnose: unbekannt';}
