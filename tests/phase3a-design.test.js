@@ -31,7 +31,7 @@ test('3A shell preserves every DOM contract consumed by app/playback modules',()
 });
 
 test('approved launcher icon is mandatory, exact, declared once and release allow-listed',()=>{
- assert(manifest.includes('id="StrmX2026A.StreamX"')&&manifest.includes('package="StrmX2026A"')&&manifest.includes('required_version="4.0"')&&manifest.includes('version="1.3.4"'));
+ assert(manifest.includes('id="StrmX2026A.StreamX"')&&manifest.includes('package="StrmX2026A"')&&manifest.includes('required_version="4.0"')&&manifest.includes('version="1.4.0"'));
  assert(fs.existsSync('icon.png'),'icon.png must be present');
  assert.equal((manifest.match(/<icon\b[^>]*>/g)||[]).join(),'<icon src="icon.png"/>');
  const release=require('../scripts/prepare-release');assert(release.PUBLIC.includes('icon.png'));assert.equal(release.ICON_SHA256,APPROVED_ICON_SHA256);
