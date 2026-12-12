@@ -24,7 +24,7 @@ test('ES5 sources and inline scripts; packaging contains only isolated sources',
   }
   for (const file of ['capacity.html','index.html']) {
     const html = fs.readFileSync(path.join(__dirname,'shared',file),'utf8');
-    for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
+    for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi)) {
       if (!/\bsrc\s*=/i.test(match[1])) acorn.parse(match[2], {ecmaVersion:5});
     }
   }
