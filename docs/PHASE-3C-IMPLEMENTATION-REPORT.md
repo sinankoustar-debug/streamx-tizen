@@ -57,12 +57,62 @@ Phase 3D work is authorized or performed.
   unbounded DOM. Existing selection persistence remains coalesced; geometry
   navigation does not add catalog scans.
 
+## Review follow-up (PR #43)
+
+- **Hidden-library geometry:** while `.detail-open` hides `.tv-layout`,
+  `#items` has zero width. Resize, same-view publication and settings/playback
+  returns now keep the last real poster geometry and mark it pending instead of
+  falling back to one column. Back hides the detail, reveals the library,
+  remeasures, resizes the virtual window and only then restores focus to the
+  same logical tile. After paint, `confirmGeometry()` refits once if the
+  vertical scrollbar narrowed `#items` (real Chrome: 1396 to 1381 px), so the
+  last column no longer sits under the scrollbar.
+- **Detail ownership:** a same-view republish creates new row objects. The
+  detail now rebinds to the verified current movie row (same `stableId` and
+  `catalogId`) and the new published view/revision. A pending Play read is
+  fenced and the user is told to press Play again. If the title is gone, the
+  detail is retired: Play is disabled, focus moves to Back and a visible message
+  points back to the library. Stale or unverified Play never starts playback
+  and no longer returns silently. Returning from playback with Play disabled
+  focuses Back.
+- **Visible-only images:** tiles that are hidden, in the hidden library or
+  scrolled out of the viewport release queued cover work (`release`) when
+  recycled. Their deferred timer re-checks visibility and retries after reveal.
+  The loader's 3 active requests, 40-entry queue cap and text fallback are
+  unchanged, and there is no queue expansion.
+- **Series cover-read overhead** (`seriesCoverReads` in
+  `scripts/benchmark-phase3c.js`): with covers, exactly one additional bounded
+  `getEntries` call per non-empty title page read, with at most 100 sequences.
+  Without covers there are none.
+
+| Entries | Titles | Title page reads | `getEntries` without covers | `getEntries` with covers | Cover sequences read |
+| --- | --- | --- | --- | --- | --- |
+| 2,000 | 100 | 1 | 0 | 1 | 100 |
+| 10,000 | 500 | 5 | 0 | 5 | 500 |
+| 50,000 | 2,500 | 25 | 0 | 25 | 2,500 |
+
+  These are counts only. The zero-latency host model cannot measure native
+  IndexedDB latency on the TV, so no per-read time is claimed.
+- **New regressions:** three model tests in `tests/phase3c-library.test.js`
+  (hidden resize then Back remeasure, same-view rebind/fence/retire, hidden or
+  scrolled cover release and retry) fail on the previous head. The new
+  `scripts/check-detail-geometry.js` drives the real production app in
+  sandboxed Chrome (CDP pipe, stubbed fictional playlist, no network). It opens
+  detail, resizes 1080p to 720p, presses Back, and asserts columns, tile width,
+  rect widths, column/row pitch, scroll position and focus on the same visible
+  logical tile; it then repeats at 1080p. Evidence:
+  `start 5 cols/263.4 px/pitch 440; back720 4 cols/219.75 px/pitch 300;
+  back1080 5 cols/263.4 px/pitch 440`. It fails on the previous head and also
+  when only the hidden-measurement deferral is removed. This is host Chrome
+  evidence, not TV evidence.
+
 ## Files changed
 
 Production: `app.js`, `index.html`, `styles.css`, `js/virtual-list.js`,
 `js/series-browser.js`.
 
 Validation: `.github/workflows/validate.yml`, `scripts/check-layout.js`,
+`scripts/check-detail-geometry.js`,
 `scripts/benchmark-phase3c.js`, `tests/phase3c-library.test.js`,
 `tests/helpers/app-model.js`, `tests/app-data.test.js`,
 `tests/navigation-paging.test.js`, `tests/phase2-b.test.js`,
@@ -80,10 +130,12 @@ exact visible-only image scheduling, missing/failed covers, explicit detail
 Play/Back/restart, pending-read retirement, catalog replacement, correct
 reverse-page retry, real title-cover identity and hierarchy return.
 
-All 20 executable validation-workflow steps passed locally. The additional
-complete root suite passes **683/683**, with **0 failed/skipped/cancelled**.
-The final CI integration rerun passes **536/536** after the catalog-detail
-retirement correction. The final focused file passes **9/9**. Separate workflow subsets: issue-28
+After the PR #43 review follow-up, all 21 executable validation-workflow steps
+pass locally (the two Chrome steps as a non-root user, sandboxed). The main
+integration step passes **539/539**; the focused 3C file passes **12/12**. The
+complete root suite passes **686/686**, with **0 failed/skipped/cancelled**.
+(Before the follow-up: 536/536 integration, 9/9 focused, 683/683 complete.)
+Separate workflow subsets: issue-28
 **5/5**, AVPlay/session/Series **147/147**, resume races **6/6**, isolated
 AVPlay lab **45/45**. Syntax/ES5, lab ES5/XML, offline structure/privacy,
 release-source allow-list and Python project checks all pass.

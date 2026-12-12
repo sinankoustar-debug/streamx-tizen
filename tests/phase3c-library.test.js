@@ -76,3 +76,42 @@ test('3C: title covers come from bounded actual records; real hierarchy and retu
  h.items()[0].focus();press(h);await h.settle();assert.equal(h.items()[0].streamxRecord.name,'Fictional S01E01');assert.equal(opens(h),0);
  press(h,10009);await h.settle();press(h,10009);await h.settle();assert.equal(h.document.activeElement.streamxKey,key);assert.equal(api(h).lists.items.stats().columns,5);assert.equal(opens(h),0);
 });
+test('3C: resize while detail hides the library defers measurement; Back remeasures before restoring the same tile',async t=>{
+ const h=await app(t,movies(30));api(h).setView('movies');await h.settle();const list=api(h).lists.items,root=h.el('items');
+ list.focus(12);const key=h.document.activeElement.streamxKey;press(h);assert.equal(api(h).remote.context(),'movie-detail');
+ root.clientWidth=0;root.rect={left:0,top:0,width:0,height:0};h.document.listeners.filter(l=>l.type==='resize').forEach(l=>l.fn());
+ assert.equal(list.stats().columns,5,'hidden zero width never collapses the poster pool');
+ root.clientWidth=930;delete root.rect;press(h,10009);
+ assert.equal(list.stats().columns,4,'revealed library is measured before focus restoration');
+ const b=h.document.activeElement;assert.equal(b.streamxKey,key);
+ assert.equal(parseFloat(b.style.left),12%4*(list.stats().width+16));assert.equal(parseFloat(b.style.top),3*440);
+ assert(parseFloat(b.style.top)>=root.scrollTop&&parseFloat(b.style.top)<root.scrollTop+root.clientHeight);assert.equal(opens(h),0);
+});
+test('3C: same-view republish during detail rebinds the verified entry, fences in-flight reads and retires removed titles',async t=>{
+ const h=await app(t,movies(4));api(h).setView('movies');await h.settle();h.items()[1].focus();const key=h.document.activeElement.streamxKey;press(h);
+ const republish=async keep=>{const read=h.repo.query;h.repo.query=(o,cb)=>read(o,(e,p)=>cb(e,p&&keep?{...p,items:p.items.filter(keep)}:p));
+  api(h).source().clear();api(h).render();await h.settle();h.repo.query=read;};
+ const before=api(h).view().rows[1];await republish();assert.notEqual(api(h).view().rows[1],before,'publication replaced row objects');
+ assert.equal(api(h).remote.context(),'movie-detail');h.el('detail-play').focus();h.advance(1300);press(h);await h.settle();assert.equal(opens(h),1,'rebound current entry plays explicitly');
+ press(h,10009);await h.settle();assert.equal(api(h).remote.context(),'movie-detail');assert.equal(h.document.activeElement,h.el('detail-play'));
+ const get=h.repo.getById;let reply;h.repo.getById=(o,cb)=>{reply=()=>get(o,cb);};h.advance(1300);press(h);await until(()=>reply);
+ await republish();reply();await h.settle();h.repo.getById=get;
+ assert.equal(opens(h),1,'read begun before republish cannot start playback');assert.match(h.el('detail-status').textContent,/erneut abspielen/);
+ await republish(x=>!x.name.startsWith('Fictional Movie 1'));
+ assert(h.el('detail-play').disabled);assert.equal(h.document.activeElement,h.el('detail-back'),'disabled Play never keeps focus');assert.match(h.el('detail-status').textContent,/nicht mehr verfügbar/);
+ press(h,37);assert.equal(h.document.activeElement,h.el('detail-back'));h.advance(1300);press(h);assert.equal(opens(h),1);
+ assert(h.el('movie-detail').classList.contains('hidden'),'OK on Back retires the detail');assert.notEqual(api(h).remote.context(),'movie-detail');
+ assert.notEqual(h.document.activeElement.streamxKey,key);assert.equal(h.document.activeElement.streamxKind,'item');assert.equal(h.el('detail-play').disabled,false);
+});
+test('3C: hidden or scrolled-away posters release queued cover work and re-request after reveal',async t=>{
+ const h=await app(t,movies(101,true),{manualImages:true});api(h).setView('movies');await h.settle();await new Promise(r=>setTimeout(r,140));
+ const list=api(h).lists.items,root=h.el('items'),logos=api(h).logos;
+ const shown=()=>h.items().filter(b=>parseFloat(b.style.top)<root.scrollTop+root.clientHeight&&parseFloat(b.style.top)+parseFloat(b.style.height)>root.scrollTop);
+ const waiting=()=>h.items().filter(b=>b.logoContext!==-1&&!b.logoPart.children.length);
+ const first=shown();list.focus(0);press(h);api(h).render();await h.settle();await new Promise(r=>setTimeout(r,140));
+ assert.equal(logos.stats().queued,0,'no cover work is queued for a hidden library');assert.equal(waiting().length,0);
+ press(h,10009);await new Promise(r=>setTimeout(r,140));assert.deepEqual(waiting().map(b=>b.streamxKey).sort(),first.map(b=>b.streamxKey).sort(),'revealed visible tiles are requested again');
+ list.focus(30);await new Promise(r=>setTimeout(r,140));const now=shown();
+ for(const b of waiting())assert(now.includes(b),'offscreen buffer tiles hold no queued cover work');
+ assert(logos.stats().queued+logos.stats().active<=now.length+3,'queue does not expand with scrolled-away tiles');assert(h.images.length<=3+now.length);
+});

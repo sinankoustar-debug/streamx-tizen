@@ -55,6 +55,7 @@ jobs:
           node --check scripts/prepare-release.js
           node --check scripts/check-layout.js
           node --check scripts/benchmark-phase3c.js
+          node --check scripts/check-detail-geometry.js
       - name: Check production ES5 grammar
         run: node --expose-internals scripts/check-es5.js
       - name: Fetch published integrity reference for shallow checkout
@@ -64,6 +65,9 @@ jobs:
       - name: Phase 3A/3B/3C host layout, safe area, Live TV, poster geometry, search and detail at 1920x1080 and 1280x720 (sandboxed Chrome, synthetic DOM, not TV)
         # Ordinary sandboxed Chrome on the non-root runner; a launch failure is an explicit blocker, not a skip.
         run: node scripts/check-layout.js /usr/bin/google-chrome
+      - name: Real Chrome production-app detail hidden-resize geometry and focus regression (sandboxed, fictional data, not TV)
+        # Production app with stubbed fictional playlist; launch failure is an explicit blocker, not a skip.
+        run: node scripts/check-detail-geometry.js /usr/bin/google-chrome
       - name: Benchmark first usable title/poster model and navigation separately from full Series index (synthetic host, not TV)
         run: node scripts/benchmark-phase3c.js
       - name: Regress search-result marker and recycled logical focus
