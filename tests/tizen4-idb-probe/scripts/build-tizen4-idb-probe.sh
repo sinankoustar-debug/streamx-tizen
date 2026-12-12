@@ -53,9 +53,12 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Only these three source files enter the temporary build tree.
+# Only isolated probe sources enter the temporary build tree.
 cp "$PROJECT_ROOT/$VARIANT/config.xml" "$BUILD_ROOT/config.xml"
 cp "$PROJECT_ROOT/shared/probe.js" "$BUILD_ROOT/probe.js"
+cp "$PROJECT_ROOT/shared/capacity.js" "$BUILD_ROOT/capacity.js"
+cp "$PROJECT_ROOT/shared/capacity-ui.js" "$BUILD_ROOT/capacity-ui.js"
+sed -e "s/__PROBE_VARIANT__/$VARIANT/g" "$PROJECT_ROOT/shared/capacity.html" > "$BUILD_ROOT/capacity.html"
 sed \
   -e "s/__PROBE_VARIANT__/$VARIANT/g" \
   -e "s/__PROBE_DB_NAME__/$DB_NAME/g" \

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Isolated storage capacity probe</title>
+  <style>
+    body { background: #101722; color: #fff; font: 22px Arial, sans-serif; margin: 30px; }
+    button { margin: 6px; padding: 15px; font: inherit; background: #26394d; color: #fff; }
+    button:focus { outline: 4px solid #ffd166; }
+    #events { max-height: 330px; overflow-y: auto; white-space: pre-wrap; font: 18px monospace; }
+  </style>
+</head>
+<body>
+  <h1>Isolated storage capacity probe</h1>
+  <p id="identity"></p>
+  <p>No startup storage access or automatic fill. Synthetic data only. Native quota, physical use and flash reclamation remain unknown.</p>
+  <div id="controls">
+    <button id="records">Records/generation: 2000</button>
+    <button id="size">Record bytes: 1400</button>
+    <button id="batch">Batch: 250</button>
+    <button id="generations">Generations: 1</button>
+    <button id="arm">Write permission: LOCKED</button>
+    <button data-operation="append">Append to selected bound</button>
+    <button data-operation="verify">Reopen and fully verify</button>
+    <button data-operation="abort">Write and intentionally abort</button>
+    <button data-operation="cleanup">Cleanup g1 (requires g2)</button>
+    <button id="confirm-reset">Confirm probe-only reset: NO</button>
+    <button data-operation="reset">Reset all three probe catalog stores</button>
+    <button id="cancel">Abort current run</button>
+    <button id="back">Return to legacy probe</button>
+  </div>
+  <p>Hard limits: 100,000 total rows; 128 MiB logical budget (includes 2 MiB metadata reserve); 120 s run deadline; 15 s transaction deadline + 5 s terminal grace. Invalid combinations are rejected, never reduced silently.</p>
+  <p id="status" aria-live="polite">Ready; no TV results established.</p>
+  <pre id="events" tabindex="0"></pre>
+  <script>window.CapacityVariant = "__PROBE_VARIANT__";</script>
+  <script src="capacity.js"></script>
+  <script src="capacity-ui.js"></script>
+</body>
+</html>
