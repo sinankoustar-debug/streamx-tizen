@@ -6,6 +6,11 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
   var root=options.root,doc=root.ownerDocument||options.document,rows=[],pool=[],spacer=null,first=0,index=0,binding=0;
   var height=options.rowHeight||52,max=options.maxRows||40,buffer=3;
   function visible(){return Math.max(1,Math.min(max-2*buffer,Math.floor((root.clientHeight||520)/height)));}
+  function focusRow(b){
+   var same=doc.activeElement===b;b.focus();
+   // Rebinding an already focused button does not dispatch a native focus event.
+   if(same&&options.onFocus)options.onFocus(b.streamxRecord);
+  }
   function paint(preserve){
    var focused=doc.activeElement,owned=preserve!==false&&focused&&focused.parentNode===root,oldIndex=owned?focused.streamxIndex:0;
    var size=Math.min(rows.length,visible()+2*buffer,max),start=Math.max(0,Math.min(rows.length-size,Math.floor((root.scrollTop||0)/height)-buffer)),i;
@@ -16,12 +21,12 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
     if(options.mark)options.mark(b,record);b.style.top=((start+i)*height)+'px';b.style.height=height+'px';b.classList.remove('hidden');b.disabled=false;}
    for(i=size;i<pool.length;i+=1){if(options.release)options.release(pool[i]);pool[i].classList.add('hidden');pool[i].disabled=true;pool[i].streamxRecord=null;}
    first=start;
-   if(owned&&size){index=oldIndex>=start&&oldIndex<start+size?oldIndex:Math.max(start,Math.min(start+size-1,Math.floor((root.scrollTop||0)/height)));pool[index-start].focus();}
+   if(owned&&size){index=oldIndex>=start&&oldIndex<start+size?oldIndex:Math.max(start,Math.min(start+size-1,Math.floor((root.scrollTop||0)/height)));focusRow(pool[index-start]);}
   }
   function focus(at){
    if(!rows.length)return false;index=Math.max(0,Math.min(rows.length-1,at));
    var top=root.scrollTop||0;if(index*height<top)root.scrollTop=index*height;else if((index+1)*height>top+visible()*height)root.scrollTop=(index-visible()+1)*height;
-   if(top!==(root.scrollTop||0)||!pool[index-first]||pool[index-first].streamxRecord!==rows[index])paint(false);var b=pool[index-first];if(b)b.focus();return true;
+   if(top!==(root.scrollTop||0)||!pool[index-first]||pool[index-first].streamxRecord!==rows[index])paint(false);var b=pool[index-first];if(b)focusRow(b);return true;
   }
   function scroll(){paint();}
   root.addEventListener('scroll',scroll);
