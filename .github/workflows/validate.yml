@@ -65,6 +65,8 @@ jobs:
         run: node scripts/validate-offline.js
       - name: Test productive native-only AVPlay lifecycle and integration
         run: node --test tests/avplay.test.js tests/playback-session.test.js tests/series-startup.test.js
+      - name: Test playback resume races and nonseekable source intent
+        run: node --test --test-name-pattern='nonseekable Resume|pending Resume seek cannot|completion during pending seek|Stop after completion' tests/playback-session.test.js
       - name: Test isolated AVPlay lab models (no TV evidence)
         run: node --expose-internals --test tests/tizen4-avplay-probe/host.test.js
       - name: Validate isolated AVPlay lab ES5 and manifest
