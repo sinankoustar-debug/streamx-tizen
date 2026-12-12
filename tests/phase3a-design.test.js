@@ -1,0 +1,38 @@
+'use strict';
+// Phase 3A static design-foundation regressions. Host-only; no TV evidence.
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto');
+const css=fs.readFileSync('styles.css','utf8'),html=fs.readFileSync('index.html','utf8'),manifest=fs.readFileSync('config.xml','utf8');
+const APPROVED_ICON_SHA256='4edc7cd10600ddd9faae827395cf8eb453f9499eaaaacd290fe114d38a10e027';
+
+test('3A tokens are literal values without custom-property, zoom or transform dependencies',()=>{
+ for(const token of ['#0b1018','#151e2b','#253244','#54e0bd','#f4f7fb','#a6b3c5','#35445a'])assert(css.toLowerCase().includes(token),token);
+ assert(!/--[a-z-]+\s*:/i.test(css));assert(!/\bvar\(/.test(css));assert(!/(?:^|[;{\s])(?:zoom|transform|transition|animation)\s*:/m.test(css));
+ assert(/font:28px Arial,Helvetica,sans-serif/.test(css));assert(!/@font-face|@import|url\(/.test(css));
+});
+
+test('3A focus, active, selected, playing, search and disabled states are separately styled',()=>{
+ assert(/button:focus,input:focus \{\s*outline:4px solid #54e0bd;\s*outline-offset:-4px/.test(css));
+ assert(/\.primary:focus \{\s*outline-color:#f4f7fb/.test(css));
+ assert(/\.nav-btn\.active \{[^}]*box-shadow:inset 0 -6px 0 #54e0bd/.test(css));
+ assert(/\.category\.active \{[^}]*box-shadow:inset 8px 0 0 #54e0bd/.test(css));
+ assert(/\.item\.selected \{[^}]*box-shadow:inset 8px 0 0 #54e0bd/.test(css));
+ assert(/\.category\.search-result-group \{[^}]*#f6bf66/.test(css));
+ assert(/\.item\.now-playing-entry:after \{ content:'LÄUFT'/.test(css));assert(css.includes(".item.now-playing-entry .item-title:before { content:'▶ '"));
+ assert(/button:disabled \{[^}]*border-style:dashed/.test(css));
+ assert(/#video,#video:focus,\.video-frame,\.player-panel \{ border:0;outline:0;box-shadow:none \}/.test(css));
+});
+
+test('3A shell preserves every DOM contract consumed by app/playback modules',()=>{
+ const ids=['main-nav','return-playback','settings-btn','search-focus','search','search-clear','search-status','sync-status','sync-cancel','last-sync','view-title','item-count','category-list','search-group-highlight','group-pages','groups-prev','groups-next','items','catalog-pages','page-prev','page-next','list-hint','series-back','player-panel','video','playback-overlay','vod-controls','vod-resume','playback-error','settings','operation-dialog','toast'];
+ for(const id of ids)assert.equal(html.split('id="'+id+'"').length,2,id);
+ assert.equal((html.match(/class="nav-btn[^"]*" data-view="(?:live|movies|series)"/g)||[]).length,3);
+ for(const script of ['app.js','js/virtual-list.js','js/playback-ui.js'])assert(fs.readFileSync(script,'utf8').length>0);
+ assert(/rowHeight\|\|52/.test(fs.readFileSync('js/virtual-list.js','utf8')),'virtual row geometry unchanged in 3A');
+});
+
+test('launcher icon is either absent or exactly the owner-approved asset (no substitute)',()=>{
+ assert(manifest.includes('id="StrmX2026A.StreamX"')&&manifest.includes('package="StrmX2026A"')&&manifest.includes('required_version="4.0"')&&manifest.includes('version="1.3.4"'));
+ const present=fs.existsSync('icon.png'),declared=/<icon\s+src="icon\.png"\s*\/>/.test(manifest),listed=require('../scripts/prepare-release').PUBLIC.includes('icon.png');
+ assert.equal(declared,present);assert.equal(listed,present);
+ if(present)assert.equal(crypto.createHash('sha256').update(fs.readFileSync('icon.png')).digest('hex'),APPROVED_ICON_SHA256);
+});
