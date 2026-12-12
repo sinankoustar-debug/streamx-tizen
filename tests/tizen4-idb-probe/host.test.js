@@ -78,7 +78,7 @@ test('two generations, 50-row batches: cleanup removes g1 and preserves exact g2
   assert.equal(h.idb.metrics.maxWriteRecords,50);
   assert.equal((await h.run('verify',options)).status,'verified');
 });
-test('quota append abort stops batches and verifies previous committed state', async () => {
+test('quota append abort stops batches and explicit recovery verifies committed state', async () => {
   const h = harness();
   h.idb.onRequest = r => r.store === 'catalogEntries' && r.method === 'put' && r.value.sequence === 300 ? 'QuotaExceededError' : null;
   const result = await h.run('append');
@@ -89,6 +89,8 @@ test('quota append abort stops batches and verifies previous committed state', a
   assert.ok(h.events.some(e => e.step === 'append' && e.event === 'abort'));
   assert.equal(h.events.filter(e => e.event === 'batch-committed').length,1);
   h.idb.onRequest = null;
+  assert.equal((await h.run('verify')).status,'rejected');
+  assert.equal((await h.run('recover')).status,'verified');
   assert.equal((await h.run('verify')).status,'verified');
 });
 for (const action of ['cleanup','reset']) {
@@ -123,6 +125,140 @@ test('read-only verification never initializes a missing database', async () => 
   assert.equal((await h.run('verify')).status,'failed');
   assert.equal(h.idb.connections(h.core.databaseName),0);
 });
+test('open timeout and late upgrade/success are contained and cannot start another run', async () => {
+  const jobs = [], events = [], req = {}, writes = [], late = {aborts:0, closed:0};
+  const core = Capacity.create({variant:'baseline',keyRange,indexedDB:{open(){return req;}},
+    log:e=>events.push(e),setTimeout:(fn,delay)=>{const job={fn,delay};jobs.push(job);return job;},
+    clearTimeout:job=>{job.cleared=true;}});
+  const pending = new Promise(resolve=>core.run('append',defaults,resolve));
+  jobs.find(j=>j.delay===15000).fn();
+  assert.equal((await pending).status,'uncertain');
+  assert.equal((await new Promise(resolve=>core.run('recover',defaults,resolve))).status,'rejected');
+  req.transaction = {abort(){late.aborts++;}};
+  req.result = {createObjectStore(){writes.push('created');},close(){late.closed++;}};
+  req.onupgradeneeded(); req.onsuccess();
+  assert.equal(late.aborts,1); assert.equal(late.closed,1); assert.deepEqual(writes,[]);
+  assert.ok(events.some(e=>e.step==='open' && e.event==='uncertain'));
+});
+test('blocked and delayed upgrade abort safely; late callbacks do not produce success', async () => {
+  for (const phase of ['blocked','upgrade']) {
+    const jobs = [], req = {}, outcome = [], closed = [];
+    const core = Capacity.create({variant:'baseline',keyRange,indexedDB:{open(){return req;}},log(){},
+      setTimeout:(fn,delay)=>{const j={fn,delay};jobs.push(j);return j;},clearTimeout:j=>{j.cleared=true;}});
+    core.run('append',defaults,r=>outcome.push(r));
+    let aborted = 0;
+    req.transaction = {abort(){aborted++;},objectStore(){return {createIndex(){}};}};
+    req.result = {createObjectStore(){},close(){closed.push(true);}};
+    if (phase === 'upgrade') req.onupgradeneeded();
+    else req.onblocked();
+    if (phase === 'upgrade') jobs.find(j=>j.delay===15000).fn();
+    else req.onupgradeneeded();
+    assert.equal(aborted,1);
+    req.onsuccess();
+    assert.equal(outcome.length,1);
+    assert.equal(outcome[0].status,phase==='blocked'?'blocked':'uncertain');
+    assert.equal(closed.length,1);
+  }
+});
+test('durable ownership rejects other cores and explicit recovery fences a paused predecessor', async () => {
+  const idb = model(), open = idb.open, jobs = [];
+  idb.open = name=>open(name,1);
+  const log = ()=>{}, options = {records:100,size:768,batch:50,generations:1};
+  const first = Capacity.create({variant:'baseline',indexedDB:idb,keyRange,log,
+    setTimeout(fn,delay){if(delay===0){jobs.push(fn);return fn;} return setTimeout(fn,delay);},
+    clearTimeout(id){if(typeof id !== 'function') clearTimeout(id);}});
+  const second = Capacity.create({variant:'baseline',indexedDB:idb,keyRange,log});
+  const run = (core,action)=>new Promise(resolve=>core.run(action,options,resolve));
+  const old = run(first,'append');
+  while (!jobs.length) await new Promise(resolve=>setImmediate(resolve));
+  assert.equal((await run(second,'append')).status,'rejected');
+  assert.equal((await run(second,'recover')).status,'verified');
+  jobs.shift()();
+  assert.equal((await old).status,'failed');
+  assert.equal(idb.inspect(first.databaseName,'catalogEntries').length,50);
+  assert.equal((await run(second,'recover')).status,'verified');
+  assert.equal((await run(second,'verify')).status,'verified');
+});
+for (const terminal of ['complete','abort']) {
+  test('late ' + terminal + ' after missing terminal event requires explicit reopened recovery', async () => {
+    const idb = model(), originalOpen = idb.open, jobs = [], options = {records:100,size:768,batch:50,generations:1};
+    let late, failureEnabled = terminal === 'abort';
+    idb.onRequest = r => failureEnabled && r.store === 'catalogEntries' && r.method === 'put' &&
+      r.value.sequence === 60 ? 'QuotaExceededError' : null;
+    idb.open = name => {
+      const request = originalOpen(name,1);
+      let success;
+      Object.defineProperty(request,'onsuccess',{get(){return success;},set(fn){
+        success = function () {
+          const db = request.result, originalTransaction = db.transaction;
+          db.transaction = function (...args) {
+            const tx = originalTransaction.apply(db,args);
+            for (const name of ['oncomplete','onabort']) {
+              let handler;
+              Object.defineProperty(tx,name,{get(){return handler;},set(fn){
+                handler = function (event) {
+                  if (!late && name === 'on' + terminal && tx.mode === 'readwrite' &&
+                      ((terminal === 'complete' && tx.read('appState','capacity')?.counts[0] === 50) ||
+                       (terminal === 'abort' && tx.error?.name === 'QuotaExceededError'))) {
+                    late = ()=>fn(event); return;
+                  }
+                  fn(event);
+                };
+              }});
+            }
+            return tx;
+          };
+          fn();
+        };
+      }});
+      return request;
+    };
+    const core = Capacity.create({variant:'baseline',indexedDB:idb,keyRange,log(){},
+      setTimeout(fn,delay){if(delay===0){setImmediate(fn);return null;}const job={fn,delay};jobs.push(job);return job;},
+      clearTimeout(job){if(job)job.cleared=true;}});
+    const run = (instance,action)=>new Promise(resolve=>instance.run(action,options,resolve));
+    const pending = run(core,'append');
+    while (!late) await new Promise(resolve=>setImmediate(resolve));
+    jobs.filter(j=>j.delay===15000&&!j.cleared).at(-1).fn();
+    jobs.filter(j=>j.delay===5000&&!j.cleared).at(-1).fn();
+    const result = await pending;
+    assert.equal(result.status,'uncertain'); assert.equal(result.fenced,true);
+    assert.equal((await run(core,'append')).status,'rejected');
+    assert.equal(idb.inspect(core.databaseName,'catalogEntries').length,50);
+    failureEnabled = false;
+    const fresh = Capacity.create({variant:'baseline',indexedDB:idb,keyRange,log(){}});
+    assert.equal((await run(fresh,'append')).status,'rejected');
+    assert.equal((await run(fresh,'recover')).status,'verified');
+    late();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(idb.inspect(core.databaseName,'catalogEntries').length,50);
+    assert.equal((await run(fresh,'verify')).status,'verified');
+  });
+}
+test('fresh core refuses orphaned lock until recovery; failed recovery keeps lock', async () => {
+  const h = harness(), options = {records:100,size:768,batch:50,generations:1};
+  h.idb.onRequest = r=>r.store==='catalogEntries' && r.method==='put'?'QuotaExceededError':null;
+  assert.equal((await h.run('append',options)).status,'failed');
+  h.idb.onRequest = null;
+  const fresh = Capacity.create({variant:'baseline',indexedDB:h.idb,keyRange,log(){}});
+  const run = action=>new Promise(resolve=>fresh.run(action,options,resolve));
+  assert.equal((await run('append')).status,'rejected');
+  h.idb.corrupt(fresh.databaseName,'appState','capacity',()=>({key:'capacity',options,counts:[1,0]}));
+  assert.equal((await run('recover')).status,'failed');
+  assert.equal((await run('append')).status,'rejected');
+});
+test('corrupt counts, metadata and out-of-range generation never verify or auto-repair', async () => {
+  for (const kind of ['missing','extra','group','state']) {
+    const h = harness(), options = {records:100,size:768,batch:50,generations:1};
+    assert.equal((await h.run('append',options)).status,'verified');
+    if (kind==='missing') h.idb.corrupt(h.core.databaseName,'catalogEntries',['g1',3],()=>undefined);
+    if (kind==='extra') h.idb.corrupt(h.core.databaseName,'catalogEntries',['z',0],()=>Capacity.record('z',0,768));
+    if (kind==='group') h.idb.corrupt(h.core.databaseName,'catalogMeta','g1:group:0',r=>({...r,count:9}));
+    if (kind==='state') h.idb.corrupt(h.core.databaseName,'appState','capacity',r=>({...r,counts:[100,1]}));
+    assert.equal((await h.run('verify',options)).status,'failed',kind);
+    assert.equal((await h.run('recover',options)).status,'failed',kind);
+  }
+});
 test('cancel between batches and reject concurrent operation', async () => {
   const h = harness();
   h.idb.afterCommit = tx => {
@@ -146,15 +282,15 @@ test('missing terminal event produces uncertain outcome and fences mutations', a
       const req = {};
       queueMicrotask(() => {
         req.result = {objectStoreNames:['catalogMeta','catalogEntries','appState'],close(){},
-          transaction() {return {abort(){},objectStore(){return {keyPath:'key'};}};}};
+          transaction() {return {abort(){},objectStore(){return {get(){return {};}};}};}};
         req.onsuccess();
       });
       return req;
     }}});
   const pending = new Promise(resolve => core.run('append',defaults,resolve));
   await new Promise(resolve=>setImmediate(resolve));
-  jobs.find(j=>j.delay===15000).fn();
-  jobs.find(j=>j.delay===5000).fn();
+  jobs.filter(j=>j.delay===15000).at(-1).fn();
+  jobs.filter(j=>j.delay===5000).at(-1).fn();
   const result = await pending;
   assert.equal(result.status,'uncertain'); assert.equal(result.fenced,true);
   const rejected = await new Promise(resolve=>core.run('reset',defaults,resolve));
@@ -162,10 +298,10 @@ test('missing terminal event produces uncertain outcome and fences mutations', a
 });
 function uiHarness() {
   const handlers = {}, windowHandlers = {}, calls = [], elements = {};
-  const ids = ['records','size','batch','generations','arm','append','verify','abort','cleanup',
+  const ids = ['records','size','batch','generations','arm','append','verify','abort','cleanup','recover',
     'confirm-reset','reset','cancel','back'];
   const buttons = ids.map(id => elements[id] = {id,tagName:'BUTTON',textContent:'',disabled:false,
-    getAttribute(name) {return name === 'data-operation' && ['append','verify','abort','cleanup','reset'].includes(id) ? id : null;},
+    getAttribute(name) {return name === 'data-operation' && ['append','verify','abort','cleanup','reset','recover'].includes(id) ? id : null;},
     focus() {document.activeElement=this;}});
   for (const id of ['status','events','identity']) elements[id] = {id,textContent:''};
   const document = {getElementById:id=>elements[id],querySelectorAll:()=>buttons,
@@ -198,7 +334,7 @@ test('actual UI: locked startup, explicit one-run arm, confirmation and pointer 
   h.press('arm'); h.press('reset'); assert.equal(h.calls.length,1);
   h.press('confirm-reset'); h.press('reset'); assert.equal(h.calls.length,2);
   h.complete();
-  h.dispatch('mousedown','verify',{button:0}); h.dispatch('click','verify');
+  h.press('arm'); h.dispatch('mousedown','verify',{button:0}); h.dispatch('click','verify');
   assert.equal(h.calls.length,3);
   h.dispatch('click','verify'); assert.equal(h.calls.length,3);
 });
@@ -208,6 +344,7 @@ test('actual UI: changing configuration or losing focus clears permission/reset 
   assert.equal(h.calls.length,0);
   h.press('arm'); h.press('confirm-reset'); h.windowHandlers.blur(); h.press('reset');
   assert.equal(h.calls.length,0);
-  h.press('verify'); assert.equal(h.calls.length,1);
-  assert.equal(h.calls[0].options.size,4096);
+  h.press('verify'); assert.equal(h.calls.length,0);
+  h.press('arm'); h.press('verify'); assert.equal(h.calls.length,1);
+  assert.equal(h.calls[0].options.size,1400);
 });

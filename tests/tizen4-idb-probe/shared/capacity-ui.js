@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  var options = { records: 2000, size: 1400, batch: 250, generations: 1 };
+  var options = { records: 100, size: 768, batch: 50, generations: 1 };
   var armed = false, resetConfirmed = false, held = false, lastOK = 0, pointer = null, rows = [], serial = 0;
   var byId = function (id) { return document.getElementById(id); };
   var core = window.IDBCapacity.create({ variant: window.CapacityVariant, indexedDB: window.indexedDB,
@@ -11,7 +11,7 @@
   byId('identity').textContent = window.CapacityVariant + ' / ' + core.databaseName;
   function permission() {
     byId('arm').textContent = 'Write permission: ' + (armed ? 'ARMED for one run' : 'LOCKED');
-    byId('confirm-reset').textContent = 'Confirm probe-only reset: ' + (resetConfirmed ? 'YES' : 'NO');
+    byId('confirm-reset').textContent = 'Confirm probe reset / exclusive recovery: ' + (resetConfirmed ? 'YES' : 'NO');
   }
   function activate(button) {
     if (!button || button.disabled) return;
@@ -22,14 +22,14 @@
     if (id === 'arm') { armed = !armed; permission(); return; }
     if (id === 'confirm-reset') { resetConfirmed = !resetConfirmed; permission(); return; }
     if (Object.prototype.hasOwnProperty.call(options, id)) {
-      values = id === 'records' ? [2000, 10000, 50000] : id === 'size' ? [768, 1400, 4096] :
+      values = id === 'records' ? [100, 2000, 10000, 50000] : id === 'size' ? [768, 1400, 4096] :
         id === 'batch' ? [50, 250] : [1, 2];
       options[id] = values[(values.indexOf(options[id]) + 1) % values.length];
       button.textContent = id + ': ' + options[id]; armed = false; resetConfirmed = false; permission(); return;
     }
     if (!action) return;
-    if ((action !== 'verify' && !armed) || (action === 'reset' && !resetConfirmed)) {
-      byId('status').textContent = 'Rejected: explicitly arm writes and confirm reset when required.'; return;
+    if (!armed || ((action === 'reset' || action === 'recover') && !resetConfirmed)) {
+      byId('status').textContent = 'Rejected: arm writes and confirm reset or exclusive recovery when required.'; return;
     }
     armed = false; resetConfirmed = false; permission(); rows = []; serial += 1;
     var runId = window.CapacityVariant + '-' + Date.now() + '-' + serial;

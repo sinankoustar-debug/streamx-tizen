@@ -14,18 +14,20 @@
   <h1>Isolated storage capacity probe</h1>
   <p id="identity"></p>
   <p>No startup storage access or automatic fill. Synthetic data only. Native quota, physical use and flash reclamation remain unknown.</p>
+  <p>WARNING: Probe and StreamX may share physical storage. Do not run if storage is low or production data may be at risk. Stop immediately on quota errors; no automatic cleanup. Close all other instances before recovery.</p>
   <div id="controls">
-    <button id="records">Records/generation: 2000</button>
-    <button id="size">Record bytes: 1400</button>
-    <button id="batch">Batch: 250</button>
+    <button id="records">Records/generation: 100</button>
+    <button id="size">Record bytes: 768</button>
+    <button id="batch">Batch: 50</button>
     <button id="generations">Generations: 1</button>
     <button id="arm">Write permission: LOCKED</button>
     <button data-operation="append">Append to selected bound</button>
     <button data-operation="verify">Reopen and fully verify</button>
     <button data-operation="abort">Write and intentionally abort</button>
     <button data-operation="cleanup">Cleanup g1 (requires g2)</button>
-    <button id="confirm-reset">Confirm probe-only reset: NO</button>
+    <button id="confirm-reset">Confirm probe reset / exclusive recovery: NO</button>
     <button data-operation="reset">Reset all three probe catalog stores</button>
+    <button data-operation="recover">Recover and verify (other instances closed)</button>
     <button id="cancel">Abort current run</button>
     <button id="back">Return to legacy probe</button>
   </div>

@@ -43,7 +43,7 @@
     db.createObjectStore('appState', { keyPath: 'key' });
   }
   function checkOptions(o) {
-    return o && [2000, 10000, 50000].indexOf(o.records) >= 0 &&
+    return o && [100, 2000, 10000, 50000].indexOf(o.records) >= 0 &&
       [768, 1400, 4096].indexOf(o.size) >= 0 && [50, 250].indexOf(o.batch) >= 0 &&
       [1, 2].indexOf(o.generations) >= 0 && o.records * o.generations * o.size + 2097152 <= 134217728;
   }
@@ -55,7 +55,7 @@
   }
   function fault(name) { return { name: name }; }
   function create(env) {
-    var busy = false, fenced = false, active = null;
+    var busy = false, fenced = false, active = null, pendingOpen = false;
     var name = env.variant === 'baseline' ? 'tizen4-idb-probe-baseline-capacity-v1' :
       env.variant === 'unlimitedstorage' ? 'tizen4-idb-probe-unlimitedstorage-capacity-v1' : null;
     var schedule = env.setTimeout || setTimeout, unschedule = env.clearTimeout || clearTimeout;
@@ -65,16 +65,25 @@
         nativeName: error ? safeName(error) : null });
     }
     function run(action, options, callback) {
-      if (busy || !name || ['append', 'cleanup', 'reset', 'verify', 'abort'].indexOf(action) < 0 ||
-          !checkOptions(options) || (fenced && action !== 'verify')) {
+      if (busy || pendingOpen || !name || ['append', 'cleanup', 'reset', 'verify', 'abort', 'recover'].indexOf(action) < 0 ||
+          !checkOptions(options) || (fenced && action !== 'recover')) {
         callback({ status: 'rejected', nativeName: 'LimitError' }); return;
       }
       busy = true;
       var run = { start: now(), db: null, tx: null, cancelled: false, finished: false,
-        expected: null, committed: 0, logicalBytes: 0 };
+        expected: null, committed: 0, logicalBytes: 0, owner: null, releasing: false,
+        token: String(now()) + '-' + Math.random().toString(36).slice(2) };
       active = run;
       function finish(status, error) {
         if (run.finished) return;
+        if (run.owner && !run.releasing && !fenced && (status === 'verified' || status === 'verified-abort' || status === 'cancelled' || status === 'rejected')) {
+          run.releasing = true;
+          transaction('release', 'readwrite', function (tx, request) {
+            request(tx.objectStore('appState').delete('probe-owner'));
+          }, function () { run.owner = null; finish(status, error); });
+          return;
+        }
+        if (run.owner && status !== 'verified' && status !== 'verified-abort') fenced = true;
         run.finished = true; unschedule(run.deadline);
         if (run.db) run.db.close();
         active = null; busy = false;
@@ -86,6 +95,7 @@
         if (run.finished) return;
         run.cancelled = true;
         emit('run', cause === 'deadline' ? 'deadline-abort-request' : 'cancel-abort-request', run.committed, run.start);
+        if (run.openAbort) run.openAbort();
         if (run.tx) {
           try { run.tx.abort(); } catch (ignore) {}
         } else finish('cancelled');
@@ -93,29 +103,46 @@
       run.stop = stop;
       run.deadline = schedule(function () { stop('deadline'); }, 120000);
       function open(initialize, next) {
-        var request;
+        var request, openTimer, upgrade = null, abandoned = false;
+        function abandon(status, error) {
+          if (abandoned || run.finished) return;
+          abandoned = true; fenced = true;
+          emit('open', status, 0, run.start, error);
+          if (upgrade) { try { upgrade.abort(); } catch (ignore) {} }
+          finish(status, error);
+        }
         try { request = env.indexedDB.open(name); }
         catch (e) { finish('failed', e); return; }
+        pendingOpen = true;
+        run.openAbort = function () { if (upgrade) { try { upgrade.abort(); } catch (ignore) {} } };
+        openTimer = schedule(function () { abandon('uncertain', fault('TimeoutError')); }, 15000);
         request.onupgradeneeded = function () {
-          if (!initialize || run.finished || run.cancelled) { request.transaction.abort(); return; }
-          schema(request.result);
-          INDEXES.forEach(function (i) {
-            request.transaction.objectStore(i[0]).createIndex(i[1], i[2], { unique: i[3] });
-          });
-          request.transaction.oncomplete = function () { emit('schema', 'complete', 0, run.start); };
-          request.transaction.onabort = function () { emit('schema', 'abort', 0, run.start, request.transaction.error); };
-          request.transaction.onerror = function () { emit('schema', 'error', 0, run.start, request.transaction.error); };
+          upgrade = request.transaction;
+          if (!initialize || run.finished || run.cancelled || abandoned) { try { upgrade.abort(); } catch (ignore) {} return; }
+          try {
+            schema(request.result);
+            INDEXES.forEach(function (i) {
+              upgrade.objectStore(i[0]).createIndex(i[1], i[2], { unique: i[3] });
+            });
+          } catch (error) { try { upgrade.abort(); } catch (ignore) {} }
+          upgrade.oncomplete = function () { emit('schema', 'complete', 0, run.start); };
+          upgrade.onabort = function () { emit('schema', 'abort', 0, run.start, upgrade.error); };
+          upgrade.onerror = function () { emit('schema', 'error', 0, run.start, upgrade.error); };
         };
-        request.onblocked = function () { finish('blocked', fault('BlockedError')); };
-        request.onerror = function () { finish('failed', request.error); };
+        request.onblocked = function () { abandon('blocked', fault('BlockedError')); };
+        request.onerror = function () {
+          pendingOpen = false; run.openAbort = null; unschedule(openTimer);
+          if (!run.finished) finish('failed', request.error);
+        };
         request.onsuccess = function () {
-          if (run.finished) { request.result.close(); return; }
+          pendingOpen = false; run.openAbort = null; unschedule(openTimer);
+          if (run.finished || abandoned || run.cancelled) { request.result.close(); if (!run.finished) finish('cancelled'); return; }
           run.db = request.result;
           run.db.onversionchange = function () { stop(); run.db.close(); };
           next();
         };
       }
-      function transaction(step, mode, body, next, intentionalAbort) {
+      function transaction(step, mode, body, next, intentionalAbort, acquiring) {
         if (run.finished) return;
         if (run.cancelled || now() - run.start >= 120000) { finish('cancelled'); return; }
         var tx, reason = null, terminal = false, start = now(), count = 0, grace;
@@ -126,12 +153,13 @@
           run.tx = null;
           emit(step, event, count, start, reason || tx.error);
           if (run.finished) return;
+          if (event === 'complete' && reason) { fenced = true; finish('uncertain', reason); return; }
           if (event === 'abort' && !intentionalAbort) {
             var cancelled = run.cancelled;
             run.cancelled = false;
-            if (run.expected && mode === 'readwrite') reopen(function () { verify(function () { finish(cancelled ? 'cancelled' : 'failed', reason || tx.error); }); });
-            else finish(cancelled ? 'cancelled' : 'failed', reason || tx.error);
-          } else if (event === 'complete' && intentionalAbort) finish('failed', fault('ValidationError'));
+            if (run.owner) fenced = true;
+            finish(cancelled ? 'cancelled' : 'failed', reason || tx.error);
+          } else if (intentionalAbort && (event === 'complete' || reason)) finish('failed', reason || fault('ValidationError'));
           else if (run.cancelled && mode === 'readonly') finish('cancelled');
           else next();
         }
@@ -152,7 +180,7 @@
               fenced = true; finish('uncertain', reason);
             }, 5000);
           }, 15000);
-          body(tx, function (request, success) {
+          function wrap(request, success) {
             count += 1;
             request.onerror = function () { if (!reason) reason = request.error; };
             request.onsuccess = function () {
@@ -160,13 +188,44 @@
               try { if (success) success(request.result); }
               catch (e) { reason = fault('ValidationError'); try { tx.abort(); } catch (ignore) {} }
             };
+          }
+          function perform() {
+            try {
+              body(tx, wrap);
+              if (intentionalAbort) tx.abort();
+            } catch (e) { reason = e; try { tx.abort(); } catch (ignore) {} }
+          }
+          if (acquiring) perform();
+          else wrap(tx.objectStore('appState').get('probe-owner'), function (owner) {
+            if (!owner || owner.token !== run.token) throw fault('ValidationError');
+            perform();
           });
-          if (intentionalAbort) tx.abort();
         } catch (e) {
           reason = e;
           if (tx) { try { tx.abort(); } catch (ignore) {} }
           else finish('failed', e);
         }
+      }
+      function acquire() {
+          var claimed = false;
+          transaction('acquire', 'readwrite', function (tx, request) {
+            request(tx.objectStore('appState').get('probe-owner'), function (owner) {
+              if (owner && action !== 'recover') return;
+              request(tx.objectStore('appState').put({ key: 'probe-owner', token: run.token }));
+              claimed = true;
+            });
+          }, function () {
+            if (!claimed) { finish('rejected', fault('BlockedError')); return; }
+            run.owner = true;
+            reopen(function () {
+              readState(function () {
+                verify(function () {
+                  if (action === 'recover') { fenced = false; finish('verified'); return; }
+                  proceed();
+                });
+              });
+            });
+          }, false, true);
       }
       function reopen(next) {
         if (run.db) { run.db.close(); run.db = null; }
@@ -211,6 +270,13 @@
               var r = c.value, g = r.catalogId === 'g1' ? 0 : r.catalogId === 'g2' ? 1 : -1;
               if (g < 0 || r.sequence !== seen[g] || r.sequence >= expected.counts[g] ||
                   JSON.stringify(r) !== JSON.stringify(record(r.catalogId, r.sequence, expected.options.size))) throw fault('ValidationError');
+              [['byType', [r.catalogId, r.type, r.sequence]],
+                ['byGroup', [r.catalogId, r.type, r.groupId, r.sequence]],
+                ['byIdentity', [r.catalogId, r.stableId]]].forEach(function (index) {
+                request(tx.objectStore('catalogEntries').index(index[0]).get(index[1]), function (found) {
+                  if (JSON.stringify(found) !== JSON.stringify(r)) throw fault('ValidationError');
+                });
+              });
               seen[g] += 1; total += 1; n += 1; bytes += JSON.stringify(r).length; last = c.primaryKey;
               if (n < expected.options.batch) c.continue();
             });
@@ -230,7 +296,24 @@
             });
             request(tx.objectStore('appState').get('capacity'), function (value) { stored = value; });
             request(tx.objectStore('appState').count(), function (n) {
-              if (n !== (stored ? 1 : 0)) throw fault('ValidationError');
+              if (n !== (stored ? 2 : 1)) throw fault('ValidationError');
+            });
+            request(tx.objectStore('catalogEntries').count(), function (n) {
+              if (n !== total) throw fault('ValidationError');
+            });
+            [0, 1].forEach(function (g) {
+              var id = 'g' + (g + 1), n = expected.counts[g];
+              request(tx.objectStore('catalogMeta').index('byCatalog').count(env.keyRange.only(id)), function (found) {
+                if (found !== (n ? Math.min(239, n) + 1 : 0)) throw fault('ValidationError');
+              });
+              for (var slot = 0; slot < Math.min(239, n); slot += 1) {
+                (function (expectedGroup) {
+                  request(tx.objectStore('catalogMeta').index('byGroupOrder').get(
+                    [id, expectedGroup.type, expectedGroup.firstSequence]), function (found) {
+                    if (JSON.stringify(found) !== JSON.stringify(expectedGroup)) throw fault('ValidationError');
+                  });
+                }(group(id, slot, n)));
+              }
             });
             INDEXES.forEach(function (i) {
               request(tx.objectStore(i[0]).index(i[1]).count(), function (n) {
@@ -317,9 +400,7 @@
         }
         batch();
       }
-      open(action === 'append', function () {
-        readState(function () {
-          verify(function () {
+      function proceed() {
             if (action === 'verify') { finish('verified'); return; }
             if (action === 'append') {
               if (JSON.stringify(run.expected.options) !== JSON.stringify(options) &&
@@ -328,7 +409,9 @@
             } else if (action === 'cleanup') cleanup();
             else if (action === 'reset') {
               transaction('reset', 'readwrite', function (tx, request) {
-                STORES.forEach(function (s) { request(tx.objectStore(s).clear()); });
+                request(tx.objectStore('catalogMeta').clear());
+                request(tx.objectStore('catalogEntries').clear());
+                request(tx.objectStore('appState').delete('capacity'));
               }, function () {
                 run.expected.counts = [0, 0];
                 run.expectEmpty = true;
@@ -338,12 +421,11 @@
               transaction('intentional-abort', 'readwrite', function (tx, request) {
                 request(tx.objectStore('catalogEntries').put(record('g1', 0, options.size)));
                 request(tx.objectStore('catalogMeta').clear());
-                request(tx.objectStore('appState').clear());
+                request(tx.objectStore('appState').delete('capacity'));
               }, function () { afterWrite(function () { reopen(function () { verify(function () { finish('verified-abort'); }); }); }); }, true);
             }
-          });
-        });
-      });
+      }
+      open(action === 'append', acquire);
     }
     return { run: run, cancel: function () { if (active) active.stop(); }, busy: function () { return busy; },
       databaseName: name };
