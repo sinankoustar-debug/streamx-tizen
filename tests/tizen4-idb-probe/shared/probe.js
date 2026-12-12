@@ -515,7 +515,8 @@
   }
 
   function runAction(action) {
-    if (action === 'schema') testSchema();
+    if (action === 'capacity') { if (!currentRun) window.location.href = 'capacity.html'; }
+    else if (action === 'schema') testSchema();
     else if (action === 'cursor') testCursor();
     else if (action === 'write-2000') testBatches(2000);
     else if (action === 'write-10000') testBatches(10000);
@@ -1280,7 +1281,7 @@
       var extra = target.getAttribute('data-extra');
       var legacy = target.getAttribute('data-action');
       if (['read-2000', 'read-10000', 'read-50000', 'blocked', 'prepare', 'hold', 'recovery'].indexOf(extra) >= 0) return 'extra:' + extra;
-      if (['schema', 'cursor', 'write-2000', 'write-10000', 'write-50000', 'abort', 'upgrade', 'save-restart', 'check-restart'].indexOf(legacy) >= 0) return 'legacy:' + legacy;
+      if (['capacity', 'schema', 'cursor', 'write-2000', 'write-10000', 'write-50000', 'abort', 'upgrade', 'save-restart', 'check-restart'].indexOf(legacy) >= 0) return 'legacy:' + legacy;
       return 'keine';
     }
     function actionReport(action, accepted, reason) {
@@ -1319,7 +1320,7 @@
       if ((action.indexOf('extra:') === 0 || action.indexOf('legacy:') === 0 || action === 'measure-toggle') && run) {
         return actionReport(action, false, 'Kein paralleler Test oder Messwechsel');
       }
-      if ((action.indexOf('legacy:') === 0 || ['extra:blocked', 'extra:prepare', 'extra:hold'].indexOf(action) >= 0) && !writesEnabled()) {
+      if ((action.indexOf('legacy:') === 0 && action !== 'legacy:capacity' || ['extra:blocked', 'extra:prepare', 'extra:hold'].indexOf(action) >= 0) && !writesEnabled()) {
         return actionReport(action, false, 'Schreibtests GESPERRT');
       }
       if ((action === 'input-a' || action === 'input-b') && run && run.blockPhase) {

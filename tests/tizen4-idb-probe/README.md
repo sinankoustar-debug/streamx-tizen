@@ -2,6 +2,34 @@
 
 This is a standalone diagnostic TV web app for the Samsung 2018 / Tizen 4.0 IndexedDB compatibility gate. It is not StreamX and must not be used to build or package StreamX.
 
+## Issue #12: isolated bounded capacity screen
+
+The new **Isolated bounded capacity experiments** button opens a separate
+screen, initially locked and without storage access. Baseline users first
+reveal the legacy button panel; entering the capacity screen does not require
+the legacy schema/write permission. Both variants require their own explicit,
+one-run capacity write permission even for verification (it claims a
+probe-only ownership marker); reset and exclusive recovery require separate
+confirmation. The default profile is 100 synthetic rows of 768 bytes in
+50-row batches. Package isolation does not isolate shared physical storage:
+stop immediately on quota errors, never fill the TV, and do not start if
+production data or available space is at risk. Follow the recovery protocol
+before resuming after interrupted work.
+
+See [the exact protocol, TV evidence versus hypotheses and host results](../../docs/STREAMX-TV-STORAGE-PROBE.md).
+It uses only new variant-specific `*-capacity-v1` databases, deterministic
+production-shaped records/indexes and bounded append, abort, cleanup, reset and
+reopen verification. It never opens the legacy databases or production storage.
+There is no automatic fill or cleanup. The existing package IDs, manifests and
+legacy test algorithms are preserved. New files are copied only by the isolated
+build helper; no build/signing/device action is performed by this task.
+
+Host checks (not TV evidence):
+
+```sh
+node --expose-internals --test tests/tizen4-idb-probe/host.test.js
+```
+
 ## Isolation identities
 
 | Variant | Package name | Application ID | Widget ID | IndexedDB name |
@@ -9,7 +37,7 @@ This is a standalone diagnostic TV web app for the Samsung 2018 / Tizen 4.0 Inde
 | Baseline | `Sx4bA1dP01` | `Sx4bA1dP01.ProbeBaseline` | `http://streamx-idb-probe.invalid/tizen4/baseline/widget` | `tizen4-idb-probe-baseline-v1` |
 | Unlimited Storage | `Sx4uA1dP02` | `Sx4uA1dP02.ProbeUnlimited` | `http://streamx-idb-probe.invalid/tizen4/unlimitedstorage/widget` | `tizen4-idb-probe-unlimitedstorage-v1` |
 
-The variants use different database names, metadata-store names, record-store names, index names, upgrade-store names, upgrade-index names, and record-key prefixes. The probe never accesses `localStorage`, never enumerates databases, and never opens a database other than the one named for its own variant. It does not include StreamX source or `playlist-config.js`, and it performs no network requests. All stored rows are fixed synthetic labels.
+The legacy variants use different database names, metadata-store names, record-store names, index names, upgrade-store names, upgrade-index names, and record-key prefixes. The probe never accesses `localStorage`, never enumerates databases, and opens only the legacy or capacity database explicitly named for its own variant. It does not include StreamX source or `playlist-config.js`, and it performs no network requests. All stored rows are fixed synthetic labels.
 
 The baseline manifest has no storage privilege. The second manifest adds only `http://tizen.org/privilege/unlimitedstorage`. Both manifests use Tizen 4.0 and the Samsung TV profile. Their package, app, and widget IDs differ from each other and from StreamX.
 
@@ -22,7 +50,7 @@ TIZEN_CERT_PROFILE="YourLocalProfile" bash tests/tizen4-idb-probe/scripts/build-
 TIZEN_CERT_PROFILE="YourLocalProfile" bash tests/tizen4-idb-probe/scripts/build-tizen4-idb-probe.sh unlimitedstorage
 ```
 
-The helper creates a temporary work directory, copies only the selected variant's `config.xml` plus the shared probe HTML and JavaScript into it, injects that variant's storage names, and runs Tizen CLI build/package commands there. It does not call `scripts/build-wgt.sh`, read the StreamX `config.xml`/`index.html`, access `playlist-config.js`, or install the package. The resulting WGT is copied to `${TMPDIR:-/tmp}/tizen4-idb-probe-artifacts/` unless a second output-directory argument is provided. Artifacts stay outside the repository by default and must not be committed.
+The helper creates a temporary work directory, copies only the selected variant's `config.xml` plus the shared legacy/capacity HTML and JavaScript into it, injects that variant's storage names, and runs Tizen CLI build/package commands there. It does not call `scripts/build-wgt.sh`, read the StreamX `config.xml`/`index.html`, access `playlist-config.js`, or install the package. The resulting WGT is copied to `${TMPDIR:-/tmp}/tizen4-idb-probe-artifacts/` unless a second output-directory argument is provided. Artifacts stay outside the repository by default and must not be committed.
 
 No build or installation is performed by the source files themselves. Build and install only when explicitly authorized and when a local Samsung signing profile is available. Install/uninstall commands must always target the exact probe package name.
 
@@ -43,7 +71,7 @@ No build or installation is performed by the source files themselves. Build and 
 
 Every button-triggered run receives a variant-prefixed timestamp/counter/random run ID. The TV screen shows run ID, test status, and elapsed milliseconds. Result rows contain only the static operation name, total/batch counts, duration, and sanitized DOM error name; raw exception messages and stack traces are not displayed. No playlist, URL, provider data, or credentials are used.
 
-Do not delete either probe database as part of normal test execution. If test data cleanup is needed, remove only the exact probe app through Tizen tooling; uninstalling the probe must never be directed at StreamX's package or app ID.
+Do not delete either legacy probe database as part of normal test execution. The capacity screen's explicitly confirmed reset clears only its own three catalog stores. For legacy test data cleanup, remove only the exact probe app through Tizen tooling under separate authorization; uninstalling the probe must never be directed at StreamX's package or app ID.
 
 ## Baseline extension: updating the already installed TV probe
 
