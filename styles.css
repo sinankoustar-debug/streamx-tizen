@@ -840,3 +840,6 @@ button:focus,input:focus,#metrics-panel:focus {
 .settings-actions>button { font-size:16px;padding:6px 12px }
 #settings-status { margin-top:8px }
 }
+
+.credential-warning { margin:8px 0 0;padding:8px 12px;border:2px solid #54E0BD;border-radius:8px;color:#F4F7FB;background:#253244;font-size:22px }
+@media (max-width:1450px) { .credential-warning { font-size:16px;padding:6px 10px } }

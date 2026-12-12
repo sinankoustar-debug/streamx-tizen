@@ -84,3 +84,65 @@ The approved Figma file could not be reached from this environment (DNS failure)
 - The masked button shows that a value is stored but not which one. Users must start editing to see it.
 - Capability detection depends on whether each function exists. If firmware exposes a function that then fails, the existing per-call error handling still applies.
 - Rollback: reset to `fcff2e7caef9de391197132f4ba547d3dabbe841` (or revert the Phase 3D commit).
+
+## Review fixes (PR #45, credential editing and VOD focus)
+
+### Credential edit transitions
+| Transition | Result |
+| --- | --- |
+| Enter / IME Done (13, 65376) | Commits the value to the in-memory form only. It is saved only after a successful sync or connect. |
+| Back / Escape / IME Cancel (10009, 27, 65385) | Restores the value from before the edit, even an empty one. Focus goes back to the proxy. |
+| Normal element blur (focus moves to another control) | Commits, as before. |
+| Window-level blur (the input still has focus) | Ignored, so the edit stays open. |
+| Close settings, reset dialog, background (`visibilitychange` hidden), `pagehide` | Ends the edit, restores the previous value and masks the fields again. |
+| Sync start (user action or bootstrap), or the playlist proxy being disabled | Ends only a playlist-URL edit and restores its value. Focus moves to the proxy, or to the first enabled settings control. An unrelated Xtream edit stays open. |
+| Connect start | Ends any credential edit before the values are read, so it never uses an unconfirmed draft. |
+| Delayed startup config or sync completion | Never overwrites the open editor. It only updates the value that Cancel would restore. It does not close settings or move focus while an editor has focus. |
+| Opening a second editor | Commits the first one, so only one editor is visible at a time. |
+
+Each input has a fixed `aria-label` (for example "Xtream-Passwort eingeben") and points to `#credential-warning` via `aria-describedby`. The warning is shown only while editing. Proxy buttons use the label "<Name>, hinterlegt" or "<Name>, leer" and never contain the value. Focus never lands on a disabled proxy.
+
+### VOD focus
+`js/vod-controls.js` records which control had focus before an update hides or disables controls. If that control becomes unusable, or the browser has already moved focus to `body`, focus goes to the first visible, enabled control in this order: Play, Menu, Stop, Settings. This only happens while the overlay is in the foreground, so it never takes focus from settings or the error modal. `open()` and Up/Down never target a disabled Play button. Native AVPlay calls are unchanged: capability detection and navigation make no native calls.
+
+### New and changed tests
+- `tests/phase3d-player-settings.test.js` now has 15 tests (previously 6):
+  - All four fields, each with different previous and new synthetic values.
+  - Real IME Cancel, Back and Escape key events.
+  - Unchanged and empty previous values.
+  - Sync after Enter uses the submitted value. A cancelled draft is never requested, and an open draft is not read.
+  - Failed and cancelled sync keep the active source (both in-memory and saved).
+  - Sync completing late, and delayed startup config, while an edit is open.
+  - Close, background, `pagehide`, the reset dialog and Connect while an edit is open.
+  - Only one editor at a time; ordinary blur versus window blur.
+  - No credential appears in text, accessibility attributes or captured console output.
+  - VOD timeline or capability loss after the browser has already blurred the focused control.
+  - Play unavailable falls back to Menu; modal focus is not taken.
+- Against the previous implementation (8dc5ea8), 10 of the 15 tests fail.
+- `scripts/check-player-settings.js` (real Chrome, 1920x1080 and 1280x720) adds checks for:
+  - Capability loss while a control has focus, including Chrome's delayed blur.
+  - Timeline loss.
+  - Zero native calls during capability detection.
+  - Privacy warning visibility and the fixed labels.
+  - Back and `pagehide` restoring the previous value.
+  - Attribute-wide leak scanning.
+- With the old `js/vod-controls.js`, the Chrome check fails with `CAPABILITY_LOSS_FOCUS`.
+
+### Results (local, every step from `validate.yml`)
+| Check | Result |
+| --- | --- |
+| Main suite | 554/554 |
+| Playback suite | 147/147 |
+| `issue 28` | 5/5 |
+| Resume races | 6/6 |
+| AVPlay lab | 45/45 |
+| ES5, layout, detail geometry, Phase 3D Chrome (both viewports), offline/privacy, release allow-list, `validate-project.py` | PASS |
+| All benchmarks, including series-index, series-progressive and Phase 2F comparisons | Exit 0 |
+
+### Limitations
+- Not yet verified on the TV:
+  - Tizen 4.0 IME events (65376 and 65385).
+  - Whether the TV IME causes a window-level blur.
+  - The order of `visibilitychange` and `pagehide`.
+- Figma parity is still unverified because the file was not reachable.
+- The Node harness does not parse button text from HTML, so empty-proxy labels are checked through `aria-label`. Real Chrome checks the visible text.

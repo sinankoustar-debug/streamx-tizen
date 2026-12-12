@@ -219,7 +219,8 @@ function syncControls(busy){
  var cancel=$('settings').classList.contains('hidden')?$('sync-cancel'):$('settings-cancel'),focused=document.activeElement;
  ['sync-cancel','settings-cancel'].forEach(function(id){$(id).classList.toggle('hidden',!syncRun);$(id).disabled=!syncRun;});
  if(busy&&syncRun&&(focused===$('load-playlist')||focused===$('load-xtream')))cancel.focus();
- $('load-playlist').disabled=busy;$('load-xtream').disabled=busy;if(busy&&editingField===$('playlist-url'))remaskCredentials(true);$('playlist-url').disabled=busy;$('playlist-url-focus').disabled=busy;remaskCredentials(false);
+ var refocus=busy?interruptCredentialEdit('playlist-url'):null;$('load-playlist').disabled=busy;$('load-xtream').disabled=busy;$('playlist-url').disabled=busy;$('playlist-url-focus').disabled=busy;remaskCredentials(false);
+ if(refocus&&!$('settings').classList.contains('hidden'))(usable(refocus)?refocus:settingsFallback()).focus();
  if(!busy&&(focused===$('sync-cancel')||focused===$('settings-cancel'))){if(!$('settings').classList.contains('hidden'))$('load-playlist').focus();else $('settings-btn').focus();}
 }
 function errorDetail(error){
@@ -303,7 +304,7 @@ function restoreFocus(saved){
  var current=document.activeElement;
  if(current&&current.tagName==='INPUT'&&editingField===current||!$('operation-dialog').classList.contains('hidden'))return;
  var modal=!$('playback-error').classList.contains('hidden')?$('playback-error'):!$('settings').classList.contains('hidden')?$('settings'):!$('vod-resume').classList.contains('hidden')?$('vod-resume'):null;
- if(modal){if(!current||!modal.contains(current)||current.disabled)(modal===$('settings')?$('playlist-url-focus'):modal===$('vod-resume')?$('vod-continue'):$('dismiss-error')).focus();return;}
+ if(modal){if(!current||!modal.contains(current)||current.disabled)(modal===$('settings')?settingsFallback():modal===$('vod-resume')?$('vod-continue'):$('dismiss-error')).focus();return;}
  if(vod&&vod.visible()&&current&&$('vod-controls').contains(current)&&!current.disabled)return;
  if(playback&&playback.context()&&(current===video||current&&$('playback-overlay').contains(current)&&!current.disabled))return;
  if(saved.element&&($('playback-overlay').contains(saved.element)||saved.element===video||$('settings').contains(saved.element))&&document.documentElement.contains(saved.element)&&!saved.element.disabled&&(saved.element.offsetWidth||saved.element.offsetHeight))return;
@@ -547,41 +548,61 @@ function setView(view){
  if(searching&&state.local&&activateCachedSearch(view))return;render();
 }
 var editingField=null,resetInProgress=false,afterExplicitReset=false;
-// Phase 3D: credential-bearing values are never mirrored into visible proxy text.
-// Only the field explicitly being edited is revealed; the password stays type=password.
-var credentialIds=['playlist-url','xtream-host','xtream-user','xtream-pass'],credentialMasked='•••••••• (hinterlegt)',credentialLabels={};
-function maskCredential(id){if(!credentialLabels)return;var field=$(id),button=$(id+'-focus');if(!field||!button||editingField===field)return;var text=field.value?credentialMasked:credentialLabels[id];if(button.textContent!==text)button.textContent=text;}
+// Phase 3D: credential-bearing values are never mirrored into visible or accessible text.
+// One in-memory draft per explicit edit: Enter/IME Done commit to the form value
+// (persistence still happens only after a successful sync); Back/Escape/IME Cancel
+// and system interruptions (close, dialog, sync, background, pagehide) restore the
+// pre-edit value, including empty. An ordinary element blur commits like before; a
+// window-level blur (focus stays on the field) does not end the edit.
+var credentialIds=['playlist-url','xtream-host','xtream-user','xtream-pass'],credentialMasked='•••••••• (hinterlegt)',credentialLabels={},credentialNames={'playlist-url':'Playlist-URL','xtream-host':'Xtream-Server-URL','xtream-user':'Xtream-Benutzername','xtream-pass':'Xtream-Passwort'},editDraft=null;
+function usable(node){return !!node&&!node.disabled&&!node.classList.contains('hidden');}
+function settingsFallback(){var order=['playlist-url-focus','settings-cancel','load-playlist','xtream-host-focus','close-settings'];for(var i=0;i<order.length;i++)if(usable($(order[i])))return $(order[i]);return $('close-settings');}
+function maskCredential(id){if(!credentialLabels)return;var field=$(id),button=$(id+'-focus');if(!field||!button||editingField===field)return;var text=field.value?credentialMasked:credentialLabels[id];if(button.textContent!==text)button.textContent=text;var name=credentialNames[id]+(field.value?', hinterlegt':', leer');if(button.getAttribute('aria-label')!==name)button.setAttribute('aria-label',name);}
+// Delayed writers (startup configuration, sync adoption) never overwrite an active
+// edit: they replace the value Cancel would restore instead.
+function setCredentialValue(id,value){var field=$(id);if(editDraft&&editDraft.field===field&&editingField===field){editDraft.previous=value;return;}field.value=value;maskCredential(id);}
+// Ends an active credential edit (restoring the pre-edit value) without moving focus;
+// returns the proxy that should regain focus if the editor owned it, else null.
+function interruptCredentialEdit(only){var field=editingField;if(!field||!credentialIds||credentialIds.indexOf(field.id)<0||!field.streamxInterrupt||only&&field.id!==only)return null;var owned=document.activeElement===field;field.streamxInterrupt(false);return owned?$(field.id+'-focus'):null;}
 function remaskCredentials(endEdit){
  if(!credentialIds)return;
- if(endEdit&&editingField&&credentialIds.indexOf(editingField.id)>=0&&editingField.streamxRemask)editingField.streamxRemask();
+ if(endEdit&&editingField&&credentialIds.indexOf(editingField.id)>=0&&editingField.streamxInterrupt)editingField.streamxInterrupt();
  credentialIds.forEach(maskCredential);
 }
 ['search','playlist-url','xtream-host','xtream-user','xtream-pass'].forEach(function(id){
- var field=$(id), button=$(id+'-focus'), label=button.textContent;if(id!=='search')credentialLabels[id]=label;
- function finish(returnFocus,submit){
+ var field=$(id), button=$(id+'-focus'), label=button.textContent, credential=id!=='search';if(credential)credentialLabels[id]=label;
+ // mode: 'submit' | 'cancel' | 'blur' | 'interrupt'
+ function finish(returnFocus,mode){
   if(editingField!==field)return;
+  var draft=editDraft;editDraft=null;editingField=null;
   if(id==='search'){
-   if(submit)commitSearch(field.value);
+   if(mode==='submit')commitSearch(field.value);
    else field.value=confirmedSearch;
-  }
-  editingField=null;
+  }else if((mode==='cancel'||mode==='interrupt')&&draft&&draft.field===field)field.value=draft.previous;
   field.classList.add('hidden');
   button.classList.remove('hidden');
+  if(credential)$('credential-warning').classList.add('hidden');
   if(id==='search')button.textContent=confirmedSearch||label;else maskCredential(id);
-  if(returnFocus)button.focus();
+  if(returnFocus){if(usable(button))button.focus();else if(credential&&!$('settings').classList.contains('hidden'))settingsFallback().focus();}
  }
  button.addEventListener('click',function(){
-  button.classList.add('hidden');field.classList.remove('hidden');editingField=field;field.focus();
+  if(button.disabled)return;
+  if(editingField&&editingField!==field&&editingField.streamxEnd)editingField.streamxEnd();
+  editDraft={field:field,previous:field.value};
+  button.classList.add('hidden');field.classList.remove('hidden');editingField=field;
+  if(credential)$('credential-warning').classList.remove('hidden');
+  field.focus();
  });
  field.addEventListener('input',function(){lastUserActivity=Date.now();});
- field.addEventListener('blur',function(){finish(false);});
+ field.addEventListener('blur',function(){if(credential&&document.activeElement===field)return;finish(false,'blur');});
  field.addEventListener('compositionstart',function(){if(id==='search')searchComposing=true;});
  field.addEventListener('compositionend',function(){if(id==='search')searchComposing=false;});
  field.streamxFinish=function(submit){
   if(id==='search'&&searchComposing)return;
-  finish(true,!!submit);
+  finish(true,submit?'submit':'cancel');
  };
- if(id!=='search')field.streamxRemask=function(){var focused=document.activeElement===field;finish(focused&&!button.disabled&&!$('settings').classList.contains('hidden'),false);};
+ field.streamxEnd=function(){finish(false,'blur');};
+ if(credential)field.streamxInterrupt=function(returnFocus){var focused=document.activeElement===field;finish(returnFocus===false?false:focused&&!$('settings').classList.contains('hidden'),'interrupt');};
 });
 function dismissReset(){
  $('reset-dialog').classList.add('hidden');$('catalog-reset').focus();
@@ -640,10 +661,15 @@ $('storage-info').addEventListener('click',function(){
   storageStatus('Generationen: '+v.generations+' / Einträge: '+v.entries+' / Gruppen: '+v.groups+' / logische Größe (Schätzung): '+v.bytes+' Bytes'+scope+' / native Quote: unbekannt. '+storageSummary());
  });
 });
-function openSettings(){if(!$('settings').classList.contains('hidden'))return;remaskCredentials(true);settingsReturnFocus=focusSnapshot();if(playback)playback.suspend();$('settings').classList.remove('hidden');$('playlist-url-focus').focus();}
+function openSettings(){if(!$('settings').classList.contains('hidden'))return;remaskCredentials(true);settingsReturnFocus=focusSnapshot();if(playback)playback.suspend();$('settings').classList.remove('hidden');settingsFallback().focus();}
 function closePlayer(){if(playback&&playback.context())playback.navigate('Back');}
 function closeSettings(){if(resetInProgress)return;cancelStorageInfo();remaskCredentials(true);$('settings').classList.add('hidden');var saved=settingsReturnFocus;if(vod&&vod.visible()){if(saved&&saved.element&&$('vod-controls').contains(saved.element)&&!saved.element.disabled)saved.element.focus();else $('vod-play').focus();return;}if(playback&&playback.context()){if(saved&&!saved.kind&&saved.element&&$('playback-overlay').contains(saved.element)&&!saved.element.disabled)saved.element.focus();else playback.restoreFocus(saved&&saved.key);return;}if(saved&&saved.element&&(!saved.kind||saved.element.streamxKey===saved.key)&&document.documentElement.contains(saved.element)&&!saved.element.disabled&&(saved.element.offsetWidth||saved.element.offsetHeight))saved.element.focus();else if(saved)restoreFocus(saved);else $('settings-btn').focus();}
-function loadPlaylist(){
+function refocusSettings(node){if(node&&!$('settings').classList.contains('hidden')&&document.activeElement!==node&&!(document.activeElement&&usable(document.activeElement)&&$('settings').contains(document.activeElement)))(usable(node)?node:settingsFallback()).focus();}
+// Sync/Connect never read an uncommitted draft: an edit of a field the operation reads
+// (playlist URL for Sync, any field for Connect) is interrupted, restoring its pre-edit
+// value, before values are captured. Unrelated edits stay active.
+function loadPlaylist(){var refocus=interruptCredentialEdit('playlist-url');startPlaylist();refocusSettings(refocus);}
+function startPlaylist(){
  if(resetInProgress||startupBusy||syncRun||xtreamBusy){status('Ein Ladevorgang läuft bereits.');return;}
  if(recoveryRefused())return;
  var url=$('playlist-url').value.trim();if(!url){status('Bitte eine Playlist-URL eingeben.');return;}
@@ -679,7 +705,7 @@ function adoptCatalog(catalog,url,prepared,message){
   blockedCatalogId=null;
   afterExplicitReset=false;
   state.activeUrl=url;state.catalog=catalog;state.entries=[];sessionEntries=null;sessionRows=[];sessionIndex=null;sessionType=null;resetPaging();state.local=true;readGeneration+=1;
-  if($('playlist-url').value.trim()===url)$('playlist-url').value=state.activeUrl;
+  var shownUrl=editDraft&&editDraft.field===$('playlist-url')?editDraft.previous:$('playlist-url').value;if(shownUrl.trim()===url)setCredentialValue('playlist-url',state.activeUrl);
   maskCredential('playlist-url');
   lastSync();status(message);
   if(playback)playback.refresh();
@@ -711,7 +737,7 @@ function initialize(){
    if(activeError){startupBusy=false;syncControls(false);failure(activeError);openSettings();return;}
    var configTime=metrics.begin('app.configuration');repository.getConfiguration({},function(configError,config){metrics.end(configTime,configError?'error':'ok');
     if(configError){startupBusy=false;syncControls(false);failure(configError);openSettings();return;}
-    afterExplicitReset=config.source==='reset';state.activeUrl=config.activeUrl;$('playlist-url').value=config.activeUrl||config.seedUrl||'';maskCredential('playlist-url');
+    afterExplicitReset=config.source==='reset';state.activeUrl=config.activeUrl;setCredentialValue('playlist-url',config.activeUrl||config.seedUrl||'');
     if(active){
      state.catalog=active.catalog;state.local=true;
      var preferenceTime=metrics.begin('app.preference');repository.getSelection(function(selectionError,saved){
@@ -778,7 +804,8 @@ function xtreamRequest(action,extra){
  if(extra)Object.keys(extra).forEach(function(k){params.set(k,extra[k]);});
  return fetch(x.host+'/player_api.php?'+params.toString()).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();}).then(function(data){if(data&&data.user_info&&data.user_info.auth===0)throw new Error('Zugangsdaten abgelehnt');return data;});
 }
-function loadXtream(){
+function loadXtream(){var refocus=interruptCredentialEdit();startXtream();refocusSettings(refocus);}
+function startXtream(){
  if(resetInProgress||startupBusy||syncRun||xtreamBusy){status('Ein Ladevorgang läuft bereits.');return;}
  var host=$('xtream-host').value.trim().replace(/\/+$/,''),user=$('xtream-user').value.trim(),pass=$('xtream-pass').value;
  if(!/^https?:\/\//i.test(host)||!user||!pass){$('settings-status').textContent='Bitte Server-URL, Benutzername und Passwort vollständig eingeben.';return;}
@@ -796,7 +823,7 @@ function loadXtream(){
   var seriesNames={};(Array.isArray(data[4])?data[4]:[]).forEach(function(c){seriesNames[String(c.category_id)]=c.category_name||'Ohne Kategorie';});
   (Array.isArray(data[5])?data[5]:[]).forEach(function(s){all.push({name:s.name||'Unbenannt',group:seriesNames[String(s.category_id)]||'Ohne Kategorie',logo:s.cover||'',id:String(s.series_id),type:'series'});});
   if(!all.length)throw new Error('Der Anbieter hat keine Inhalte zurückgegeben.');
-  playback.reset();playbackSession=null;$('player-panel').classList.add('hidden');xtreamBusy=false;state.entries=all;state.catalog=null;state.local=false;state.episodeList=null;state.selected=null;player.stop();$('player-placeholder').classList.remove('hidden');$('settings-status').textContent=all.length+' Inhalte geladen. Zugangsdaten bleiben nur bis zum Schließen der App im Arbeitsspeicher.';setView('live');closeSettings();toast('Xtream verbunden: '+all.length+' Inhalte');
+  playback.reset();playbackSession=null;$('player-panel').classList.add('hidden');xtreamBusy=false;state.entries=all;state.catalog=null;state.local=false;state.episodeList=null;state.selected=null;player.stop();$('player-placeholder').classList.remove('hidden');$('settings-status').textContent=all.length+' Inhalte geladen. Zugangsdaten bleiben nur bis zum Schließen der App im Arbeitsspeicher.';var editing=editingField&&editingField===document.activeElement;setView('live');if(!editing)closeSettings();toast('Xtream verbunden: '+all.length+' Inhalte');
  }).catch(function(){if(generation!==loadGeneration)return;xtreamBusy=false;state.xtream=null;remaskCredentials(false);status('Xtream-Verbindung fehlgeschlagen. Netzwerk und Eingaben prüfen.');});
 }
 // Provisional Series title pages end in 'complete' (settle exact end), 'failed'
