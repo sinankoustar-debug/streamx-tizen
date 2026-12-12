@@ -69,6 +69,8 @@ The current native runner and safety scenarios have not been verified together
 in Chromium. Three matched repetitions at each size and final-commit native
 results are still required. The runner reports the unresolved native-outcome
 experiment as a blocker and exits nonzero even if its benchmark runs finish.
+If an actual native outcome remains unresolved, it stops immediately without
+starting benchmark writes.
 
 Reproduction command for the current desktop runner:
 

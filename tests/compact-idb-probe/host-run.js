@@ -95,6 +95,11 @@ async function main() {
     }
     const safety = await evaluate('new Promise(function(resolve){CompactSafety.run(function(e,r){resolve({error:e ? {name:e.name,message:e.message} : null,report:r || null});});})');
     console.log('SAFETY ' + JSON.stringify(safety));
+    if (safety && safety.error && safety.error.name === 'UncertainOutcomeError') {
+      console.error('BLOCKED UncertainOutcomeError; stopping without benchmarks');
+      process.exitCode = 1;
+      return;
+    }
     const report = safety && safety.report;
     const tests = report && report.tests;
     const blocked = !!(safety && safety.error && safety.error.name === 'NativeOutcomeUncertaintyBlockedError' &&
