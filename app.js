@@ -35,7 +35,7 @@ var repository=window.StreamXRepository.create({metrics:metrics,digest:window.St
  getItem:function(key){return localStorage.getItem(key);},setItem:function(key,value){localStorage.setItem(key,value);}
 }});
 dataSource=window.StreamXListData.create(repository,readBudget);
-seriesView=window.StreamXSeries.create({source:dataSource,digest:window.StreamXResume.digest,metrics:metrics,onIndex:function(kind){seriesIndexChanged(kind);}});
+seriesView=window.StreamXSeries.create({source:dataSource,digest:window.StreamXResume.digest,metrics:metrics,onIndex:function(kind,detail){seriesIndexChanged(kind,detail);}});
 function flushSelection(){if(selectionTimer!==null)clearTimeout(selectionTimer);selectionTimer=null;if(selectionWriting)return;var value=selectionPending;selectionPending=null;if(value){selectionWriting=true;repository.setSelection(value,function(){selectionWriting=false;if(selectionPending)selectionTimer=setTimeout(flushSelection,0);});}}
 function rememberSelection(row){
  if(!state.local||!state.catalog||restoringSelection)return;
@@ -282,16 +282,29 @@ function applySnapshot(snapshot,expectedFocus,fromCache){
  if(snapshot.selectedMatch&&state.selected&&state.selected.stableId===snapshot.selectedMatch.stableId)state.selected=snapshot.selectedMatch;
  groupList.setWindow(snapshot.groups);itemList.setWindow(snapshot.rows);snapshot.itemNodes=null;snapshot.groupNodes=null;
  $('view-title').textContent=state.view==='live'?'Live TV':state.view==='movies'?'Filme':seriesView.title();
- itemCount(snapshot);
+ seriesSettle(snapshot);itemCount(snapshot);
  $('list-hint').textContent=snapshot.rows.length?'Pfeile: navigieren / OK: ausw\u00e4hlen':snapshot.done?'Keine Treffer in diesem Suchbereich.':'Suchabschnitt ohne Treffer; mit Weiter fortsetzen.';
- searchStatus(snapshot);if(!fromCache){recordSearchResult(state.view,snapshot);cacheSearchSnapshot(snapshot);}
+ searchStatus(snapshot);seriesFailureText(snapshot);if(!fromCache){recordSearchResult(state.view,snapshot);cacheSearchSnapshot(snapshot);}
  if(state.view==='series'&&seriesView.stats().limited)$('list-hint').textContent='Indexgrenze: Einträge einzeln abspielbar. Pfeile / OK wie gewohnt.';
  $('page-prev').disabled=!!snapshot.previousDone;$('page-next').disabled=snapshot.done;
  $('groups-prev').disabled=!!snapshot.groupsPreviousDone;$('groups-next').disabled=snapshot.groupsDone;
  $('catalog-pages').classList.remove('hidden');$('group-pages').classList.remove('hidden');$('series-back').classList.toggle('hidden',state.view!=='series'||!seriesView.depth());
  finishPaging(focus);if(!restoringSelection&&saveSelection)rememberSelection(document.activeElement&&document.activeElement.parentNode===$('items')?document.activeElement.streamxRecord:snapshot.rows[0]||null);metrics.end(h,'ok',{rows:itemList.stats().nodes,groups:groupList.stats().nodes});measuredReady();if(confirmedSearch.trim()&&state.local)scheduleGlobalSearchPreparation(0);
 }
-function itemCount(snapshot){$('item-count').textContent=snapshot.rows.length+' geladen / '+state.catalog.counts[state.view]+' im Bereich'+(state.view==='series'&&snapshot.provisional&&seriesView.stats().building?' · vorläufig, Serienindex wird aufgebaut …':'');}
+function itemCount(snapshot){$('item-count').textContent=snapshot.rows.length+' geladen / '+state.catalog.counts[state.view]+' im Bereich'+(state.view!=='series'?'':snapshot.provisional&&seriesView.stats().building?' · vorläufig, Serienindex wird aufgebaut …':snapshot.indexFailed?' · Serienindex unvollständig':'');}
+// A provisional Series title page outlived its scan: either the index completed
+// (exact end known) or it failed (rows stay valid, end unknown, Weiter retries).
+function seriesSettle(snapshot){
+ if(!snapshot||!snapshot.provisional||state.view!=='series'||seriesView.depth()||seriesView.stats().building)return false;
+ var total=state.catalog?seriesView.titleCount({catalogId:state.catalog.catalogId,search:confirmedSearch,groupId:snapshot.groupId}):null;
+ snapshot.provisional=false;if(total===null)snapshot.indexFailed=true;else if(snapshot.nextAfter+1>=total)snapshot.done=true;return true;
+}
+function seriesFailureText(snapshot){if(!snapshot.indexFailed||state.view!=='series')return;$('list-hint').textContent='Serienindex unvollständig. Weiter: erneut versuchen.';if(confirmedSearch.trim())$('search-status').textContent='Suche in Serien unvollständig; Weiter: erneut versuchen.';}
+function seriesSettleShown(){
+ if(!seriesSettle(localSnapshot))return;var s=localSnapshot,next=$('page-next');itemCount(s);searchStatus(s);seriesFailureText(s);if(s.done)recordSearchResult('series',{scanned:0,done:true});
+ if(s.done&&document.activeElement===next){if(!$('page-prev').disabled)$('page-prev').focus();else itemList.focus(itemList.stats().index);}
+ next.disabled=s.done;
+}
 function renderLocal(reconcile,done){
  if(resetInProgress){pendingLocal=null;if(done)done({code:'REPO_RESET_IN_PROGRESS'});return;}
  if(reading){pendingLocal={reconcile:reconcile,done:done};return;}
@@ -302,10 +315,10 @@ function renderLocal(reconcile,done){
   if(reading!==owner)return;reading=null;viewLoading=false;
   if(pendingLocal||owner.revision!==navRevision||owner.generation!==readGeneration){var next=pendingLocal;pendingLocal=null;if(searchTimer!==null)return;if(state.local&&!state.episodeList)renderLocal(next?next.reconcile:true,next&&next.done);return;}
   if(!state.local||state.episodeList)return;
-  if(paging&&paging.cancelled){paging=null;pendingFocus=null;return;}
+  if(paging&&paging.cancelled){paging=null;pendingFocus=null;seriesSettleShown();return;}
   if(e){if(confirmedSearch.trim())$('search-status').textContent='Suche in '+searchAreaLabel(state.view)+' fehlgeschlagen.';
    if(paging&&paging.revision===navRevision){var failed=paging;pageAfter=failed.after;groupAfter=failed.groupAfter;pageBackward=failed.backward;pageBefore=failed.before;groupsBackward=failed.groupsBackward;groupsBefore=failed.groupsBefore;paging=null;pendingFocus=null;pageError=failed;restoreFocus(ownsFocus(failed.focus)?failed.focus:focusSnapshot());$('list-hint').textContent='Laden fehlgeschlagen. Rechts zum Pager, OK: erneut versuchen.';}
-   if(e.code!=='REPO_STALE_PAGE'||!syncRun)failure(e);if(done)done(e);return;}
+   if(e.code!=='REPO_STALE_PAGE'||!syncRun)failure(e);seriesSettleShown();if(done)done(e);return;}
   if(confirmedSearch.trim()&&!paging&&!pageBackward&&!snapshot.rows.length&&!snapshot.done&&snapshot.nextAfter>pageAfter){
    pageAfter=snapshot.nextAfter;
    var searchRevision=navRevision;
@@ -597,13 +610,15 @@ function loadXtream(){
   playback.reset();playbackSession=null;$('player-panel').classList.add('hidden');xtreamBusy=false;state.entries=all;state.catalog=null;state.local=false;state.episodeList=null;state.selected=null;player.stop();$('player-placeholder').classList.remove('hidden');$('settings-status').textContent=all.length+' Inhalte geladen. Zugangsdaten bleiben nur bis zum Schließen der App im Arbeitsspeicher.';setView('live');closeSettings();toast('Xtream verbunden: '+all.length+' Inhalte');
  }).catch(function(){if(generation!==loadGeneration)return;xtreamBusy=false;state.xtream=null;status('Xtream-Verbindung fehlgeschlagen. Netzwerk und Eingaben prüfen.');});
 }
-// Provisional Series title pages: 'complete' clears the label; 'replaced' (index
-// limit after publication) invalidates title-position anchors and reloads.
-function seriesIndexChanged(kind){
- if(!state.local||state.episodeList||resetInProgress)return;
- if(kind==='complete'){if(state.view==='series'&&!reading&&localSnapshot&&localSnapshot.provisional)itemCount(localSnapshot);return;}
- if(kind!=='replaced')return;if(searchResultsCache&&searchResultsCache.views)delete searchResultsCache.views.series;
- if(state.view!=='series')return;resetPaging(true,true);seriesView.clearPath();seriesParents=[];pageAfter=-1;pageBackward=false;pageHistory=[];navRevision++;renderLocal(false);
+// Provisional Series title pages end in 'complete' (settle exact end), 'failed'
+// (keep rows, offer retry; stale generation reloads) or 'replaced' (index limit:
+// title-position anchors are invalid, reload). An active read settles itself.
+function seriesIndexChanged(kind,detail){
+ if(kind!=='complete'&&searchResultsCache&&searchResultsCache.views)delete searchResultsCache.views.series;
+ if(!state.local||state.episodeList||resetInProgress||state.view!=='series')return;
+ var stale=kind==='replaced'||kind==='failed'&&detail&&detail.code==='REPO_STALE_PAGE';
+ if(!stale){if(!reading)seriesSettleShown();return;}
+ if(seriesView.depth())return;resetPaging(true,true);seriesView.clearPath();seriesParents=[];pageAfter=-1;pageBackward=false;pageHistory=[];navRevision++;renderLocal(false);
 }
 function openSeries(series){
  if(state.local){if(series.uiSeries||series.uiSeason){cancelGlobalSearchPreparation();var parent={after:pageAfter,groupAfter:groupAfter,focus:focusSnapshot()};resetPaging(true);seriesView.detach();seriesParents.push(parent);seriesParents=seriesParents.slice(-2);seriesView.open(series);pageAfter=-1;pageBackward=false;navRevision++;pendingFocus={kind:'item',last:false};renderLocal(false);return;}play(series);return;}

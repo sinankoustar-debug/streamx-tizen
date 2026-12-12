@@ -12,7 +12,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
  }
  function create(o){var source=o.source,later=o.setTimeout||setTimeout,cancel=o.clearTimeout||clearTimeout,index=null,job=null,path=null,lastSearch=null,requestSerial=0;
   var maxEntries=o.maxEntries||250000,maxSeries=o.maxSeries||25000,pageRowsMax=100,firstRows=o.progressiveRows||50,patience=o.progressiveReads||4;
-  function notify(kind){try{if(typeof o.onIndex==='function')o.onIndex(kind);}catch(ignore){}}
+  function notify(kind,detail){try{if(typeof o.onIndex==='function')o.onIndex(kind,detail);}catch(ignore){}}
   function titleDigest(key){try{return typeof o.digest==='function'?o.digest(key):null;}catch(ignore){return null;}}
   function abort(){if(!job)return;var old=job;job=null;if(old.timer!==null)cancel(old.timer);later(function(){old.callbacks.forEach(function(cb){cb({code:'REPO_STALE_PAGE'});});},0);}
   function build(request,cb){var key=JSON.stringify([request.catalogId]);
@@ -25,7 +25,9 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
        // Provisional title pages used title positions as anchors; never reinterpret
        // them as catalog sequences. Invalidate them and let the owner reload.
        if(own.published){requestSerial++;notify('replaced');callbacks.forEach(function(done){done({code:'REPO_STALE_PAGE'});});return;}
-       callbacks.forEach(function(done){done(null,index);});}else callbacks.forEach(function(done){done(error);});return;}
+       callbacks.forEach(function(done){done(null,index);});}else{callbacks.forEach(function(done){done(error);});
+       // Delivered provisional pages have no pending request to carry this error.
+       if(own.published)notify('failed',error);}return;}
      index=own;own.callbacks=null;own.byName=null;own.filters.forEach(function(f){if(f.at===own.series.length)f.seen=null;});callbacks.forEach(function(done){done(null,own);});if(own.published)notify('complete');}
     function read(){if(job!==own)return;(source.queryUncached||source.query).call(source,{catalogId:request.catalogId,type:'series',groupId:null,search:'',afterSequence:own.after,limit:250,scanLimit:1000},function(error,page){
     if(job!==own)return;if(error){finish(error);return;}if(page.catalogId!==request.catalogId){finish({code:'REPO_STALE_PAGE'});return;}
@@ -146,6 +148,8 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
      sortRows(found.seasons,function(a,b){return a.number-b.number;},function(){found.seasonsSorted=true;finishRestore();});
     }else finishRestore();
    });},
+   // Final title count of the completed index for this catalog; null while building, failed or limited.
+   titleCount:function(request){if(!index||index.limited||index.key!==JSON.stringify([request.catalogId]))return null;var search=(request.search||'').trim().toLowerCase();return filtered(index,search,search?'':request.groupId||'').length;},
    title:function(){return path?path.season===null?'Staffeln':'Episoden':'Serien';},clearPath:function(){requestSerial++;path=null;lastSearch=null;flush();},
    // Supersede pending answers but keep the shared generation scan running.
    detach:function(){requestSerial++;flush();},reset:function(){requestSerial++;abort();index=null;path=null;lastSearch=null;},cancel:function(){requestSerial++;abort();},

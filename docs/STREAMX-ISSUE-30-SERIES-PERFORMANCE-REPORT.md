@@ -49,6 +49,30 @@ time and 800 index reads for 200k entries. A late search waited just as long.
 - **Incremental filtering.** Group and search filters advance incrementally
   over the growing title list (two-entry LRU). The output is identical to the
   previous filter.
+- **Terminal states after publication** (review of `022f2387`). A shown
+  provisional page may have no pending request left to carry the scan's
+  outcome, so the owner is always notified:
+  - **Completion** (`onIndex('complete')`): the app settles the shown page
+    with `titleCount()`, the final filtered title count. `provisional` is
+    cleared. If the page ends exactly at the final count, `done` is set, so
+    Weiter is disabled and search status reads "Suchbereich abgeschlossen."
+    Focus does not move, unless it was on the now-disabled Weiter; then it
+    falls back to Zurück or the list.
+  - **Read failure** (`onIndex('failed', error)`): rows stay (they remain
+    valid titles), `done` stays false (no false end or empty list), and the
+    label becomes "Serienindex unvollständig" with the hint "Weiter: erneut
+    versuchen". Building stops; the next query starts a new scan. The
+    provisional Series search cache is dropped.
+  - **Stale generation** (`REPO_STALE_PAGE` from the repository): title
+    anchors are invalid, so the view reloads from the first title page, as
+    after an index limit.
+  - **Generation switch / owner `reset`/`cancel`:** the old scan is aborted
+    silently; its waiters settle stale and its late replies are ignored.
+  - **Guards:** while a newer read is active, the notification changes
+    nothing; that read's `applySnapshot` (or its error/cancel path) settles
+    instead. Other areas, Xtream episode lists, reset, seasons/episodes and
+    open modals are not overwritten. Catalog, playback and storage are not
+    touched.
 - **Metric.** `series.first` ("Serien erste Titelseite zuletzt") is recorded
   alongside `series.index`.
 
@@ -106,7 +130,7 @@ is not part of these measurements. It must be measured separately on the TV.
 
 ## Tests
 
-`tests/series-progressive.test.js` (16 tests) covers:
+`tests/series-progressive.test.js` (25 tests) covers:
 
 - the first page from the running scan, with a completed stream identical to
   an independent oracle;
@@ -116,6 +140,20 @@ is not part of these measurements. It must be measured separately on the TV.
 - superseded and out-of-generation replies, and read errors;
 - an index limit before and after publication;
 - the completion notification;
+- read failure after publication with no pending request, followed by a
+  retry; stale generation (newer catalog aborts silently, a late reply is
+  ignored, a repository mismatch reports stale); exact-boundary `titleCount`;
+- DOM, with Series index reads gated deterministically:
+  - a delayed failure while idle leaves an incomplete state, and Weiter
+    retries to completion;
+  - idle completion at the exact boundary, including behind an open
+    settings modal (no focus jump);
+  - search during the build: settled status, focus moves off a disabled
+    Weiter, and the cache holds the settled page;
+  - failure during an area switch: cache invalidated, Live TV untouched,
+    returning retries;
+  - a title opened while the scan is held: Staffeln are not overwritten;
+  - a stale-generation failure reloads from the first page;
 - `detach` versus `cancel`/`reset`;
 - a DOM test: explicit provisional label, opening a provisional title shows
   its complete seasons/episodes, the node pool stays ≤40, and Back restores

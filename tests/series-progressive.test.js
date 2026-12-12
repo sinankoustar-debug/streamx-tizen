@@ -122,3 +122,103 @@ test('DOM shows an explicit provisional state, clears it on completion, and open
  h.key(10009);h.up(10009);await h.settle();h.key(10009);h.up(10009);await h.settle();
  assert.equal(h.el('view-title').textContent,'Serien');assert.equal(h.document.activeElement.streamxRecord.name,'Fiction 2');assert(!h.el('item-count').textContent.includes('vorläufig'));assert.equal(h.native.calls.filter(x=>x==='open').length,0);
 });
+
+// Review of 022f2387: terminal states after provisional publication.
+test('a read failure after publication with no pending request notifies the owner, stops building, and a later query retries the scan',async t=>{
+ const records=interleaved(300,4),events=[],m=manual(records),view=Series.create({source:m.source,onIndex:(k,d)=>events.push([k,d&&d.code])});t.after(()=>view.reset());
+ const first=settleState(call(view,'query',request()));await m.step(1);await until(()=>first().done,5000);assert(first().value.provisional);
+ await until(()=>m.pending.length,5000);await m.step(1,()=>[{code:'REPO_READ_FAILED'}]);
+ assert.deepEqual(events,[['failed','REPO_READ_FAILED']]);assert(!view.stats().building);assert.equal(view.titleCount({catalogId:ID,groupId:'g'}),null);
+ const retry=settleState(call(view,'query',request({afterSequence:99})));await m.drain(view);await until(()=>retry().done,5000);
+ assert.deepEqual(retry().value.items.map(e=>e.name),oracle(records,{groupId:'g'}).slice(100,200));assert.deepEqual(events.map(e=>e[0]),['failed','complete']);
+ assert.equal(view.titleCount({catalogId:ID,groupId:'g'}),300);assert.equal(view.titleCount({catalogId:'other',groupId:'g'}),null);
+});
+
+test('stale generation: a newer catalog aborts the published scan silently, ignores its late reply, and a repository generation mismatch reports failed/stale',async t=>{
+ const records=interleaved(300,4),events=[],m=manual(records),view=Series.create({source:m.source,onIndex:(k,d)=>events.push([k,d&&d.code])});t.after(()=>view.reset());
+ const a=settleState(call(view,'query',request()));await m.step(1);await until(()=>a().done,5000);assert(a().value.provisional);
+ await until(()=>m.pending.length,5000);const lateA=m.pending.shift();
+ const waitingA=settleState(call(view,'query',request({afterSequence:299})));
+ const b=settleState(call(view,'query',request({catalogId:'synthetic-generation-b'})));await until(()=>waitingA().done,5000);
+ assert.equal(waitingA().error&&waitingA().error.code,'REPO_STALE_PAGE');
+ lateA.cb(null,{catalogId:ID,items:records.slice(250,500),afterSequence:499,done:false});await tick();
+ await m.drain(view);await until(()=>b().done,5000);assert(b().value.items.length===100);assert.deepEqual(events,[['complete',undefined]],'no notification for the aborted generation');
+ const ev2=[],m2=manual(records),v2=Series.create({source:m2.source,onIndex:(k,d)=>ev2.push([k,d&&d.code])});t.after(()=>v2.reset());
+ const p=settleState(call(v2,'query',request()));await m2.step(1);await until(()=>p().done,5000);
+ await until(()=>m2.pending.length,5000);await m2.step(1,o=>[null,{catalogId:'replaced-generation',items:[],afterSequence:o.afterSequence+250,done:false}]);
+ assert.deepEqual(ev2,[['failed','REPO_STALE_PAGE']]);assert(!v2.stats().building);
+});
+
+test('exact boundary: when the completed title count equals the published prefix, titleCount reports it and the next read is an empty final page',async t=>{
+ const records=interleaved(100,6),events=[],m=manual(records),view=Series.create({source:m.source,onIndex:k=>events.push(k)});t.after(()=>view.reset());
+ const p=settleState(call(view,'query',request()));await m.step(1);await until(()=>p().done,5000);
+ assert.equal(p().value.items.length,100);assert(p().value.provisional&&!p().value.done);assert.equal(view.titleCount({catalogId:ID,groupId:'g'}),null);
+ await m.drain(view);assert.deepEqual(events,['complete']);assert.equal(view.titleCount({catalogId:ID,groupId:'g'}),100);assert.equal(view.titleCount({catalogId:ID,search:'fiction 1'}),oracle(records,{search:'fiction 1'}).length);
+ const tail=await call(view,'query',request({afterSequence:99}));assert.equal(tail.items.length,0);assert(tail.done&&!tail.provisional);
+});
+
+const names=(titles,episodes)=>{const out=[];for(let e=1;e<=episodes;e++)for(let s=0;s<titles;s++)out.push('Fiction '+s+' S01E'+String(e).padStart(2,'0'));return out;};
+// Gate the derived Series index scan (250-record uncached reads): pass `pass` reads, hold the rest.
+function gateIndex(h,pass){const ds=h.context.__testAPI.source(),orig=ds.queryUncached,held=[];let left=pass,holding=true;
+ ds.queryUncached=function(o,cb){if(holding&&o.type==='series'&&o.limit===250&&o.scanLimit===1000&&left--<=0){held.push({o,cb});return;}return orig.call(ds,o,cb);};
+ return {held,resume(){holding=false;held.splice(0).forEach(x=>orig.call(ds,x.o,x.cb));},fail(code){holding=false;held.splice(0).forEach(x=>x.cb({code}));},restore(){ds.queryUncached=orig;}};}
+const api=h=>h.context.__testAPI,rows=h=>api(h).view().rows,building=h=>api(h).seriesView.stats().building;
+async function provisional(h,g){await until(()=>g.held.length===1&&h.el('item-count').textContent.includes('vorläufig'),20000);await h.settle();}
+
+test('DOM: delayed index read failure after first publication with no pending request ends in an explicit incomplete state; Weiter retries and completes',async t=>{
+ const h=await seedApp(t,names(150,40)),g=gateIndex(h,1);t.after(()=>g.restore());api(h).setView('series');await provisional(h,g);
+ assert.equal(rows(h).length,100);const focused=h.items()[3];focused.focus();
+ g.fail('REPO_READ_FAILED');await h.settle();const shown=api(h).view();
+ assert(!building(h));assert(!h.el('item-count').textContent.includes('vorläufig'));assert(h.el('item-count').textContent.includes('Serienindex unvollständig'));
+ assert(h.el('list-hint').textContent.includes('erneut versuchen'));assert.equal(h.el('page-next').disabled,false);assert.equal(shown.done,false);assert.equal(shown.provisional,false);
+ assert.equal(rows(h).length,100);assert.equal(h.document.activeElement,focused);assert.equal(h.native.calls.filter(x=>x==='open').length,0);
+ h.el('page-next').click();await h.settle();await until(()=>!building(h),20000);await h.settle();
+ assert.equal(rows(h)[0].name,'Fiction 100');assert.equal(rows(h).length,50);
+ assert(!/vorläufig|unvollständig/.test(h.el('item-count').textContent));assert.equal(h.el('page-next').disabled,true);assert.equal(api(h).view().done,true);
+});
+
+test('DOM: idle completion at the exact published boundary settles done/pager/label without a focus jump, also behind an open modal',async t=>{
+ const h=await seedApp(t,names(100,30)),g=gateIndex(h,1);t.after(()=>g.restore());api(h).setView('series');await provisional(h,g);
+ assert.equal(rows(h).length,100);assert.equal(h.el('page-next').disabled,false);const target=h.items()[7];target.focus();
+ h.el('settings-btn').click();await h.settle();const modalFocus=h.document.activeElement;assert(!h.el('settings').classList.contains('hidden'));
+ g.resume();await until(()=>!building(h),20000);await h.settle();
+ assert(!h.el('settings').classList.contains('hidden'));assert.equal(h.document.activeElement,modalFocus,'completion behind a modal must not move focus');
+ assert.equal(h.el('page-next').disabled,true);assert(api(h).view().done&&!api(h).view().provisional);assert(!h.el('item-count').textContent.includes('vorläufig'));
+ h.el('close-settings').click();await h.settle();assert.equal(rows(h).length,100);
+});
+
+test('DOM: search during the build at the exact boundary settles search status and moves focus off a disabled Weiter',async t=>{
+ const h=await seedApp(t,names(100,30)),g=gateIndex(h,1);t.after(()=>g.restore());
+ h.search('Fiction',false);h.el('search').streamxFinish(true);await until(()=>g.held.length===1,20000);await h.settle();
+ api(h).setView('series');await h.settle();assert(h.el('item-count').textContent.includes('vorläufig'));assert.equal(rows(h).length,100);
+ assert(h.el('search-status').textContent.startsWith('Erste Treffer verfügbar'));
+ h.el('page-next').focus();g.resume();await until(()=>!building(h),20000);await h.settle();
+ assert.equal(h.el('page-next').disabled,true);assert(h.el('search-status').textContent.startsWith('Suchbereich abgeschlossen.'));
+ assert.equal(h.document.activeElement.parentNode,h.el('items'),'focus falls back to the list, not the document body');
+ assert(api(h).searchCache().views.series.pages[0].snapshot.done,'cached search page is the settled snapshot');
+});
+
+test('DOM: failure during an area switch invalidates the provisional search cache, leaves Live TV untouched, and returning retries the scan',async t=>{
+ const h=await seedApp(t,names(150,40)),g=gateIndex(h,1);t.after(()=>g.restore());
+ h.search('Fiction',false);h.el('search').streamxFinish(true);await until(()=>g.held.length===1,20000);await h.settle();
+ assert(api(h).searchCache().views.series);api(h).setView('live');await h.settle();const liveCount=h.el('item-count').textContent;
+ g.fail('REPO_READ_FAILED');await h.settle();
+ assert(!api(h).searchCache().views.series,'provisional series search pages are dropped');assert.equal(h.state.view,'live');assert.equal(h.el('item-count').textContent,liveCount);
+ api(h).setView('series');await h.settle();await until(()=>!building(h),20000);await h.settle();
+ assert.equal(rows(h).length,100);assert.equal(rows(h)[0].name,'Fiction 0');assert(!/vorläufig|unvollständig/.test(h.el('item-count').textContent));assert.equal(h.el('page-next').disabled,false);
+});
+
+test('DOM: a title opened while the scan is held waits for its hierarchy; completion does not overwrite the newer Staffeln view',async t=>{
+ const h=await seedApp(t,names(150,40)),g=gateIndex(h,1);t.after(()=>g.restore());api(h).setView('series');await provisional(h,g);
+ const item=h.items()[4];item.focus();h.key(13);h.up(13);await new Promise(r=>setTimeout(r,20));assert(building(h));
+ g.resume();await until(()=>!building(h),20000);await h.settle();
+ assert.equal(h.el('view-title').textContent,'Staffeln');assert.deepEqual(h.items().map(b=>b.streamxRecord.name),['Staffel 1']);assert(!h.el('item-count').textContent.includes('vorläufig'));
+ h.key(10009);h.up(10009);await h.settle();assert.equal(h.el('view-title').textContent,'Serien');assert.equal(h.document.activeElement.streamxRecord.name,'Fiction 4');
+});
+
+test('DOM: a stale-generation failure after publication reloads from the first title page instead of reusing title anchors',async t=>{
+ const h=await seedApp(t,names(150,40)),g=gateIndex(h,1);t.after(()=>g.restore());api(h).setView('series');await provisional(h,g);
+ h.el('page-next').click();await h.settle();assert.equal(rows(h)[0].name,'Fiction 100');assert.equal(g.held.length,1);
+ g.fail('REPO_STALE_PAGE');await h.settle();await until(()=>!building(h),20000);await h.settle();
+ assert.equal(rows(h)[0].name,'Fiction 0');assert.equal(rows(h).length,100);assert(!/vorläufig|unvollständig/.test(h.el('item-count').textContent));assert.equal(h.el('page-prev').disabled,true);
+});
