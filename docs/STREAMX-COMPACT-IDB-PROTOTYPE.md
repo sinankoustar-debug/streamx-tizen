@@ -34,18 +34,43 @@ single indexed page is not proof of equivalent search or series behavior.
 
 ## Desktop-only prototype: incomplete
 
-The files in `tests/compact-idb-probe/` are a preliminary experiment, not
-the requested complete comparison. The production-shaped arm omits production
-metadata and index costs. The compact arm does not yet implement or verify
-persisted identity lookup, full search or series hierarchy equivalence. Native
-publication atomicity, interrupted staging, injected quota failures, concurrent
-ownership and uncertain-outcome recovery are not established. Do not use the
-results to choose an architecture or run this experiment on a TV.
+The native lab has separate production-shaped and compact stores with
+type/group indexes, group metadata, generation markers, compact type/group and
+identity dictionaries, and a persisted unique full-identity index. It checks
+selected identity lookups including a duplicate and a missing identity after
+reopen. The experiment records first type/group pages, full verification and
+50-record audit batches. The safety experiment uses a separate database;
+it tests synthetic publication and failures, not the benchmark stores.
 
-On Linux x86_64, Node 24.22.1 and Chromium 158.0.8127.0, the following explicit
-desktop run passed all three sizes, invalid-size rejection and separate cleanup.
-It used repository-local scratch; the runner was subsequently changed to use
-the system temporary directory and that change has not been run with Chromium:
+Logical estimates count UTF-16 JSON lengths of every modeled value, primary
+key, and secondary index key plus its associated primary key. They include
+the prototype's group/type/identity dictionaries, generation markers and
+metadata. These components are counted separately even when a primary key
+also appears in its value. This is a reproducible logical accounting
+convention, not native IndexedDB allocation, quota, physical storage or
+flash reclamation. It is not a full accounting of the production schema or
+application state. The compact synthetic fixture assigns identity references
+and duplicate ordinals from fixture positions, rather than allocating them
+through a general persisted lookup on insertion.
+
+The search and hierarchy comparison covers the deterministic fixture and
+selected adversarial oracle checks; it does not yet establish equivalent
+behavior for arbitrary M3U/M3U Plus catalogs or all production paging and
+navigation paths. The current lab is not a production implementation or
+architecture approval, and must not be run on a TV. A reviewed, bounded,
+separately packaged TV implementation remains a prerequisite.
+
+The safety experiment's injected quota abort is not a native quota event or a
+capacity measurement. Its two-connection ownership race is not a complete
+lease implementation. A deliberately lost application acknowledgement is
+not, by itself, proof that a native transaction outcome was uncertain.
+
+The current native runner and safety scenarios have not been verified together
+in Chromium. Three matched repetitions at each size and final-commit native
+results are still required. The runner reports the unresolved native-outcome
+experiment as a blocker and exits nonzero even if its benchmark runs finish.
+
+Reproduction command for the current desktop runner:
 
 ```sh
 node tests/compact-idb-probe/host-run.js 2000 10000 50000
@@ -55,38 +80,55 @@ The host runner binds a loopback server and launches Chromium with
 `--no-sandbox`; use it only in a suitably isolated disposable host environment.
 It requires a Node version with a built-in `WebSocket` implementation.
 
-One run reported total experiment times of 2,214 / 12,079 / 62,507 ms and
+The **earlier preliminary implementation**, not the current source, produced
+one Linux x86_64, Node 24.22.1 and Chromium 158.0.8127.0 run with total
+experiment times of 2,214 / 12,079 / 62,507 ms and
 cleanup times of 2,151 / 11,722 / 59,895 ms for 2k / 10k / 50k respectively.
 The two-generation serialized-value estimates were 3,599,768 / 18,134,264 /
 91,926,572 bytes for the production-shaped arm and 2,599,500 / 13,137,808 /
 67,159,136 bytes for compact, respectively. These omit native index costs
 and are neither quota nor physical storage measurements.
 
-These are not medians or ranges. Repeated matched runs, complete logical byte
-accounting including metadata and indexes, and the missing correctness and
-failure checks remain necessary. Desktop timings are not first-list, native
-quota, physical storage, or TV measurements.
+These historical numbers used a different schema and accounting convention;
+they are not comparable to the current source and are not medians or ranges.
+Desktop timings are not first-list rendering, native quota, physical storage,
+or TV measurements.
 
 ## Future TV protocol and safety gate
 
-This is a proposal for independent review, **not an authorization or a claim
-of review or device testing**. No signing, deployment or device access was
-performed. Before any owner-run session, review the exact source and controls,
+This proposal received an independent source review, which found the existing
+lab does not implement its device bounds or safety gates. It is **not ready
+for execution or an authorization for device testing**. No signing,
+deployment or device access was performed. Before any owner-run session,
+implement and independently review a separate small probe and its controls,
 approve a separate isolated package identity and database, verify Tizen 4.0
 API compatibility, and obtain explicit owner consent and a recovery plan.
 Do not install over, reset, enumerate or access StreamX's production database.
 Distinct databases or packages can still share physical storage.
 
 Start with at most 100 synthetic records, one generation, batches of at most
-50, and a fixed deadline. Arm each write explicitly; do not automatically
+50, a 120-second overall deadline, a 15-second transaction deadline and a
+5-second terminal-event grace. Arm each write explicitly and consume the arm
+on starting it; do not automatically
 write, retry, fill storage, clean up, or increase the bound. Verify persisted
 records after close/reopen and record only counts, timings, logical estimates,
 safe error names and terminal outcomes. Test abort and publication only after
 the basic run is independently reviewed. On quota, unexpected behavior,
 deadline, or missing terminal event stop immediately; a timeout is not proof
 of rollback. Never delete an active catalog to make space. Any cleanup must be
-separately confirmed and limited to the exact isolated probe database.
+separately confirmed and limited to the exact isolated probe database; no
+device cleanup implementation is provided here.
 Do not infer quota, available space, or flash reclamation from logical bytes.
+
+The first session must use a new reviewed app, widget and database identity,
+distinct from both StreamX and the existing baseline and unlimited-storage
+probes; verify the new probe database is empty before writing. Do not install
+over an existing probe. Use no unlimited-storage privilege. The initial
+allow-list is open/empty verification, one armed small write, and reopen/read
+verification only. No schema-upgrade experiment, forced termination, cleanup,
+or separate abort/publication experiment is authorized in that initial session.
+The current 2k/10k/50k desktop lab has no TV-sized mode or one-run arming
+and does not implement this protocol.
 
 Desktop browser evidence is not Tizen evidence. No signed WGT or physical-TV
 test has been performed. Source rollback is to revert the isolated lab and this

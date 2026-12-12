@@ -9,10 +9,10 @@
     state(error ? 'FAIL ' + name + '; stop and inspect the isolated lab' : 'PASS ' + JSON.stringify(result));
     out.setAttribute('data-status', error ? 'fail' : 'pass');
   }
-  function run(size) {
+  function run(size, reverse) {
     if (busy) return;
     busy = true; out.setAttribute('data-status', 'running');
-    CompactLab.run(size, state, finish);
+    CompactLab.run(size, state, finish, reverse === true);
   }
   Array.prototype.forEach.call(buttons, function (button) {
     button.onclick = function () {
