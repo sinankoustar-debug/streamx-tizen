@@ -33,8 +33,9 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
     if(job!==own)return;if(error){finish(error);return;}if(page.catalogId!==request.catalogId){finish({code:'REPO_STALE_PAGE'});return;}
     for(var i=0;i<page.items.length;i++){var e=page.items[i],info=episode(e),name=info?e.groupId+'|'+info.key:'direct:'+e.sequence,s=own.byName[name];
      if(++own.count>maxEntries||!s&&own.series.length>=maxSeries){finish({code:'SERIES_INDEX_LIMIT'});return;}
-     if(!s){s={key:name,digest:info?titleDigest(name):null,name:info?info.title:e.name,group:e.group,groupId:e.groupId,first:e.sequence,direct:!info,seasons:[],bySeason:Object.create(null),seasonsSorted:false};own.byName[name]=s;own.series.push(s);
-      own.logicalBytes+=JSON.stringify({key:s.key,digest:s.digest,name:s.name,group:s.group,groupId:s.groupId,first:s.first,direct:s.direct,seasons:[]}).length*2;}
+     if(!s){s={key:name,digest:info?titleDigest(name):null,name:info?info.title:e.name,group:e.group,groupId:e.groupId,first:e.sequence,cover:null,direct:!info,seasons:[],bySeason:Object.create(null),seasonsSorted:false};own.byName[name]=s;own.series.push(s);
+      own.logicalBytes+=JSON.stringify({key:s.key,digest:s.digest,name:s.name,group:s.group,groupId:s.groupId,first:s.first,cover:s.cover,direct:s.direct,seasons:[]}).length*2;}
+     if(s.cover===null&&e.logo){s.cover=e.sequence;own.logicalBytes+=(String(e.sequence).length-4)*2;}
      if(info){var season=s.bySeason[info.season];if(!season){season={number:info.season,rows:[],sorted:false};s.bySeason[info.season]=season;s.seasons.push(season);own.logicalBytes+=JSON.stringify([info.season,[]]).length*2;}season.rows.push([info.episode,e.sequence]);own.logicalBytes+=(String(info.episode).length+String(e.sequence).length+3+(season.rows.length>1?1:0))*2;}
     }
     if(!page.done){if(page.afterSequence<=own.after){finish({code:'REPO_STALE_PAGE'});return;}own.after=page.afterSequence;
@@ -101,11 +102,12 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
     if(serial!==requestSerial)return;
     var anchor=back?request.anchorSequence:request.afterSequence;
    if(anchor===undefined||anchor===null)anchor=back?list.length:-1;
-   var last=back?Math.max(0,Math.min(list.length,anchor)):Math.min(list.length,anchor+101),first=back?Math.max(0,last-100):Math.max(0,anchor+1),slice=list.slice(first,last),seq=[];
-   slice.forEach(function(row){if(season)seq.push(row[1]);else if(!selected&&row.direct)seq.push(row.first);});
+   var last=back?Math.max(0,Math.min(list.length,anchor)):Math.min(list.length,anchor+101),first=back?Math.max(0,last-100):Math.max(0,anchor+1),slice=list.slice(first,last),seq=[],covers=[];
+   slice.forEach(function(row,offset){covers[offset]=!selected&&row.cover!==null;if(season)seq.push(row[1]);else if(!selected&&row.direct)seq.push(row.first);else if(covers[offset])seq.push(row.cover);});
    function deliver(actual){if(serial!==requestSerial){cb({code:'REPO_STALE_PAGE'});return;}var at=0,rows=slice.map(function(row,offset){if(season||!selected&&row.direct){var record=Object.create(actual[at++]);record.uiEpisode=true;return record;}
+     var cover=covers[offset]?actual[at++].logo:'';
      return {name:selected?'Staffel '+row.number:row.name,group:selected?selected.name:row.group,groupId:selected?selected.groupId:row.groupId,catalogId:request.catalogId,
-      type:'series',stableId:'series-view:'+request.catalogId+':'+(selected?selected.first+':season:'+row.number:row.first),sequence:first+offset,logo:'',url:'',uiSeries:!selected,uiSeason:!!selected,seriesKey:selected?selected.key:row.key,seasonNumber:selected?row.number:null,uiReference:selected?selected.first:row.first};});
+      type:'series',stableId:'series-view:'+request.catalogId+':'+(selected?selected.first+':season:'+row.number:row.first),sequence:first+offset,logo:cover,url:'',uiSeries:!selected,uiSeason:!!selected,seriesKey:selected?selected.key:row.key,seasonNumber:selected?row.number:null,uiReference:selected?selected.first:row.first};});
     var complete=index===data;cb(null,{catalogId:request.catalogId,items:rows,scanned:actual.length,afterSequence:last-1,nextAnchor:last-1,done:complete&&last===list.length,provisional:!complete,previousDone:first===0,previousAnchor:first,viewOrdered:true,viewStart:first-1});
    }
    if(!seq.length){deliver([]);return;}source.getEntries({catalogId:request.catalogId,type:'series',groupId:selected?selected.groupId:request.groupId||null,sequences:seq},function(bad,p){if(bad)cb(bad);else if(index!==data&&job!==data)cb({code:'REPO_STALE_PAGE'});else deliver(p.items);});

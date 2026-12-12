@@ -8,7 +8,7 @@ function synthetic(n,groups=1,type='live',prefix='Fictional'){
  return Array.from({length:n},(_,i)=>'#EXTINF:-1 tvg-id="fiction-'+type+'-'+i+'" group-title="'+(type==='live'?'Synthetic':type==='movies'?'Synthetic Movies':'Synthetic Series')+' '+(i%groups)+'",'+(type==='movies'?prefix+' Movie '+i+'.mp4':type==='series'?prefix+' S01E'+String(i+1).padStart(2,'0'):prefix+' '+i)+'\nhttps://streamx-test.invalid/'+(type==='movies'?'movie/':type==='series'?'series/':'live/')+i+(type==='movies'?'.mp4':'.ts')).join('\n');
 }
 // The browser measures #row-metric from CSS; the fake DOM has no layout, so model the 1080p rule.
-function liveMetric(context){context.getComputedStyle=el=>({height:el.id==='row-metric'&&context.document.getElementById('app').classList.contains('area-live')?'64px':'52px'});}
+function liveMetric(context){context.getComputedStyle=el=>el.id==='poster-metric'?{height:'440px',width:'220px',marginRight:'16px'}:{height:el.id==='row-metric'&&context.document.getElementById('app').classList.contains('area-live')?'64px':'52px'};}
 async function app(t,text,options={}){
  const db=model(),r=R.create({indexedDB:db,keyRange:db.keyRange});
  await call(r,'sync',{sourceUrl:'https://streamx-test.invalid/source',text});r.close();
@@ -32,13 +32,13 @@ function noPublishedPage(h){
  assert(h.el('search-group-highlight').classList.contains('hidden'));
 }
 
-test('3B: Live TV uses the measured 64px row; other areas and the overlay keep 52px',async t=>{
+test('3B: Live TV keeps measured 64px rows; 3C Movies use measured poster pitch and overlay remains linear',async t=>{
  const h=await app(t,synthetic(30)+'\n'+synthetic(3,1,'movies'));const list=h.context.__testAPI.lists.items;
  assert(h.el('app').classList.contains('area-live'));assert.equal(list.stats().rowHeight,64);
  const spacer=h.el('items').children.find(c=>c.className==='list-spacer');assert.equal(parseFloat(spacer.style.height),30*64);
  for(const row of h.items())assert.equal(row.style.height,'64px');
  h.context.__testAPI.setView('movies');await h.settle();
- assert(!h.el('app').classList.contains('area-live'));assert.equal(list.stats().rowHeight,52);for(const row of h.items())assert.equal(row.style.height,'52px');
+ assert(!h.el('app').classList.contains('area-live'));assert.equal(list.stats().rowHeight,440);assert.equal(list.stats().columns,5);assert(list.stats().nodes<=40);
  h.context.__testAPI.setView('live');await h.settle();assert.equal(list.stats().rowHeight,64);
  const css=fs.readFileSync('styles.css','utf8');
  assert(/\.area-live \.row-metric\s*\{\s*height:64px/.test(css));assert(/\.area-live \.row-metric\s*\{\s*height:43px/.test(css));
@@ -123,7 +123,7 @@ for(const searching of [false,true])test('3B: a focused item hands off before a 
  else {oldItem.focus();await until(()=>selectionWrites(h)>0);}
  const writes=selectionWrites(h);nav(h).setView('movies');noPublishedPage(h);
  assert.equal(h.document.activeElement,h.el('search-focus'));assert.equal(text(h.el('view-title')),'Filme');
- assert(!h.el('app').classList.contains('area-live'));assert.equal(nav(h).lists.items.stats().rowHeight,52);
+ assert(!h.el('app').classList.contains('area-live'));assert.equal(nav(h).lists.items.stats().rowHeight,440);
  assert(h.el('list-state').classList.contains('list-pending'));assert(h.el('view-retry').classList.contains('hidden'));
  await until(()=>held.some(q=>q.o.type==='movies'));held.find(q=>q.o.type==='movies').reply({code:'REPO_READ_FAILED'});await h.settle();
  if(searching){held[0].reply();await h.settle();assert(text(h.el('search-context')).startsWith('Filme'));}
@@ -170,7 +170,7 @@ test('3B: stale Live search callback after switching area cannot repaint Live ge
  h.search('Fictional');await until(()=>reply);h.context.__testAPI.setView('movies');
  await until(()=>h.items()[0]&&h.items()[0].streamxRecord.type==='movies');h.items()[0].focus();const key=h.document.activeElement.streamxKey,status=text(h.el('search-status'));
  reply();await h.settle();
- assert.equal(h.document.activeElement.streamxKey,key);assert(!h.el('app').classList.contains('area-live'));assert.equal(h.context.__testAPI.lists.items.stats().rowHeight,52);
+ assert.equal(h.document.activeElement.streamxKey,key);assert(!h.el('app').classList.contains('area-live'));assert.equal(h.context.__testAPI.lists.items.stats().rowHeight,440);
  assert(text(h.el('search-status')).startsWith(status),'Movies status kept; only the existing cross-area preparation note may be appended');assert(!/Live TV/.test(text(h.el('search-status'))));assert(text(h.el('search-context')).startsWith('Filme'));
  assert.equal(h.images.length,images,'no extra image downloads');assert.equal(h.requests.length,0);assert.equal(h.native.calls.filter(c=>c==='open').length,0);
 });
