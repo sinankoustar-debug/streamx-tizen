@@ -136,9 +136,18 @@ test('2A actual Remote: bounded sparse scan can be superseded without continuing
  h.search('Fictional 0');await until(()=>reply);h.search('Fictional 3100');reply();await h.settle();
  assert(h.items().some(item=>item.streamxRecord.sequence===3100));assert(h.items().every(item=>item.streamxRecord.name.includes('3100')));assert.equal(oldQueries,1);bounds(h);
 });
-for(const type of ['movies','series'])test('2A local '+type+' uses the same real remote paging without activation',async t=>{
+async function stepContent(h,delta){
+ const list=h.context.__testAPI.lists.items,s=list.stats(),at=h.document.activeElement.streamxIndex;
+ if(s.columns===1){await arrow(h,delta>0?40:38);return;}
+ if(delta>0){if(at%s.columns<s.columns-1&&at<s.records-1)await arrow(h,39);
+  else{await arrow(h,40);while(h.document.activeElement.streamxKind==='item'&&h.document.activeElement.streamxIndex%s.columns)await arrow(h,37);}}
+ else if(at%s.columns)await arrow(h,37);
+ else {await arrow(h,38);const next=list.stats(),index=h.document.activeElement.streamxIndex,last=Math.min(next.records-1,Math.floor(index/next.columns)*next.columns+next.columns-1);
+  while(h.document.activeElement.streamxKind==='item'&&h.document.activeElement.streamxIndex<last)await arrow(h,39);}
+}
+for(const type of ['movies','series'])test('2A local '+type+' uses bounded remote paging with 3C poster geometry and no activation',async t=>{
  const db=model(),r=R.create({indexedDB:db,keyRange:db.keyRange});await call(r,'sync',{sourceUrl:'https://streamx-test.invalid/source',text:synthetic(134,1,type)});r.close();const h=harness({db});t.after(()=>h.close());await h.settle();
- const tab=h.document.querySelectorAll('.nav-btn').find(b=>b.getAttribute('data-view')===type);tab.focus();h.key(13);h.up();await h.settle();if(type==='series'){assert.equal(h.items().length,1);h.items()[0].focus();h.key(13);h.up();await h.settle();h.items()[0].focus();h.key(13);h.up();await h.settle();h.groups()[0].focus();}else h.key(40);h.key(39);for(let i=1;i<134;i++){await arrow(h,40);assert.equal(h.document.activeElement.streamxRecord.sequence,i);}for(let i=132;i>=0;i--){await arrow(h,38);assert.equal(h.document.activeElement.streamxRecord.sequence,i);}bounds(h);assert.equal(h.el('video').playCalls,0);
+ const tab=h.document.querySelectorAll('.nav-btn').find(b=>b.getAttribute('data-view')===type);tab.focus();h.key(13);h.up();await h.settle();if(type==='series'){assert.equal(h.items().length,1);h.items()[0].focus();h.key(13);h.up();await h.settle();h.items()[0].focus();h.key(13);h.up();await h.settle();h.groups()[0].focus();}else h.key(40);h.key(39);for(let i=1;i<134;i++){await stepContent(h,1);assert.equal(h.document.activeElement.streamxRecord.sequence,i);}for(let i=132;i>=0;i--){await stepContent(h,-1);assert.equal(h.document.activeElement.streamxRecord.sequence,i);}bounds(h);assert.equal(h.el('video').playCalls,0);
 });
 test('2A overlay 50-to-51 group boundary keeps selected group and playback independent',async t=>{
  const h=await app(t,51,51);h.items()[0].focus();h.key(13);h.up();h.key(37);await h.settle();const playing=h.state.selected.stableId;
@@ -213,7 +222,7 @@ test('2A Session/Xtream movies, series and episodes retain the same 100-to-101 n
  for(const type of ['live','movies','series','episode']){
   h.state.local=false;h.state.catalog=null;h.state.view=type==='episode'?'series':type;h.state.entries=Array.from({length:134},(_,i)=>({id:String(i),type,name:'Fictional '+i,group:'Synthetic',url:'https://streamx-test.invalid/'+i}));h.state.episodeList=type==='episode'?h.state.entries:null;
   h.context.__testAPI.render();h.groups()[0].focus();h.key(13);h.up();h.key(39);
-  for(let i=1;i<134;i++){h.key(40,{repeat:true});assert.equal(h.document.activeElement.streamxRecord.sequence,i);}
-  for(let i=132;i>=0;i--){h.key(38,{repeat:true});assert.equal(h.document.activeElement.streamxRecord.sequence,i);}assert.equal(h.el('video').playCalls,0);
+  for(let i=1;i<134;i++){await stepContent(h,1);assert.equal(h.document.activeElement.streamxRecord.sequence,i);}
+  for(let i=132;i>=0;i--){await stepContent(h,-1);assert.equal(h.document.activeElement.streamxRecord.sequence,i);}assert.equal(h.el('video').playCalls,0);
  }
 });

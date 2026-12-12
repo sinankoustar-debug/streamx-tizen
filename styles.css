@@ -732,7 +732,40 @@ button:focus,input:focus,#metrics-panel:focus {
 .list-pending,.list-partial { border-style:dashed }
 .list-empty { color:#f4f7fb }
 .list-error { border-color:#ff8f8f;color:#ffb3b3 }
+/* Main poster pool only. JS measures this pitch/minimum width and positions
+   physical rows/columns; playback overlays and hierarchy lists remain linear. */
+.poster-metric { width:220px;height:440px;margin-right:16px }
+.poster-library #items { background:#0b1018;border-color:transparent }
+.poster-library #items .item { right:auto;display:flex;flex-direction:column;align-items:stretch;padding:8px;border:1px solid #35445a;border-radius:12px }
+.poster-library #items .logo { width:100%;height:auto;min-height:0;flex-grow:1;flex-shrink:1;margin:0;font-size:48px }
+.poster-library #items .logo img { width:100%;height:100%;object-fit:contain }
+.poster-library #items .item-copy { flex-direction:column;align-items:stretch;flex-grow:0;flex-shrink:0;height:88px;padding:8px 4px 0 }
+.poster-library #items .item-title { flex-grow:0;font-size:24px;line-height:30px;max-height:60px;white-space:normal;word-wrap:break-word;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2 }
+.poster-library #items .item-group { width:100%;margin:4px 0 0;font-size:18px;line-height:22px }
+.poster-library #items .now-playing-entry:after { position:absolute;top:16px;right:16px;margin:0 }
+.area-series .sidebar h2 { color:#54e0bd }
+.detail-open .tv-layout { display:none }
+.movie-detail { display:flex;flex-grow:1;min-height:0;padding-top:32px;overflow-y:auto }
+.detail-cover { width:320px;height:440px;margin-right:32px;font-size:64px }
+.detail-cover img { max-width:100%;max-height:100%;object-fit:contain }
+.detail-copy { min-width:0;flex-grow:1 }
+.detail-copy h2 { margin:0 0 24px;font-size:48px;line-height:56px;word-wrap:break-word;max-height:224px;overflow-y:auto }
+.detail-copy p { color:#a6b3c5;word-wrap:break-word }
+.detail-copy p:empty { display:none }
+.detail-actions { display:flex }
+.detail-actions button { margin-right:16px }
 @media(max-width:1450px) {
+.poster-metric { width:180px;height:300px;margin-right:12px }
+.poster-library #items .item { padding:6px }
+.poster-library #items .item-copy { height:66px;padding:6px 2px 0 }
+.poster-library #items .item-title { font-size:18px;line-height:22px;max-height:44px }
+.poster-library #items .item-group { font-size:14px;line-height:16px }
+.poster-library #items .logo { font-size:32px }
+.movie-detail { padding-top:24px }
+.detail-cover { width:220px;height:300px;margin-right:24px;font-size:44px }
+.detail-copy h2 { font-size:32px;line-height:38px;max-height:152px;margin-bottom:16px }
+.detail-copy p { font-size:20px }
+.detail-actions button { font-size:20px }
 .area-live .row-metric { height:43px }
 .area-live #items .item { padding:4px 12px }
 .area-live #items .logo { width:32px;height:32px }

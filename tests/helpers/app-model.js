@@ -25,7 +25,7 @@ function harness(options={}){
  }
  function element(tag='div'){
   const classes=new Set(),listeners=[];let text='',source='',scroll=0,scrollQueued=false;
-  const el={tagName:tag.toUpperCase(),children:[],parentNode:null,style:{},clientHeight:options.height?options.height-260:520,scrollTop:0,id:'',value:'',disabled:false,paused:true,currentTime:0,pauseCalls:0,playCalls:0,loadCalls:0,srcWrites:0,
+  const el={tagName:tag.toUpperCase(),children:[],parentNode:null,style:{},clientWidth:(options.width||1920)>=1451?1398:930,clientHeight:options.height?options.height-260:520,scrollTop:0,id:'',value:'',disabled:false,paused:true,currentTime:0,pauseCalls:0,playCalls:0,loadCalls:0,srcWrites:0,
    classList:{add(v){classes.add(v);},remove(v){classes.delete(v);},contains(v){return classes.has(v);},toggle(v,on){if(on===undefined)on=!classes.has(v);if(on)classes.add(v);else classes.delete(v);}},
    listeners,addEventListener(type,fn,capture=false){listeners.push({type,fn,capture});},removeEventListener(type,fn){const i=listeners.findIndex(l=>l.type===type&&l.fn===fn);if(i>=0)listeners.splice(i,1);},
    emit(type,extra={}){return dispatch(el,type,extra);},click(){if(!el.disabled)dispatch(el,'click',{detail:0});},

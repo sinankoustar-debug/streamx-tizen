@@ -31,7 +31,7 @@
         <section class="sidebar" aria-label="Gruppen"><h2>Gruppen</h2><div id="search-group-highlight" class="search-group-highlight hidden" role="status" aria-live="polite"></div><div id="category-list" class="categories"></div>
           <div id="group-pages" class="catalog-pages hidden"><button id="groups-prev" class="category" disabled>Zurück</button><button id="groups-next" class="category" disabled>Weiter</button></div>
         </section>
-        <section class="channel-panel" aria-label="Sender und Medien"><span id="row-metric" class="row-metric" aria-hidden="true"></span><p id="list-state" class="list-state hidden" role="status" aria-live="polite"></p><div id="items" class="items"></div>
+        <section class="channel-panel" aria-label="Sender und Medien"><span id="row-metric" class="row-metric" aria-hidden="true"></span><span id="poster-metric" class="row-metric poster-metric" aria-hidden="true"></span><p id="list-state" class="list-state hidden" role="status" aria-live="polite"></p><div id="items" class="items"></div>
           <div id="catalog-pages" class="catalog-pages hidden"><button id="page-prev" class="category" disabled>Zurück</button><button id="page-next" class="category" disabled>Weiter</button><button id="view-retry" class="category hidden">Erneut versuchen</button><span id="list-hint">Pfeile: navigieren / OK: auswählen</span><button id="series-back" class="category hidden">Serien</button></div>
         </section>
         <aside id="live-info" class="live-info" aria-label="Senderinformation"><h2>Senderinformation</h2>
@@ -40,6 +40,12 @@
           <p id="info-hint" class="info-hint">Pfeile: blättern</p>
         </aside>
       </div>
+      <section id="movie-detail" class="movie-detail hidden" aria-label="Filmdetails">
+        <span id="detail-cover" class="logo detail-cover"></span>
+        <div class="detail-copy"><h2 id="detail-title"></h2><p id="detail-group"></p><p id="detail-format"></p><p id="detail-status" role="status"></p>
+          <div class="detail-actions"><button id="detail-play" class="primary">Abspielen</button><button id="detail-back" class="category">Zur Bibliothek</button></div>
+        </div>
+      </section>
     </main>
     <section id="player-panel" class="player-panel hidden" aria-label="Vollbildwiedergabe">
       <div class="video-frame"><object id="video" type="application/avplayer" tabindex="0" aria-label="Wiedergabe"></object><div id="player-placeholder" class="hidden"></div></div>
