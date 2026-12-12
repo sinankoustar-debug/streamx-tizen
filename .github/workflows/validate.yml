@@ -60,10 +60,14 @@ jobs:
         run: git fetch --no-tags --depth=1 origin 370c03b7ff53053d9ec2b7fea79923726c36b881
       - name: Test parser, catalog and app data integration
         run: node --test --test-concurrency=1 tests/parser-catalog.test.js tests/app-data.test.js tests/repository.test.js tests/offline-app.test.js tests/release-review.test.js tests/release-package.test.js tests/phase2-a.test.js tests/phase2-b.test.js tests/phase2-c.test.js tests/navigation-paging.test.js tests/phase2a-remediation.test.js tests/phase2f-performance.test.js tests/phase2-final-fixes.test.js tests/phase2-132.test.js tests/storage-134.test.js
+      - name: Regress search-result marker and recycled logical focus
+        run: node --test --test-name-pattern='issue 28' tests/navigation-paging.test.js
       - name: Validate offline structure and privacy
         run: node scripts/validate-offline.js
       - name: Test productive native-only AVPlay lifecycle and integration
         run: node --test tests/avplay.test.js tests/playback-session.test.js tests/series-startup.test.js tests/series-progressive.test.js
+      - name: Test playback resume races and nonseekable source intent
+        run: node --test --test-name-pattern='nonseekable Resume|pending Resume seek cannot|completion during pending seek|Stop after completion' tests/playback-session.test.js
       - name: Test isolated AVPlay lab models (no TV evidence)
         run: node --expose-internals --test tests/tizen4-avplay-probe/host.test.js
       - name: Validate isolated AVPlay lab ES5 and manifest

@@ -6,10 +6,10 @@ const call=(r,m,...args)=>new Promise((resolve,reject)=>r[m](...args,(e,p)=>e?re
 function synthetic(n,groups=1,type='live'){
  return Array.from({length:n},(_,i)=>'#EXTINF:-1 tvg-id="fiction-'+i+'" group-title="'+(type==='live'?'Synthetic':type==='movies'?'Synthetic Movies':'Synthetic Series')+' '+(i%groups)+'",'+(type==='movies'?'Fictional Movie '+i+'.mp4':type==='series'?'Fictional S01E'+String(i+1).padStart(2,'0'):'Fictional '+i)+'\nhttps://streamx-test.invalid/'+(type==='movies'?'movie/':type==='series'?'series/':'live/')+i+(type==='movies'?'.mp4':'.ts')).join('\n');
 }
-async function app(t,n,groups=1){
+async function app(t,n,groups=1,options={}){
  const db=model(),r=R.create({indexedDB:db,keyRange:db.keyRange});
  await call(r,'sync',{sourceUrl:'https://streamx-test.invalid/source',text:n?synthetic(n,groups):synthetic(1,1,'movies')});r.close();
- const h=harness({db,waitMs:90000});t.after(()=>h.close());await h.settle();return h;
+ const h=harness({db,waitMs:90000,...options});t.after(()=>h.close());await h.settle();return h;
 }
 test('2A regression: actual OK group selection and held Down crosses 100 within native-click guard',async t=>{
  const h=await app(t,134);h.groups()[0].focus();h.key(13);h.up();await h.settle();h.key(39);
@@ -19,6 +19,50 @@ test('2A regression: actual OK group selection and held Down crosses 100 within 
 });
 function bounds(h){const s=h.context.__testAPI.cache();assert(s.entries<=300);assert(s.groups<=50);assert(s.reads.active<=2);assert(s.reads.peak<=2);assert(h.items().length<=40);assert(h.groups().length<=24);assert.equal(h.state.entries.length,0);}
 async function arrow(h,code){h.key(code,{repeat:true});if(h.context.__testAPI.busy())await h.settle();}
+function searchFocus(h){
+ const row=h.document.activeElement,entry=row.streamxRecord;
+ assert.equal(row.streamxKind,'item');
+ assert(!row.disabled&&!row.classList.contains('hidden'));
+ assert.equal(h.el('search-group-highlight').textContent,'Suchtreffer-Gruppe: '+entry.group);
+ for(const group of h.groups())assert.equal(group.classList.contains('search-result-group'),group.streamxKey===entry.groupId);
+ assert(row.classList.contains('selected'),'logical selection follows focused result');
+}
+for(const nativeScroll of [false,true])test('issue 28: recycled search focus with '+(nativeScroll?'clamped asynchronous':'model')+' scrolling preserves marker, selection and filter',async t=>{
+ const h=await app(t,101,51,{nativeScroll});h.search('Fictional');await h.settle();const active=h.state.groupId;
+ h.items()[0].focus();searchFocus(h);
+ for(let i=1;i<=100;i++){await arrow(h,40);assert.equal(h.document.activeElement.streamxRecord.sequence,i);searchFocus(h);assert.equal(h.state.groupId,active);}
+ for(let i=99;i>=0;i--){await arrow(h,38);assert.equal(h.document.activeElement.streamxRecord.sequence,i);searchFocus(h);assert.equal(h.state.groupId,active);}
+ bounds(h);assert.equal(h.el('video').playCalls,0);assert.equal(h.requests.length,0);
+});
+test('issue 28: cached area replacement on the same focused DOM row updates the result marker',async t=>{
+ const db=model(),r=R.create({indexedDB:db,keyRange:db.keyRange});
+ await call(r,'sync',{sourceUrl:'https://streamx-test.invalid/source',text:synthetic(1)+'\n'+synthetic(1,1,'movies')});r.close();
+ const h=harness({db});t.after(()=>h.close());await h.settle();h.search('Fictional');await h.settle();
+ h.items()[0].focus();const row=h.document.activeElement;searchFocus(h);
+ h.context.__testAPI.setView('movies');await h.settle();
+ assert.equal(h.document.activeElement,row);assert.equal(row.streamxRecord.type,'movies');searchFocus(h);
+ h.context.__testAPI.setView('live');await h.settle();searchFocus(h);
+ assert.equal(h.el('video').playCalls,0);assert.equal(h.requests.length,0);
+});
+test('issue 28: stale search callback cannot replace newer area focus or its marker',async t=>{
+ const db=model(),r=R.create({indexedDB:db,keyRange:db.keyRange});
+ await call(r,'sync',{sourceUrl:'https://streamx-test.invalid/source',text:synthetic(101,51)+'\n'+synthetic(2,2,'movies')});r.close();
+ const h=harness({db});t.after(()=>h.close());await h.settle();const query=h.repo.query;let reply;
+ h.repo.query=(o,cb)=>query(o,(...a)=>{if(o.search&&o.type==='live'&&!reply)reply=()=>cb(...a);else cb(...a);});
+ h.search('Fictional');await until(()=>reply);h.context.__testAPI.setView('movies');
+ await until(()=>h.items()[0]&&h.items()[0].streamxRecord.type==='movies');
+ h.items()[0].focus();const key=h.document.activeElement.streamxKey,active=h.state.groupId;searchFocus(h);
+ reply();await h.settle();assert.equal(h.document.activeElement.streamxKey,key);assert.equal(h.state.groupId,active);searchFocus(h);
+ h.search('No synthetic match');await h.settle();assert.equal(h.items().length,0);assert(h.el('search-group-highlight').classList.contains('hidden'));assert.equal(h.document.activeElement,h.el('search-focus'));
+ assert.equal(h.el('video').playCalls,0);assert.equal(h.requests.length,0);bounds(h);
+});
+test('issue 28: session search marks the focused result group without changing its filter',async t=>{
+ const h=harness();t.after(()=>h.close());await h.settle();h.el('settings').classList.add('hidden');
+ h.state.local=false;h.state.entries=Array.from({length:16},(_,i)=>({name:'Fictional '+i,group:'Synthetic '+i%2,type:'live',url:'https://streamx-test.invalid/live/'+i}));
+ h.context.__testAPI.render();h.search('Fictional');await h.settle();const active=h.state.groupId;h.items()[0].focus();
+ for(let i=0;i<16;i++){if(i)await arrow(h,40);const entry=h.document.activeElement.streamxRecord;assert.equal(entry.sequence,i);assert.equal(h.el('search-group-highlight').textContent,'Suchtreffer-Gruppe: '+entry.group);assert.equal(h.state.groupId,active);assert(h.groups().some(g=>g.streamxKey===entry.group&&g.classList.contains('search-result-group')));}
+ assert.equal(h.el('video').playCalls,0);
+});
 for(const n of [0,1,99,100,101,134,971,1000,10000])test('2A actual Remote: '+n+' entries forward/back, no skips, duplicates or wrap',async t=>{
  const h=await app(t,n);assert.equal(h.requests.length,0);
  if(!n){h.key(40);assert.equal(h.document.activeElement,h.el('search-focus'));bounds(h);return;}
