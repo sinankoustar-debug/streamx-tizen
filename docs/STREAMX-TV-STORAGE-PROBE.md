@@ -226,6 +226,35 @@ Both namespaces share one host origin; this does **not** compare installed
 baseline/unlimitedstorage packages or their permissions. No native quota
 failure was induced. Synthetic host fault injection covers quota paths.
 
+### Final automated host results
+
+| Check | Exact result |
+| --- | --- |
+| `node --expose-internals --test tests/tizen4-idb-probe/host.test.js` | **16/16 pass**, 0 failures/skips |
+| `node --test --test-concurrency=1 tests/*.test.js` | **584/584 pass**, 0 failures/skips |
+| Existing isolated AVPlay host suite | **45/45 pass**, 0 failures/skips; **645/645 total host tests** |
+| `node --check` for app, `js/*.js`, `scripts/*.js`, probe shared JS | All pass |
+| Existing production ES5/inline startup checker | Pass, 21 inline markers |
+| Probe ES5 / inline grammar and packaging-source checks | Pass in focused suite |
+| Offline/privacy, Python project, release allow-list checks | All pass; no local private config access |
+| Existing AVPlay probe validator / three isolated manifest XML parses | All pass |
+| All six existing workflow benchmark invocations | Exit 0, synthetic host only |
+| Isolated build helper `bash -n` / `git diff --check` | Pass |
+| `node scripts/check-layout.js /usr/bin/chromium` | Blocked before assertions: Chromium `SIGABRT`, `No usable sandbox!`; no sandbox bypass attempted |
+| Secret scanning of all nine changed files | No secrets detected |
+| Independent read-only implementation review | No significant issues found |
+
+Initial CodeQL analysis found one test-only case-sensitive HTML script matcher;
+the host check was corrected to accept uppercase tags and whitespace. The final
+committed rerun result is reported with the PR completion status.
+
+CI evidence read through GitHub Actions: tested candidate PR run
+**48894862868**, attempt 2, success for `16763e1`. Initial investigation PR run
+**48952847994** was `action_required`, with **0 jobs**; failed-job log retrieval
+confirmed no failed jobs. This is a delivery/approval gate, not a reproduced
+build failure. No workflow permissions were altered or approval bypassed.
+Local checks are not a claim that the investigation's latest CI ran.
+
 Physical TV gates still open: signed isolated-package compatibility, Smart
 Remote gestures, actual quota failures, delete/clear latency, terminal delivery,
 full restart persistence, privilege comparison and impact on shared device
