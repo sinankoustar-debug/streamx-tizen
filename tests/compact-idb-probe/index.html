@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Isolated compact IndexedDB comparison</title></head>
+<body>
+<h1>Isolated synthetic IndexedDB comparison</h1>
+<p>Host-only incomplete prototype; not approved for TV execution. Explicitly select one run.
+Successful runs retain their synthetic generations until explicitly deleted. There is no
+cross-session ownership or recovery after an uncertain outcome. Stop the
+session on a timeout or blocked operation.</p>
+<button type="button" data-size="2000">Run 2,000</button>
+<button type="button" data-size="10000">Run 10,000</button>
+<button type="button" data-size="50000">Run 50,000</button>
+<button type="button" id="cleanup">Delete this lab database</button>
+<pre id="output">Idle; no database opened.</pre>
+<script src="semantics.js"></script>
+<script src="safety.js"></script>
+<script src="probe.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>
