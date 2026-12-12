@@ -1,5 +1,73 @@
 # StreamX Performance & Architecture Plan
 
+## Owner priority decision – 2026-12-12
+
+Park storage architecture and hotfix investigation until the owner reopens
+it. Prioritize safe functional Phase 2 and non-storage Phase 3 work on the
+functioning app. This changes development priority, not the storage-dependent
+acceptance criteria or the release block. Historical phase restrictions and
+the storage-first development sequence below describe earlier decisions.
+
+**Development baseline:** reviewed `main` at
+`a7639109b4200877fd49b7601d0f489e5057f849` (1.3.3). Start future focused
+functional work from this baseline or its reviewed successors, not an
+investigation branch. It is not the installed 1.3.4 candidate and is not
+proof that refresh or reset is safe: its `resetCatalog` cancels an active
+repository operation. Do not exercise reset or sync on the TV as a shortcut
+or claim that this baseline meets the no-cancel reset contract. Keep the
+tested candidate `16763e1d39093d71160e6436fb23c2f99b4c85fe` and all other
+branches and evidence intact; do not merge the hotfix into functional work.
+
+**Audit and next work:** Phase 2 already has virtualized lists, bounded group
+and content queries, remote routing, playback overlays and startup timing.
+Content pages currently request 100 rows; group pages request 50. Series
+titles still wait for the full derived index, read in batches of 250. Query
+size is not a DOM-row count, and the 250-record index read is not the
+50-record startup-audit limit. Phase 2's remote, focus, layout, playback and
+performance device gates remain open where not explicitly passed. Phase 3's
+bootstrap, storage, sync and recovery hardening remain deferred, not passed.
+
+As separate, reviewed functional changes, first measure and implement the
+proposed bounded 50-content-row UI window with paging, search, restore,
+overlay and focus regressions; it must not cap the catalog. Separately assess
+series first-title responsiveness with complete ordering, deduplication and
+search semantics; stop for review if a schema change is needed. Non-storage
+timing and synthetic UI measurements are also candidates. Do not modify
+storage architecture, schema, sync/reset paths, privileges or migration in
+these tasks. Each change needs focused tests, existing validation, independent
+review and separate physical-TV acceptance; no signing or TV operation is
+authorized by this checkpoint.
+
+**Preserved evidence:** [PR #11 TV results](https://github.com/sinankoustar-debug/streamx-tizen/pull/11#issuecomment-7648306318)
+report working catalog/playback but failed sync and uncertain reset timeout;
+release remains blocked. [PR #16 isolated TV results](https://github.com/sinankoustar-debug/streamx-tizen/pull/16#issuecomment-7650202061)
+include two 2k generations in both variants and a 10k generation in the
+unlimited variant, with approximately 39 s reset for that 10k run. No
+privilege benefit or physical quota was demonstrated. Keep
+[architecture #17](https://github.com/sinankoustar-debug/streamx-tizen/pull/17),
+[privacy #18](https://github.com/sinankoustar-debug/streamx-tizen/pull/18),
+[test strategy #19](https://github.com/sinankoustar-debug/streamx-tizen/pull/19),
+[model #21](https://github.com/sinankoustar-debug/streamx-tizen/pull/21)
+and [native lab #23](https://github.com/sinankoustar-debug/streamx-tizen/pull/23)
+separate. Model commit `a71d58b4428a2aaa49a164825ba07a2b7e269fe1` had
+[successful CI](https://github.com/sinankoustar-debug/streamx-tizen/actions/runs/48965794736);
+native lab `13caf9c5f327e68c8018acd422b262d2dbe3fc3a` had
+`action_required` with no jobs, and final native repetitions and
+uncertain-outcome evidence are missing. The approximately 55.6% model saving
+and preliminary 26.9% native serialized-value estimate use different
+accounting; neither measures physical TV capacity. Issues
+[#12](https://github.com/sinankoustar-debug/streamx-tizen/issues/12),
+[#13](https://github.com/sinankoustar-debug/streamx-tizen/issues/13),
+[#14](https://github.com/sinankoustar-debug/streamx-tizen/issues/14),
+[#15](https://github.com/sinankoustar-debug/streamx-tizen/issues/15),
+[#20](https://github.com/sinankoustar-debug/streamx-tizen/issues/20) and
+[#22](https://github.com/sinankoustar-debug/streamx-tizen/issues/22) retain
+the investigation history. Performance analysis
+[#8](https://github.com/sinankoustar-debug/streamx-tizen/pull/8), security
+audit [#9](https://github.com/sinankoustar-debug/streamx-tizen/pull/9) and CI
+maintenance [#10](https://github.com/sinankoustar-debug/streamx-tizen/pull/10)
+remain separate.
+
 # Verbindlicher lokaler Nachtrag – StreamX 1.3.3
 
 Der lokale 1.3.3-Kandidat ergänzt die bestätigte globale Suche über Live TV,
@@ -463,10 +531,11 @@ describe historical checkpoints, not current authorization.
 3. Separate host/CI evidence from physical-TV acceptance. Plan signed WGT and
    device sessions only with separate authorization; preserve the existing
    catalog by using an ordinary update rather than uninstallation.
-4. Sequence the [1.3.4 storage hotfix](STREAMX-1.3.4-STORAGE-HOTFIX-PLAN.md)
-   before [1.3.5 catalog performance](STREAMX-1.3.5-CATALOG-PERFORMANCE-PLAN.md).
-   The infrastructure PR must be reviewed and merged before creating the
-   hotfix branch. Neither release plan nor Phase 3 is authorized by this update.
+4. Follow the 2026-12-12 priority decision above: functional development
+   may proceed independently of the parked
+   [1.3.4 storage hotfix](STREAMX-1.3.4-STORAGE-HOTFIX-PLAN.md).
+   The [1.3.5 performance plan](STREAMX-1.3.5-CATALOG-PERFORMANCE-PLAN.md)
+   remains a proposal, and its storage-dependent release gates remain open.
 
 ## 7. References
 

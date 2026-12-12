@@ -4,8 +4,8 @@
 | --- | --- |
 | `main` | Reviewed integration baseline; integration does not imply physical-TV acceptance or release approval. |
 | `chore/repository-consolidation` | Infrastructure and documentation only; independent review and green validation before merging into `main`. |
-| `hotfix/1.3.4-storage` | Storage stability. Create from updated `main` only after the infrastructure PR is reviewed and merged. Analysis and implementation require a separate assignment. |
-| `feature/1.3.5-performance` | Catalog performance. Create from `main` only after 1.3.4 passes physical-TV storage acceptance and its reviewed changes are integrated. |
+| `hotfix/1.3.4-storage` | Existing storage-stability investigation; parked until the owner reopens it. Preserve its branch and PR. |
+| `feature/1.3.5-performance` | Proposed functional performance work; start focused work from reviewed `main` or its reviewed successors, independently of the parked hotfix. This does not authorize a release. |
 | `ui-redesign`, `tv-redesign` | Historical branches. Retain their refs and commits; do not use them as bases for new work. |
 
 ## Review and CI
@@ -38,7 +38,12 @@ no private playlist configuration, signed WGT or device access is needed.
    source rollback point. A forward source correction does not restore
    deleted catalog data or guarantee a device downgrade.
 
-**Current status:** [1.3.3 passed host validation](STREAMX-1.3.3-RELEASE.md),
-but [physical-TV storage acceptance is blocked](STREAMX-1.3.3-TV-ACCEPTANCE.md).
-Resolve and accept 1.3.4 storage stability before 1.3.5 performance work.
-Phase 3 remains out of scope.
+**Current status (2026-12-12):** The owner has deferred storage investigation
+and prioritized Phase 2 and non-storage Phase 3 functional work. The explicit
+development baseline is `main` at
+`a7639109b4200877fd49b7601d0f489e5057f849` (1.3.3), not the installed
+1.3.4 candidate. See the [priority decision and audit](STREAMX-PERFORMANCE-PLAN.md#owner-priority-decision--2026-12-12).
+Do not merge or incorporate storage experiments into functional work.
+[Physical-TV storage acceptance remains blocked](https://github.com/sinankoustar-debug/streamx-tizen/pull/11#issuecomment-7648306318);
+neither functional development nor passing host checks waives the release
+gates or establishes that refresh or reset is safe.
