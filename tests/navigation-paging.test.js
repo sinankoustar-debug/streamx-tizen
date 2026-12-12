@@ -100,7 +100,7 @@ test('2A stale prefetch after group change cannot repopulate cache or replace ne
  const h=await app(t,300,2),query=h.repo.query;let reply;
  h.repo.query=(o,cb)=>query(o,(...a)=>{if(o.afterSequence>0)reply=()=>cb(...a);else cb(...a);});h.items()[0].focus();
  for(let i=1;i<=92;i++)h.key(40,{repeat:true});await until(()=>reply);
- h.groups()[1].focus();h.key(13);h.up();await until(()=>h.items()[0].streamxRecord.groupId===h.state.groupId);const group=h.state.groupId;
+ h.groups()[1].focus();h.key(13);h.up();await until(()=>h.items()[0]&&h.items()[0].streamxRecord.groupId===h.state.groupId);const group=h.state.groupId;
  reply();await h.settle();assert(h.items().every(b=>b.streamxRecord.groupId===group));assert.equal(h.document.activeElement.streamxKind,'group');bounds(h);
 });
 test('2A opposite paging after group backward does not replay a previous reverse query',async t=>{

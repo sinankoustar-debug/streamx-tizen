@@ -38,7 +38,12 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
    },
    move:function(delta){var active=doc.activeElement;if(active&&active.parentNode===root&&active.streamxRecord)index=active.streamxIndex;var at=index+delta;if(at<0||at>=rows.length)return false;return focus(at);},
    focus:focus,focusKey:function(key){for(var i=0;i<rows.length;i+=1)if(options.key(rows[i])===key)return focus(i);return false;},
-   refresh:paint,resize:function(){var active=doc.activeElement,owned=active&&active.parentNode===root;if(owned)index=active.streamxIndex;paint();if(owned)focus(index);},stats:function(){return {records:rows.length,nodes:pool.length,first:first,index:index};},
+   // Measured geometry change: keep the first visible logical row and the focused record.
+   setRowHeight:function(next){next=Math.round(next);if(!(next>0)||next===height)return false;
+    var active=doc.activeElement,owned=active&&active.parentNode===root&&active.streamxRecord,at=owned?active.streamxIndex:index,topRow=Math.floor((root.scrollTop||0)/height);
+    height=next;root.scrollTop=topRow*height;paint(false);if(owned)focus(at);return true;},
+   rowHeight:function(){return height;},
+   refresh:paint,resize:function(){var active=doc.activeElement,owned=active&&active.parentNode===root;if(owned)index=active.streamxIndex;paint();if(owned)focus(index);},stats:function(){return {records:rows.length,nodes:pool.length,first:first,index:index,rowHeight:height};},
    destroy:function(){root.removeEventListener('scroll',scroll);if(options.release)pool.forEach(options.release);root.innerHTML='';pool=[];rows=[];spacer=null;}};
  }
  return {create:create};

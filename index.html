@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div id="app">
+  <div id="app" class="area-live">
     <header class="topbar">
       <div class="brand">STREAM<span class="accent">X</span></div>
       <nav id="main-nav" class="main-nav" aria-label="Hauptnavigation">
@@ -25,15 +25,20 @@
         <div class="search-wrap"><span>Suche</span><button type="button" class="field-proxy" id="search-focus">Suche bearbeiten</button><input tabindex="-1" class="hidden" id="search" type="search" autocomplete="off" placeholder="Sender oder Medien suchen"></div>
         <button id="search-clear" class="category" aria-label="Suchbegriff löschen">Suche löschen</button>
       </div>
-      <div id="search-status" class="status" role="status" aria-live="polite"></div>
+      <div class="search-line"><span id="search-context" class="search-context hidden"></span><div id="search-status" class="status" role="status" aria-live="polite"></div></div>
       <div class="sync-line" role="status"><span id="sync-status">Lokaler Katalog wird vorbereitet</span><button id="sync-cancel" class="category hidden" disabled>Abbrechen</button><span id="last-sync" class="status"></span></div>
       <div class="tv-layout">
         <section class="sidebar" aria-label="Gruppen"><h2>Gruppen</h2><div id="search-group-highlight" class="search-group-highlight hidden" role="status" aria-live="polite"></div><div id="category-list" class="categories"></div>
           <div id="group-pages" class="catalog-pages hidden"><button id="groups-prev" class="category" disabled>Zurück</button><button id="groups-next" class="category" disabled>Weiter</button></div>
         </section>
-        <section class="channel-panel" aria-label="Sender und Medien"><div id="items" class="items"></div>
-          <div id="catalog-pages" class="catalog-pages hidden"><button id="page-prev" class="category" disabled>Zurück</button><button id="page-next" class="category" disabled>Weiter</button><span id="list-hint">Pfeile: navigieren / OK: auswählen</span><button id="series-back" class="category hidden">Serien</button></div>
+        <section class="channel-panel" aria-label="Sender und Medien"><span id="row-metric" class="row-metric" aria-hidden="true"></span><p id="list-state" class="list-state hidden" role="status" aria-live="polite"></p><div id="items" class="items"></div>
+          <div id="catalog-pages" class="catalog-pages hidden"><button id="page-prev" class="category" disabled>Zurück</button><button id="page-next" class="category" disabled>Weiter</button><button id="view-retry" class="category hidden">Erneut versuchen</button><span id="list-hint">Pfeile: navigieren / OK: auswählen</span><button id="series-back" class="category hidden">Serien</button></div>
         </section>
+        <aside id="live-info" class="live-info" aria-label="Senderinformation"><h2>Senderinformation</h2>
+          <div id="info-candidate" class="info-card info-empty"><span id="info-candidate-label" class="info-label">Fokus</span><div class="info-head"><span id="info-logo" class="logo info-logo"></span><div class="info-copy"><p id="info-name" class="info-name">Kein Sender ausgewählt</p><p id="info-group" class="info-group"></p></div></div><p id="info-relation" class="info-relation"></p></div>
+          <div id="info-playing" class="info-card info-playing info-empty"><span class="info-label">Aktuelle Wiedergabe</span><p id="info-playing-name" class="info-name">Keine Wiedergabe</p><p id="info-playing-group" class="info-group"></p></div>
+          <p id="info-hint" class="info-hint">Pfeile: blättern</p>
+        </aside>
       </div>
     </main>
     <section id="player-panel" class="player-panel hidden" aria-label="Vollbildwiedergabe">

@@ -684,3 +684,68 @@ button:focus,input:focus,#metrics-panel:focus {
 }
 
 .field-proxy { text-align: left; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* Phase 3B Live TV browser and search presentation.
+   Reference 1920x1080: groups 378 / channels 738 / information 644 with two
+   16px gaps inside the 1792px safe width (information = 644/1792 = 35.94%).
+   Main Live channel rows are 64px (720p: 43px); the row height is read from
+   .row-metric by app.js so virtual-list geometry follows this stylesheet.
+   Other areas and both overlay lists keep the 52px virtual row. */
+.channel-panel { position:relative }
+.row-metric { position:absolute;top:0;left:0;width:0;height:52px;overflow:hidden;visibility:hidden;pointer-events:none }
+.area-live .row-metric { height:64px }
+.area-live #items .item { padding:6px 16px }
+.area-live #items .logo { width:48px;height:48px }
+.live-info { display:none }
+.area-live .live-info { display:flex;flex-direction:column;width:35.94%;flex-shrink:0;min-width:0;min-height:0;margin-left:16px;overflow:hidden }
+.live-info h2 { font-size:22px;line-height:32px;height:32px;margin:0;flex-shrink:0;color:#a6b3c5;text-transform:uppercase;letter-spacing:1px }
+.info-card { flex-shrink:0;min-width:0;background:#151e2b;border:1px solid #35445a;border-radius:12px;padding:24px;margin-top:16px }
+#info-candidate { margin-top:32px }
+.info-label { display:block;font-size:22px;color:#a6b3c5;text-transform:uppercase;letter-spacing:1px;margin-bottom:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
+.info-head { display:flex;align-items:center;min-width:0 }
+.info-logo { width:96px;height:96px;margin-right:24px;font-size:40px }
+.info-copy { flex-grow:1;min-width:0 }
+.info-name { margin:0;font-size:36px;line-height:44px;max-height:88px;overflow:hidden;font-weight:bold;word-wrap:break-word;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2 }
+.info-group { margin:8px 0 0;font-size:22px;color:#a6b3c5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
+.info-group:empty,.info-relation:empty { display:none }
+.info-relation { margin:16px 0 0;font-size:22px;color:#a6b3c5 }
+.info-is-playing { border-color:#54e0bd }
+.info-is-playing .info-relation { color:#54e0bd }
+.info-is-playing .info-label:after { content:'LÄUFT';margin-left:16px;padding:2px 8px;border:2px solid #54e0bd;border-radius:6px;color:#54e0bd;font-size:18px;font-weight:bold }
+.info-playing { border-left:6px solid #54e0bd }
+.info-playing .info-name { font-size:28px;line-height:36px;max-height:72px }
+.info-empty .info-name { color:#a6b3c5;font-weight:normal }
+.info-empty .info-logo { display:none }
+.info-playing.info-empty { border-left-color:#35445a }
+.info-hint { margin:auto 0 0;padding-top:16px;font-size:22px;color:#a6b3c5 }
+.search-line { display:flex;align-items:center;flex-shrink:0;min-width:0 }
+.search-context { flex-shrink:0;max-width:40%;margin:0 16px 8px 0;padding:2px 12px;font-size:22px;color:#54e0bd;border:1px solid #54e0bd;border-radius:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
+#search-status { flex-grow:1;min-width:0 }
+#search-status.search-pending,#search-status.search-partial,#search-status.search-complete,#search-status.search-empty,#search-status.search-error { padding-left:12px;border-left:4px solid #a6b3c5 }
+#search-status.search-pending { border-left-style:dashed }
+#search-status.search-partial { border-left-style:dashed;border-left-color:#54e0bd }
+#search-status.search-complete { border-left-color:#54e0bd }
+#search-status.search-empty { color:#f4f7fb }
+#search-status.search-error { border-left-color:#ff8f8f;color:#ffb3b3 }
+.search-wrap.search-active>.field-proxy { color:#54e0bd;border-color:#54e0bd }
+.list-state { flex-shrink:0;margin:0 0 8px;padding:12px 16px;font-size:22px;color:#a6b3c5;background:#151e2b;border:1px solid #35445a;border-radius:6px }
+.list-pending,.list-partial { border-style:dashed }
+.list-empty { color:#f4f7fb }
+.list-error { border-color:#ff8f8f;color:#ffb3b3 }
+@media(max-width:1450px) {
+.area-live .row-metric { height:43px }
+.area-live #items .item { padding:4px 12px }
+.area-live #items .logo { width:32px;height:32px }
+.live-info h2 { font-size:16px;line-height:24px;height:24px }
+#info-candidate { margin-top:24px }
+.info-card { padding:16px;margin-top:12px }
+.info-label { font-size:16px;margin-bottom:8px }
+.info-is-playing .info-label:after { font-size:13px;padding:1px 6px;margin-left:12px }
+.info-logo { width:64px;height:64px;margin-right:16px;font-size:28px }
+.info-name { font-size:24px;line-height:30px;max-height:60px }
+.info-playing .info-name { font-size:20px;line-height:26px;max-height:52px }
+.info-group,.info-relation,.info-hint,.search-context,.list-state { font-size:16px }
+.info-hint { padding-top:12px }
+.search-context { margin:0 8px 6px 0;padding:1px 8px }
+.list-state { padding:8px 12px }
+}
