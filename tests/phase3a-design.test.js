@@ -30,9 +30,12 @@ test('3A shell preserves every DOM contract consumed by app/playback modules',()
  assert(/rowHeight\|\|52/.test(fs.readFileSync('js/virtual-list.js','utf8')),'virtual row geometry unchanged in 3A');
 });
 
-test('launcher icon is either absent or exactly the owner-approved asset (no substitute)',()=>{
+test('approved launcher icon is mandatory, exact, declared once and release allow-listed',()=>{
  assert(manifest.includes('id="StrmX2026A.StreamX"')&&manifest.includes('package="StrmX2026A"')&&manifest.includes('required_version="4.0"')&&manifest.includes('version="1.3.4"'));
- const present=fs.existsSync('icon.png'),declared=/<icon\s+src="icon\.png"\s*\/>/.test(manifest),listed=require('../scripts/prepare-release').PUBLIC.includes('icon.png');
- assert.equal(declared,present);assert.equal(listed,present);
- if(present)assert.equal(crypto.createHash('sha256').update(fs.readFileSync('icon.png')).digest('hex'),APPROVED_ICON_SHA256);
+ assert(fs.existsSync('icon.png'),'icon.png must be present');
+ assert.equal((manifest.match(/<icon\b[^>]*>/g)||[]).join(),'<icon src="icon.png"/>');
+ const release=require('../scripts/prepare-release');assert(release.PUBLIC.includes('icon.png'));assert.equal(release.ICON_SHA256,APPROVED_ICON_SHA256);
+ const png=fs.readFileSync('icon.png');assert.equal(crypto.createHash('sha256').update(png).digest('hex'),APPROVED_ICON_SHA256);
+ assert.equal(png.toString('latin1',1,4),'PNG');assert.equal(png.readUInt32BE(16),117);assert.equal(png.readUInt32BE(20),117);assert.equal(png[25],2,'RGB colour type');
+ for(const privilege of manifest.match(/tizen:privilege name="[^"]+"/g))assert(/internet|tv\.display|tv\.inputdevice/.test(privilege));
 });

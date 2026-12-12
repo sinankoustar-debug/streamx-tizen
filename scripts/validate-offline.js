@@ -19,7 +19,9 @@ for(const name of scripts.filter(name=>name.startsWith('js/'))){
  assert(!/tizen4-idb-probe|Sx4bA1dP01|Sx4uA1dP02|playlist-config\.js/.test(source),name);
 }
 assert(manifest.includes('version="1.3.4"'));
-assert.equal(crypto.createHash('sha256').update(manifest.replace('version="1.3.4"','version="1.0.0"').replace(/\r\n/g,'\n').trimEnd()).digest('hex'),'2453cf72a1620d745cf8cb3963e150b57235dfb2cf77166a639165f5908e2ce9');
+assert.equal((manifest.match(/<icon\b[^>]*>/g)||[]).join(),'<icon src="icon.png"/>');assert(manifest.includes('  <content src="index.html"/>\n  <icon src="icon.png"/>\n'));
+// Phase 3A adds only the approved launcher icon; the rest of the 1.3.4 manifest identity stays pinned.
+assert.equal(crypto.createHash('sha256').update(manifest.replace('  <icon src="icon.png"/>\n','').replace('version="1.3.4"','version="1.0.0"').replace(/\r\n/g,'\n').trimEnd()).digest('hex'),'2453cf72a1620d745cf8cb3963e150b57235dfb2cf77166a639165f5908e2ce9');
 assert(!manifest.includes('unlimitedstorage'));assert(read('.gitignore').includes('playlist-config.js'));
-console.log('PASS offline structure, module order, DOM IDs, privacy, manifest identity except approved 1.3.4 version, and storage isolation');
+console.log('PASS offline structure, module order, DOM IDs, privacy, manifest identity except approved 1.3.4 version and approved launcher icon, and storage isolation');
 console.log('Python structural validator, native XML/TV behavior and CI execution are separate checks.');

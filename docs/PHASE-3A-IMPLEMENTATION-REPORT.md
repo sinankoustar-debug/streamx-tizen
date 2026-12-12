@@ -23,31 +23,47 @@ evidence; no signing, packaging, TV installation or physical acceptance.
   Virtual-list row height stays 52px (JS contract); the 64px channel row is
   deferred to 3B together with virtualizer geometry.
 
-## Blocked / unavailable
-- **Launcher icon blocked:** the exact approved `StreamX-Icon-117.png`
-  (SHA-256 `4edc7cd1…e027`) is not attached to #38 or present in the repository.
-  Per instruction no substitute was generated; `config.xml` and the release
-  allow-list are unchanged. A new test enforces that `icon.png`, the
-  `<icon src="icon.png"/>` entry and the allow-list appear together and only
-  with the approved hash.
-- **Figma not inspected:** figma.com is unreachable from the agent environment
-  (DNS blocked). Implementation follows the documented tokens in
-  `PHASE-3-IMPLEMENTATION-PLAN.md`; no claim of visual parity with frames.
+## Approved launcher icon (review follow-up)
+- `icon.png` copied byte-for-byte from `assets/approved-streamx-icon` commit
+  `d5ee6e532d1aa66983e5e1c2f9f3d0cf48d73fda` (#38 comment 7656419917):
+  117×117 RGB PNG, SHA-256
+  `4edc7cd10600ddd9faae827395cf8eb453f9499eaaaacd290fe114d38a10e027`. Not
+  regenerated, resized or recoloured.
+- `config.xml` gains only `<icon src="icon.png"/>`; app/package ID,
+  `required_version="4.0"`, version 1.3.4 and privileges are unchanged.
+- `scripts/prepare-release.js` allow-lists `icon.png` (22 public files) and
+  fails with `RELEASE_ICON_MANIFEST_INVALID` / `RELEASE_ICON_HASH_INVALID`;
+  staged-package byte comparison now includes the PNG.
+  `scripts/validate-offline.js` keeps the original manifest hash pin and
+  permits only the single icon line; `scripts/validate-project.py` requires
+  exactly one icon element and the file. The icon is mandatory in
+  `tests/phase3a-design.test.js`; release-package counts updated 22→23 / 24→25.
+- No WGT built or signed; physical launcher appearance remains for the
+  consolidated Phase 3 acceptance.
+
+## Unverified
+- **Figma visual parity unverified:** figma.com is unreachable from the agent
+  environment (DNS). Implementation follows the documented tokens in
+  `PHASE-3-IMPLEMENTATION-PLAN.md`.
 
 ## Validation added
 - `scripts/check-layout.js`: shell controls unclipped (nav, return, settings,
   search, sync cancel, group/list paging, series back) with long title, safe
   edges ≥64/40px, focus stroke width, focus vs active/selected/playing/search
-  /disabled distinctions — at 1920×1080 and 1280×720. Now run in CI with the
-  runner's Chrome (`--no-sandbox`, synthetic local DOM only).
+  /disabled distinctions — at 1920×1080 and 1280×720. Rows use the real item
+  DOM (logo, title, group); a long-name row with selected + playing + focus
+  must keep logo/title/group inside the row, ellipsize the title, show `▶`
+  and `LÄUFT` without overflow; a focused active + search-result group must
+  show both bars. CI runs ordinary sandboxed `/usr/bin/google-chrome` on the
+  non-root runner (no `--no-sandbox`); a launch failure fails the step.
 - `tests/phase3a-design.test.js`: literal tokens, forbidden CSS features,
   state rules, preserved DOM IDs, unchanged row geometry, manifest identity
-  and icon guard.
+  and mandatory exact icon.
 
 ## Remaining physical-TV checks (consolidated end-of-Phase-3 acceptance)
 Actual logical viewport and 4K panel scaling, legibility/contrast of focus and
 `LÄUFT` badge from viewing distance, overscan/safe area, remote traversal with
-new styles, AVPlay transparency behind the shell, launcher icon once supplied.
+new styles, AVPlay transparency behind the shell, launcher icon on the TV home screen.
 
 Rollback: revert the 3A merge commit on `feature/phase-2-3-integration` (base
 `86c25da`). No data, storage or manifest migration is involved.
