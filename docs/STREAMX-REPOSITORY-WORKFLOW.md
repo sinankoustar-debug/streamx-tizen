@@ -42,3 +42,15 @@ no private playlist configuration, signed WGT or device access is needed.
 but [physical-TV storage acceptance is blocked](STREAMX-1.3.3-TV-ACCEPTANCE.md).
 Resolve and accept 1.3.4 storage stability before 1.3.5 performance work.
 Phase 3 remains out of scope.
+
+**Narrow owner-approved development exception ([#24](https://github.com/sinankoustar-debug/streamx-tizen/issues/24), 2026-12-12):**
+isolated non-storage functional work and catalog read/UI performance work may
+be developed and reviewed on `feature/phase-2-3-integration`, based on the
+TV-tested 1.3.4 source `16763e1d39093d71160e6436fb23c2f99b4c85fe` rather than
+`main`. Such PRs target `feature/phase-2-3-integration`. This exception is
+**not a release waiver**: storage release and merge gates, failed acceptance
+cases, data preservation and separate signing/device authorization remain
+unchanged. It does not authorize a production release, a merge into `main`,
+downgrades, sync/reset experiments, storage write-path, schema or privilege
+changes, or production Phase 3 implementation. Physical Phase 2 checks stay
+pending for the consolidated acceptance of the final candidate.

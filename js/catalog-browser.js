@@ -52,7 +52,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
       var query={ type: request.type, catalogId: catalogId, groupId: request.search&&request.searchAll?null:group.id, search: request.search || '',afterSequence:after,limit:100,scanLimit:1000};
       if(request.backward){query.kind='entries';query.direction='prev';query.anchorSequence=request.before;query.globalSearch=!!(request.search&&request.searchAll);}
       function complete(p){finish(null,{ rows: p.items, groups: g.items, group: group, groupId: group && group.id,
-          after: after, nextAfter: p.afterSequence, done: p.done, scanned: p.scanned,previousDone:p.previousDone===undefined?after===-1:p.previousDone,previousAnchor:p.previousAnchor,
+          after: after, nextAfter: p.afterSequence, done: p.done, provisional: !!p.provisional, scanned: p.scanned,previousDone:p.previousDone===undefined?after===-1:p.previousDone,previousAnchor:p.previousAnchor,
           groupAfter: groupAfter, nextGroupAfter: g.afterSequence, groupsDone: g.done,groupsPreviousDone:g.previousDone===undefined?groupAfter===-1:g.previousDone,
           selectedMatch: selected, catalogId: p.catalogId });}
       read(request.backward?'readWindow':'query',query,function (e,p) {

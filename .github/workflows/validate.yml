@@ -47,6 +47,7 @@ jobs:
           node --check scripts/benchmark-phase2f.js
           node --check scripts/benchmark-phase2-release.js
           node --check scripts/benchmark-series-index.js
+          node --check scripts/benchmark-series-progressive.js
           node --check scripts/validate-offline.js
           node --check scripts/benchmark-repository.js
           node --check scripts/benchmark-playlist.js
@@ -64,7 +65,7 @@ jobs:
       - name: Validate offline structure and privacy
         run: node scripts/validate-offline.js
       - name: Test productive native-only AVPlay lifecycle and integration
-        run: node --test tests/avplay.test.js tests/playback-session.test.js tests/series-startup.test.js
+        run: node --test tests/avplay.test.js tests/playback-session.test.js tests/series-startup.test.js tests/series-progressive.test.js
       - name: Test playback resume races and nonseekable source intent
         run: node --test --test-name-pattern='nonseekable Resume|pending Resume seek cannot|completion during pending seek|Stop after completion' tests/playback-session.test.js
       - name: Test isolated AVPlay lab models (no TV evidence)
@@ -83,6 +84,10 @@ jobs:
         run: |
           git fetch --no-tags --depth=1 origin a31336b382b76d81681028b1192015e4e7830327
           node --expose-gc scripts/benchmark-series-index.js a31336b382b76d81681028b1192015e4e7830327
+      - name: Compare progressive Series titles against the issue-30 baseline (synthetic host only)
+        run: |
+          git fetch --no-tags --depth=1 origin 16763e1d39093d71160e6436fb23c2f99b4c85fe
+          node --expose-gc scripts/benchmark-series-progressive.js 16763e1d39093d71160e6436fb23c2f99b4c85fe 3
       - name: Validate app structure and TV configuration
         run: python scripts/validate-project.py
       - name: Benchmark offline startup model (not native browser/TV)
