@@ -53,6 +53,16 @@ test('superseding an asynchronously sorted episode page settles the old request 
  assert.equal(calls,1);assert.equal(error.code,'REPO_STALE_PAGE');
 });
 
+test('superseded episode lookup reports stale instead of a late real read error',async t=>{
+ const records=[rec('Alpha S01E01',0)],a=auto(records),view=Series.create({source:a.source});
+ t.after(()=>view.reset());
+ const titles=await call(view,'query',request());view.open(titles.items[0]);
+ const seasons=await call(view,'query',request());view.open(seasons.items[0]);
+ let release,result;a.source.getEntries=(o,cb)=>{release=()=>cb({code:'REPO_READ_FAILED'});};
+ view.query(request(),e=>{result=e;});assert(release);view.detach();release();
+ assert.equal(result.code,'REPO_STALE_PAGE');
+});
+
 test('first title page is published from the running scan, provisional, and the completed stream equals the full index',async t=>{
  const records=interleaved(300,10),m=manual(records),view=Series.create({source:m.source});t.after(()=>view.reset());
  const first=settleState(call(view,'query',request()));await m.step(1);await until(()=>first().done,5000);

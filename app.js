@@ -456,7 +456,7 @@ function renderLocal(reconcile,done,staleRetried){
   if(!state.local||state.episodeList)return;
   if(paging&&paging.cancelled){paging=null;pendingFocus=null;settlePageStatus();return;}
   if(!sameView(owner.view,viewIdentity(pageAfter,groupAfter))||!e&&snapshot.catalogId!==state.catalog.catalogId)e={code:'REPO_STALE_PAGE'};
-  if(e&&e.code==='REPO_STALE_PAGE'&&!staleRetried){
+  if(e&&e.code==='REPO_STALE_PAGE'&&!staleRetried&&$('settings').classList.contains('hidden')){
    staleRetried=true;reading=owner;viewLoading=true;
    repository.getMetadata(function(bad,metadata){
     if(reading!==owner)return;

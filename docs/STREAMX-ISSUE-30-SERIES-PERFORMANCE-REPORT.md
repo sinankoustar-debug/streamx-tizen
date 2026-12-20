@@ -209,8 +209,8 @@ None of these observations establishes a quota failure.
 
 View preparations now check their owner before each read and after each reply.
 Superseded sorts settle stale. A current stale read gets at most one automatic
-retry after checking the active catalog metadata; persistent failure offers
-the view retry control. A repeatedly stale progressive scan stops after one
+retry after checking the active catalog metadata; behind Settings or after
+persistent failure the view instead offers explicit retry. A repeatedly stale progressive scan stops after one
 restart. Stale view failures no longer replace shared storage/sync status;
 real read and integrity failures retain their existing handling. Existing
 bounded repository reads and cancellation still apply; no write, storage

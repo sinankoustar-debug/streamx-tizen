@@ -82,7 +82,7 @@ jobs:
         run: node --test tests/avplay.test.js tests/playback-session.test.js tests/series-startup.test.js tests/series-progressive.test.js
       - name: Regress Phase 5A stale Series ownership and bounded recovery
         run: |
-          node --test --test-name-pattern='obsolete catalog preparation|superseding an asynchronously sorted|DOM: (current stale|one stale recovery|persistent current stale|stale read cannot retry|repeated stale progressive|real read failure|late first title read|obsolete title preparation)' tests/series-progressive.test.js
+          node --test --test-name-pattern='obsolete catalog preparation|superseding an asynchronously sorted|superseded episode lookup|DOM: (current stale|one stale recovery|persistent current stale|stale read cannot retry|repeated stale progressive|real read failure|late first title read|obsolete title preparation)' tests/series-progressive.test.js
       - name: Test playback resume races and nonseekable source intent
         run: node --test --test-name-pattern='nonseekable Resume|pending Resume seek cannot|completion during pending seek|Stop after completion' tests/playback-session.test.js
       - name: Test isolated AVPlay lab models (no TV evidence)
