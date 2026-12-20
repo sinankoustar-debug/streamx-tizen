@@ -35,14 +35,30 @@ function noPublishedPage(h){
 test('3B: Live TV keeps measured 64px rows; 3C Movies use measured poster pitch and overlay remains linear',async t=>{
  const h=await app(t,synthetic(30)+'\n'+synthetic(3,1,'movies'));const list=h.context.__testAPI.lists.items;
  assert(h.el('app').classList.contains('area-live'));assert.equal(list.stats().rowHeight,64);
+ assert(h.el('app').classList.contains('live-hint-redundant'));
+ list.focus(0);assert.equal(text(h.el('info-hint')),'Pfeile: blättern · OK: Sender abspielen');
  const spacer=h.el('items').children.find(c=>c.className==='list-spacer');assert.equal(parseFloat(spacer.style.height),30*64);
  for(const row of h.items())assert.equal(row.style.height,'64px');
  h.context.__testAPI.setView('movies');await h.settle();
  assert(!h.el('app').classList.contains('area-live'));assert.equal(list.stats().rowHeight,440);assert.equal(list.stats().columns,5);assert(list.stats().nodes<=40);
  h.context.__testAPI.setView('live');await h.settle();assert.equal(list.stats().rowHeight,64);
+ assert(h.el('app').classList.contains('live-hint-redundant'));
  const css=fs.readFileSync('styles.css','utf8');
+ assert(/\.live-hint-redundant:not\(\.search-screen\) #list-hint\s*\{\s*display:none/.test(css));
  assert(/\.area-live \.row-metric\s*\{\s*height:64px/.test(css));assert(/\.area-live \.row-metric\s*\{\s*height:43px/.test(css));
  assert(!/\.playback-overlay[^{]*\{[^}]*height:64px/.test(css),'overlay rows are not enlarged');
+});
+test('4C: normal Live suppresses only its duplicate default hint; paging and search guidance stay visible',async t=>{
+ const h=await app(t,synthetic(101));
+ assert(h.el('app').classList.contains('live-hint-redundant'));
+ const query=h.repo.query;h.repo.query=(options,callback)=>options.afterSequence>=99?callback({code:'REPO_READ_FAILED'}):query(options,callback);
+ h.pointer(h.el('page-next'));await h.settle();
+ assert.equal(text(h.el('list-hint')),'Laden fehlgeschlagen. Rechts zum Pager, OK: erneut versuchen.');
+ assert(!h.el('app').classList.contains('live-hint-redundant'),'the paging error hint remains visible');
+ h.context.__testAPI.setView('live');await h.settle();
+ h.search('Fictional');await h.settle();
+ assert.equal(h.context.__testAPI.screen(),'search');
+ assert(!h.el('app').classList.contains('live-hint-redundant'),'search entry/results retain their instructions');
 });
 test('3B: setRowHeight keeps the focused logical row visible and the DOM pool bounded',()=>{
  const VL=require('../js/virtual-list'),doc={activeElement:null,createElement(){const c=new Set();const el={style:{},children:[],classList:{add:v=>c.add(v),remove:v=>c.delete(v),contains:v=>c.has(v)},focus(){doc.activeElement=el;}};return el;}};
