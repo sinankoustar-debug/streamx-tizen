@@ -99,7 +99,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
    // episodes. Retain one scoped numeric index and one bounded title result list.
    var list=season?season.rows:selected?selected.seasons:filtered(data,search,groupKey);
    function pageRows(){
-    if(serial!==requestSerial)return;
+    if(serial!==requestSerial){cb({code:'REPO_STALE_PAGE'});return;}
     var anchor=back?request.anchorSequence:request.afterSequence;
    if(anchor===undefined||anchor===null)anchor=back?list.length:-1;
    var last=back?Math.max(0,Math.min(list.length,anchor)):Math.min(list.length,anchor+101),first=back?Math.max(0,last-100):Math.max(0,anchor+1),slice=list.slice(first,last),seq=[],covers=[];
@@ -110,7 +110,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
       type:'series',stableId:'series-view:'+request.catalogId+':'+(selected?selected.first+':season:'+row.number:row.first),sequence:first+offset,logo:cover,url:'',uiSeries:!selected,uiSeason:!!selected,seriesKey:selected?selected.key:row.key,seasonNumber:selected?row.number:null,uiReference:selected?selected.first:row.first};});
     var complete=index===data;cb(null,{catalogId:request.catalogId,items:rows,scanned:actual.length,afterSequence:last-1,nextAnchor:last-1,done:complete&&last===list.length,provisional:!complete,previousDone:first===0,previousAnchor:first,viewOrdered:true,viewStart:first-1});
    }
-   if(!seq.length){deliver([]);return;}source.getEntries({catalogId:request.catalogId,type:'series',groupId:selected?selected.groupId:request.groupId||null,sequences:seq},function(bad,p){if(bad)cb(bad);else if(index!==data&&job!==data)cb({code:'REPO_STALE_PAGE'});else deliver(p.items);});
+   if(!seq.length){deliver([]);return;}source.getEntries({catalogId:request.catalogId,type:'series',groupId:selected?selected.groupId:request.groupId||null,sequences:seq},function(bad,p){if(serial!==requestSerial||index!==data&&job!==data)cb({code:'REPO_STALE_PAGE'});else if(bad)cb(bad);else deliver(p.items);});
    }
    if(season&&!season.sorted)sortRows(season.rows,function(a,b){return a[0]-b[0]||a[1]-b[1];},function(){season.sorted=true;pageRows();});
    else if(selected&&!season&&!selected.seasonsSorted)sortRows(selected.seasons,function(a,b){return a.number-b.number;},function(){selected.seasonsSorted=true;pageRows();});

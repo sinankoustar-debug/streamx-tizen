@@ -195,3 +195,43 @@ On the 2018 Samsung TV (Tizen 4.0), deferred to consolidated acceptance per
   with more than 25k titles.
 - **Rollback point:** `16763e1d39093d71160e6436fb23c2f99b4c85fe`. This change
   has no storage or schema impact, so a source revert is sufficient.
+
+## Phase 5A follow-up: stale reads (#59)
+
+The reported TV sequence is not sufficient to identify its native callback
+order or a storage cause. In the host model, cancelled list-data work reports
+`REPO_STALE_PAGE`; an obsolete multi-step view preparation could still start
+a later Series query, superseding the current Series serial. A superseded
+asynchronous episode sort could also return without settling its callback.
+Previously a current stale read called the shared failure status, which is
+displayed in Settings and Sync and was not cleared by a later successful view.
+None of these observations establishes a quota failure.
+
+View preparations now check their owner before each read and after each reply.
+Superseded sorts settle stale. A current stale read gets at most one automatic
+retry after checking the active catalog metadata; behind Settings or after
+persistent failure the view instead offers explicit retry. A repeatedly stale progressive scan stops after one
+restart. Stale view failures no longer replace shared storage/sync status;
+real read and integrity failures retain their existing handling. Existing
+bounded repository reads and cancellation still apply; no write, storage
+schema, playback, sync, or playlist changes were added.
+
+Synthetic host regressions cover delayed cancellation, a provisional title,
+different season counts and Back focus, a mismatched active generation,
+bounded retry, a real read failure, a late reply after a different title is
+selected, search entry/exit, and preservation of an unrelated status.
+Existing Series and navigation tests cover search entry/exit, paging and group
+changes. These are host-model results, not native IndexedDB or TV evidence.
+
+For a separately authorized signed candidate, on the 2018 Tizen 4.0 TV retain
+the installed catalog and settings; do not reset or synchronize for this test.
+Open Series while indexing, open two titles with different season counts,
+page and use Back through episodes, seasons and titles; check focus and rows.
+Enter and leave Search, change group/title quickly, and visit Settings and
+Live. If a list fails, use its retry control and check that only its resolved
+warning disappears, while any genuine storage/sync warning remains. Record
+the exact steps and timing without capturing private playlist data. Do not
+assume the original intermittent trigger has been reproduced.
+
+Rollback source point for this follow-up: `372a66ed13c5617876c08948330c72c6767140d5`.
+TV validation and independent review remain pending.
