@@ -245,6 +245,18 @@ test('DOM: stale read cannot retry against a different active generation',async 
  assert.deepEqual(Array.from(rows(h),x=>x.name),['Alpha']);
 });
 
+test('DOM: opening Settings during stale validation defers recovery to explicit retry',async t=>{
+ const h=await seedApp(t,['Alpha S01E01']),view=api(h).seriesView,groups=view.getGroups,metadata=h.repo.getMetadata;
+ let attempts=0,release;view.getGroups=function(o,cb){if(attempts++===0)return cb({code:'REPO_STALE_PAGE'});return groups.call(view,o,cb);};
+ h.repo.getMetadata=cb=>{release=()=>metadata(cb);};
+ t.after(()=>{view.getGroups=groups;h.repo.getMetadata=metadata;});
+ api(h).setView('series');await until(()=>release);h.el('settings-btn').click();const focus=h.document.activeElement;
+ release();await h.settle();
+ assert.equal(attempts,1);assert(!h.el('view-retry').classList.contains('hidden'));assert.equal(h.document.activeElement,focus);
+ h.repo.getMetadata=metadata;h.el('close-settings').click();h.el('view-retry').click();await h.settle();
+ assert.deepEqual(Array.from(rows(h),x=>x.name),['Alpha']);
+});
+
 test('DOM: repeated stale progressive scans stop after one restart and require retry',async t=>{
  const h=await seedApp(t,names(150,4)),ds=api(h).source(),original=ds.queryUncached;
  let reads=0;

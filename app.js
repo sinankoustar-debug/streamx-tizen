@@ -461,7 +461,7 @@ function renderLocal(reconcile,done,staleRetried){
    repository.getMetadata(function(bad,metadata){
     if(reading!==owner)return;
     if(bad||!metadata||metadata.catalogId!==owner.view.catalogId){loaded(bad||{code:'REPO_STALE_PAGE'});return;}
-    if(!request.current()||pendingLocal){loaded({code:'REPO_STALE_PAGE'});return;}
+    if(!request.current()||pendingLocal||!$('settings').classList.contains('hidden')){loaded({code:'REPO_STALE_PAGE'});return;}
     reading=null;viewLoading=false;renderLocal(reconcile,done,true);
    });return;
   }
