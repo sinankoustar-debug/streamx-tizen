@@ -120,7 +120,7 @@ test('reset transaction rolls back on abort, preserves selection and URL across 
  await call(repo,'resetCatalog');repo.close();const next=Repo.create(opts);t.after(()=>next.close());
  assert.equal(await call(next,'getActive'),null);assert.equal(await call(next,'claimBootstrap'),false);
  assert.equal((await call(next,'getConfiguration',{})).seedUrl,url);
- assert.deepEqual(await call(next,'storageInfo'),{generations:0,entries:0,groups:0,bytes:0});
+ const emptyInfo=await call(next,'storageInfo');assert.deepEqual({generations:emptyInfo.generations,entries:emptyInfo.entries,groups:emptyInfo.groups,bytes:emptyInfo.bytes,status:emptyInfo.status,complete:emptyInfo.complete},{generations:0,entries:0,groups:0,bytes:0,status:'complete',complete:true});
  db.onRequest=i=>i.method==='add'&&i.store==='catalogEntries'?'QuotaExceededError':null;
  await assert.rejects(call(next,'sync',{sourceUrl:url,text}),{code:'REPO_QUOTA'});db.onRequest=null;
  assert.equal(await call(next,'getActive'),null);await call(next,'sync',{sourceUrl:url,text});
@@ -213,7 +213,7 @@ test('confirmed reset stops active AVPlay before deleting the catalog',async t=>
  h.el('reset-yes').click();assert.equal(h.native.state,'NONE');await until(()=>h.context.location.reloaded);assert.equal(await call(h.repo,'getActive'),null);
  assert.equal(h.calls.methods.resetCatalog,1);assert.equal(h.calls.completed.resetCatalog,1);h.calls.assertExactlyOnce();
  const restarted=harness({db,store:h.store});t.after(()=>restarted.close());await restarted.settle();assert.equal(restarted.requests.length,0);assert.equal(restarted.state.catalog,null);
- assert.equal(restarted.el('playlist-url').value,url);assert.equal(restarted.el('playlist-url-focus').textContent,url);
+ assert.equal(restarted.el('playlist-url').value,url);assert.equal(restarted.el('playlist-url-focus').textContent,'•••••••• (hinterlegt)');assert(!restarted.el('playlist-url-focus').textContent.includes('streamx-test'),'Phase 3D: proxy text must never mirror the stored URL');
  assert(restarted.el('sync-status').textContent.includes('erfolgreich gelöscht'),'completion must remain visible after reload');
  assert.equal(restarted.context.__testAPI.resumeHistory.get(resumeEntry).position,20000);
  assert(db.inspect(Repo.DATABASE_NAME,'appState').some(record=>record.key==='preferences'));

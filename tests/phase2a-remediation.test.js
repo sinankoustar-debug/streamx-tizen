@@ -38,7 +38,7 @@ test('R1: group overlay refresh contains only current generation groups when all
 for(const error of [false,true])test('R2: main page '+(error?'error':'success')+' after Settings opening retains modal focus and blocks background activation',async t=>{
  const h=await app(t);h.items()[0].focus();const replies=await pendingBoundary(h,'query');openSettingsByRemote(h);const before=videoState(h);
  replies.shift().send(error?{code:'REPO_READ_FAILED'}:null);await h.settle();assert.equal(h.document.activeElement.id,'playlist-url-focus');assert.equal(h.context.__testAPI.remote.context(),'settings');press(h);assert.deepEqual(videoState(h),before);
- h.advance(1300);h.nativeClick(h.items()[0]);assert.deepEqual(videoState(h),before);assert.equal(h.document.activeElement.id,'playlist-url-focus');
+ h.advance(1300);h.nativeClick(h.items()[0]);assert.deepEqual(videoState(h),before);assert.equal(h.document.activeElement.id,'playlist-url');
 });
 for(const context of ['fullscreen','error-dialog'])test('R2/R7: delayed main page error preserves newer '+context+' focus without retune',async t=>{
  const h=await app(t);h.items()[0].focus();const replies=await pendingBoundary(h,'query');press(h);if(context==='error-dialog')h.el('video').emit('error');const before=videoState(h),target=h.document.activeElement;
