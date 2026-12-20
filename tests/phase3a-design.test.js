@@ -22,6 +22,14 @@ test('3A focus, active, selected, playing, search and disabled states are separa
  assert(/#video,#video:focus,\.video-frame,\.player-panel \{ border:0;outline:0;box-shadow:none \}/.test(css));
 });
 
+test('4C keeps Live group context in search and matches poster viewport caps to measured pitches',()=>{
+ assert(css.includes('.area-live:not(.search-screen) #items .item-group { display:none }'));
+ assert(css.includes('.poster-metric { width:220px;height:300px;margin-right:16px }'));
+ assert(css.includes('.poster-library #items { max-height:602px;'));
+ assert(css.includes('.poster-metric { width:160px;height:190px;margin-right:12px }'));
+ assert(css.includes('.poster-library #items { max-height:382px }'));
+});
+
 test('3A shell preserves every DOM contract consumed by app/playback modules',()=>{
  const ids=['main-nav','return-playback','settings-btn','search-focus','search','search-clear','search-status','sync-status','sync-cancel','last-sync','view-title','item-count','category-list','search-group-highlight','group-pages','groups-prev','groups-next','items','catalog-pages','page-prev','page-next','list-hint','series-back','player-panel','video','playback-overlay','vod-controls','vod-resume','playback-error','settings','operation-dialog','toast'];
  for(const id of ids)assert.equal(html.split('id="'+id+'"').length,2,id);
