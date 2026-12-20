@@ -116,6 +116,10 @@ async function run(w,h){
   await evaluate(function(){document.getElementById('search-btn').focus();});await key(13,'Enter');await until(function(){return document.getElementById('app').classList.contains('search-screen');},'search screen');
   await evaluate(function(){document.getElementById('search-focus').focus();});await key(13,'Enter');await s('Input.insertText',{text:'Fictional Channel'});await key(13,'Enter');
   await until(function(){return document.getElementById('search').value==='Fictional Channel'&&document.getElementById('search-status').textContent.length>0;},'search results');
+  await evaluate(function(){document.getElementById('search-clear').focus();});await key(39,'ArrowRight');assert.equal(await active(),'search-clear','SEARCH_ROW_RIGHT_BOUNDARY');await key(37,'ArrowLeft');assert.equal(await active(),'search-focus','SEARCH_ROW_LEFT');
+  await evaluate(function(){['page-prev','page-next'].forEach(function(id){var b=document.getElementById(id);b.__disabled=b.disabled;b.disabled=false;});document.getElementById('page-prev').focus();});
+  await key(37,'ArrowLeft');assert.equal(await active(),'page-prev','PAGER_LEFT_BOUNDARY');await key(39,'ArrowRight');assert.equal(await active(),'page-next','PAGER_RIGHT');await key(39,'ArrowRight');assert.equal(await active(),'page-next','PAGER_RIGHT_BOUNDARY');
+  await evaluate(function(){['page-prev','page-next'].forEach(function(id){var b=document.getElementById(id);b.disabled=b.__disabled;});});
   await evaluate(function(){document.getElementById('settings-btn').focus();});await key(13,'Enter');await until(function(){return !document.getElementById('settings').classList.contains('hidden');},'settings from search');
   await evaluate(function(){document.querySelector('[data-settings-category="about"]').focus();});await key(13,'Enter');
   evidence.searchSettings=await evaluate(function(){return {screen:window.__p3d.screen(),search:document.getElementById('search').value,about:!document.querySelector('[data-settings-panel="about"]').classList.contains('hidden'),library:getComputedStyle(document.querySelector('.library')).display};});
@@ -129,7 +133,7 @@ async function run(w,h){
   await until(function(){var p=window.__p3d;return p.state.view==='movies'&&!p.busy()&&p.view()&&p.view().rows.length>0;},'movies');
   await evaluate(function(){__av.duration=0;__av.position=0;window.__p3d.items.focus(0);});await wait(1300);await key(13,'Enter');
   await until(function(){return window.__p3d.remote.context()==='movie-detail';},'detail');await evaluate(function(){document.getElementById('detail-play').focus();});
-  const before=await opens();await wait(1300);await key(13,'Enter');
+  const before=await opens();await key(38,'ArrowUp');assert.equal(await active(),'detail-play','DETAIL_UP_BOUNDARY');await key(39,'ArrowRight');assert.equal(await active(),'detail-back','DETAIL_RIGHT');await key(40,'ArrowDown');assert.equal(await active(),'detail-back','DETAIL_DOWN_BOUNDARY');await key(37,'ArrowLeft');assert.equal(await active(),'detail-play','DETAIL_LEFT');assert.equal(await opens(),before,'DETAIL_ARROWS_NEVER_PLAY');await wait(1300);await key(13,'Enter');
   await until(function(){return __av.state==='PLAYING';},'vod playing');assert.equal(await opens(),before+1,'VOD_ONE_OPEN');
   await evaluate(function(){window.__p3d.vod.open();});await frame();
   evidence.vodUnknown=await evaluate(function(){var g=function(id){var e=document.getElementById(id);return {hidden:e.classList.contains('hidden'),disabled:e.disabled,shown:e.offsetWidth>0};};
@@ -205,15 +209,29 @@ async function run(w,h){
   await key(10009,'Escape');await key(13,'Enter');await frame();
   assert.equal(await evaluate(function(){return document.activeElement.getAttribute('data-settings-category');}),'xtream','DISABLED_PANEL_CATEGORY_FALLBACK');
   await evaluate(function(){Array.prototype.forEach.call(document.querySelectorAll('[data-settings-panel="xtream"] button'),function(b){b.disabled=false;});});
-  await settingsCategory('xtream');await evaluate(function(){document.getElementById('close-settings').focus();});
-  const walk=[];for(let i=0;i<7;i++){const m=await evaluate(function(inside){inside=eval('('+inside+')');var a=document.activeElement,s=document.getElementById('settings').getBoundingClientRect(),r=a.getBoundingClientRect(),cs=getComputedStyle(a);
-    return {id:a.id,visible:r.width>0&&r.top>=s.top-1&&r.bottom<=s.bottom+1&&r.left>=s.left-0.5&&r.right<=s.right+0.5,outline:cs.outlineStyle+' '+cs.outlineWidth};},inside.toString());
-   if(!walk.length||walk[walk.length-1].id!==m.id)walk.push(m);await key(40,'ArrowDown');}
+  await settingsCategory('xtream');await evaluate(function(){document.getElementById('xtream-host-focus').focus();window.__arrowClicks=0;['xtream-host-focus','xtream-user-focus','xtream-pass-focus','load-xtream'].forEach(function(id){document.getElementById(id).addEventListener('click',function(){window.__arrowClicks++;});});});
+  const walk=[];for(const code of [39,39,40,38,37,37]){const m=await evaluate(function(){var a=document.activeElement,s=document.getElementById('settings').getBoundingClientRect(),r=a.getBoundingClientRect(),cs=getComputedStyle(a);
+    return {id:a.id,visible:r.width>0&&r.top>=s.top-1&&r.bottom<=s.bottom+1&&r.left>=s.left-0.5&&r.right<=s.right+0.5,outline:cs.outlineStyle+' '+cs.outlineWidth};});
+   walk.push(m);await key(code,code===39?'ArrowRight':code===37?'ArrowLeft':code===40?'ArrowDown':'ArrowUp');}
   evidence.settingsWalk=walk.map(m=>m.id);
-  for(const id of ['close-settings','xtream-host-focus','xtream-user-focus','xtream-pass-focus','load-xtream'])assert(evidence.settingsWalk.includes(id),'SETTINGS_REACHABLE '+id+' '+evidence.settingsWalk);
+  for(const id of ['xtream-host-focus','xtream-user-focus','xtream-pass-focus','load-xtream'])assert(evidence.settingsWalk.includes(id),'SETTINGS_REACHABLE '+id+' '+evidence.settingsWalk);
   const stroke=w>=1920?'4px':'3px';for(const m of walk){assert(m.visible,'SETTINGS_FOCUS_VISIBLE '+m.id);assert.equal(m.outline,'solid '+stroke,'SETTINGS_FOCUS_STROKE '+m.id);}
+  assert.equal(await evaluate(function(){return window.__arrowClicks;}),0,'SETTINGS_ARROWS_NEVER_ACTIVATE');
+  await evaluate(function(){document.getElementById('xtream-host-focus').focus();document.getElementById('xtream-user-focus').disabled=true;});
+  await key(39,'ArrowRight');assert.equal(await active(),'xtream-pass-focus','SETTINGS_SKIP_DISABLED');await evaluate(function(){document.getElementById('xtream-user-focus').disabled=false;});
+  await evaluate(function(){document.getElementById('close-settings').focus();});await key(40,'ArrowDown');assert(['xtream-host-focus','xtream-user-focus','xtream-pass-focus'].includes(await active()),'SETTINGS_FIRST_ROW');
+  await evaluate(function(){document.getElementById('xtream-host-focus').focus();});await key(37,'ArrowLeft');assert.equal(await evaluate(function(){return document.activeElement.getAttribute('data-settings-category');}),'xtream','SETTINGS_LEFT_EDGE');
+  await evaluate(function(){document.querySelector('[data-settings-category="storage"]').focus();});await key(39,'ArrowRight');assert.equal(await active(),'xtream-host-focus','UNSELECTED_CATEGORY_ENTERS_ACTIVE_PANEL');
   await shot('settings');
-  await settingsCategory('storage');await evaluate(function(){document.getElementById('storage-info').focus();});await key(13,'Enter');
+  await settingsCategory('storage');
+  const storageRows=await evaluate(function(){var rows=[];Array.prototype.forEach.call(document.querySelectorAll('.settings-actions button'),function(b){var r=b.getBoundingClientRect(),row=rows.filter(function(x){return Math.abs(x.top-r.top)<2;})[0];if(!row){row={top:r.top,buttons:[]};rows.push(row);}row.buttons.push({id:b.id,left:r.left});b.addEventListener('click',function(){window.__arrowClicks++;});});return rows.sort(function(a,b){return a.top-b.top;}).map(function(row){return row.buttons.sort(function(a,b){return a.left-b.left;}).map(function(b){return b.id;});});});
+  for(const row of storageRows)for(let i=0;i<row.length;i++){
+   await evaluate(function(id){document.getElementById(id).focus();},row[i]);await key(39,'ArrowRight');assert.equal(await active(),row[Math.min(i+1,row.length-1)],'STORAGE_RIGHT '+row[i]);
+   await evaluate(function(id){document.getElementById(id).focus();},row[i]);await key(37,'ArrowLeft');
+   if(i)assert.equal(await active(),row[i-1],'STORAGE_LEFT '+row[i]);else assert.equal(await evaluate(function(){return document.activeElement.getAttribute('data-settings-category');}),'storage','STORAGE_ROW_LEFT_EDGE');
+  }
+  assert.equal(await evaluate(function(){return window.__arrowClicks;}),0,'STORAGE_ARROWS_NEVER_ACTIVATE');
+  await evaluate(function(){document.getElementById('storage-info').focus();});await key(13,'Enter');
   await until(function(){return document.getElementById('storage-status').textContent.indexOf('Generationen:')>=0||document.getElementById('storage-status').textContent.indexOf('Katalog / Generationen:')>=0||document.getElementById('storage-status').textContent.indexOf('fehlgeschlagen')>=0;},'manual storage info');await frame();
   evidence.storage=await evaluate(function(){return {text:document.getElementById('storage-status').textContent,status:document.getElementById('settings-status').textContent,duplicate:document.getElementById('storage-status').textContent===document.getElementById('settings-status').textContent};});
   assert(evidence.storage.text.length>0&&!evidence.storage.duplicate,'DIAGNOSTIC_SINGLE_PRESENTATION '+JSON.stringify(evidence.storage));
@@ -261,7 +279,7 @@ async function run(w,h){
   // 6. Dialogs: reset confirmation inside settings, then resume/error/operation dialogs fit and focus visibly.
   await settingsCategory('storage');await evaluate(function(){document.getElementById('catalog-reset').focus();});await key(13,'Enter');await frame();
   evidence.reset=await evaluate(function(inside){inside=eval('('+inside+')');return {no:inside('reset-no','settings'),yes:inside('reset-yes','settings'),active:document.activeElement.id};},inside.toString());
-  assert(evidence.reset.no&&evidence.reset.yes&&evidence.reset.active==='reset-no','RESET_DIALOG');await shot('reset-dialog');await key(39,'ArrowRight');assert.equal(await active(),'reset-yes','RESET_MODAL_PRIORITY');await key(37,'ArrowLeft');assert.equal(await active(),'reset-no','RESET_MODAL_CANCEL_PRIORITY');await key(10009,'Escape');
+  assert(evidence.reset.no&&evidence.reset.yes&&evidence.reset.active==='reset-no','RESET_DIALOG');await shot('reset-dialog');await key(40,'ArrowDown');assert.equal(await active(),'reset-no','RESET_DOWN_BOUNDARY');await key(39,'ArrowRight');assert.equal(await active(),'reset-yes','RESET_MODAL_PRIORITY');await key(37,'ArrowLeft');assert.equal(await active(),'reset-no','RESET_MODAL_CANCEL_PRIORITY');await key(10009,'Escape');
   assert.equal(await evaluate(function(){return document.getElementById('reset-dialog').classList.contains('hidden');}),true,'RESET_DISMISSED');
   await evaluate(function(){document.getElementById('playback-error').classList.remove('hidden');document.getElementById('dismiss-error').focus();});
   await key(10009,'Escape');await frame();assert.equal(await active(),'storage-info','ERROR_RETURN_VISIBLE_PANEL');
