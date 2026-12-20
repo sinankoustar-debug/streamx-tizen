@@ -20,7 +20,7 @@ function check(){
  const refs=[...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(v=>v[1]);
  if(refs.some(v=>!PUBLIC.includes(v)&&v!==CONFIG&&v!=='$WEBAPIS/webapis/webapis.js'))fail('RELEASE_REFERENCE_NOT_ALLOWED');
  const manifest=fs.readFileSync(path.join(ROOT,'config.xml'),'utf8');
- if(!manifest.includes('version="1.4.0"')||!manifest.includes('StrmX2026A.StreamX')||!manifest.includes('package="StrmX2026A"'))fail('RELEASE_IDENTITY_INVALID');
+ if(!manifest.includes('version="1.4.1"')||!manifest.includes('StrmX2026A.StreamX')||!manifest.includes('package="StrmX2026A"'))fail('RELEASE_IDENTITY_INVALID');
  if((manifest.match(/<icon\b[^>]*>/g)||[]).join()!=='<icon src="icon.png"/>')fail('RELEASE_ICON_MANIFEST_INVALID');
  if(crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT,'icon.png'))).digest('hex')!==ICON_SHA256)fail('RELEASE_ICON_HASH_INVALID');
  return [...PUBLIC,CONFIG];
