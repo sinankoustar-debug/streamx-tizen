@@ -212,6 +212,17 @@ test('DOM: persistent current stale read stops and offers an explicit retry',asy
  assert.deepEqual(Array.from(rows(h),x=>x.name),['Alpha']);assert(h.el('view-retry').classList.contains('hidden'));
 });
 
+test('DOM: stale read cannot retry against a different active generation',async t=>{
+ const h=await seedApp(t,['Alpha S01E01']),view=api(h).seriesView,groups=view.getGroups,metadata=h.repo.getMetadata;
+ let attempts=0;view.getGroups=function(o,cb){attempts++;cb({code:'REPO_STALE_PAGE'});};
+ h.repo.getMetadata=cb=>cb(null,{catalogId:'different-synthetic-generation'});
+ t.after(()=>{view.getGroups=groups;h.repo.getMetadata=metadata;});
+ api(h).setView('series');await h.settle();
+ assert.equal(attempts,1);assert.equal(api(h).view(),null);assert(!h.el('view-retry').classList.contains('hidden'));
+ view.getGroups=groups;h.repo.getMetadata=metadata;h.el('view-retry').click();await h.settle();
+ assert.deepEqual(Array.from(rows(h),x=>x.name),['Alpha']);
+});
+
 test('DOM: repeated stale progressive scans stop after one restart and require retry',async t=>{
  const h=await seedApp(t,names(150,4)),ds=api(h).source(),original=ds.queryUncached;
  let reads=0;
