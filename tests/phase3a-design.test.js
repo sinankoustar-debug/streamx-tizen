@@ -22,6 +22,20 @@ test('3A focus, active, selected, playing, search and disabled states are separa
  assert(/#video,#video:focus,\.video-frame,\.player-panel \{ border:0;outline:0;box-shadow:none \}/.test(css));
 });
 
+test('4C keeps Live group context in search and matches poster viewport caps to measured pitches',()=>{
+ assert(css.includes('.area-live:not(.search-screen) #items .item-group { display:none }'));
+ assert(css.includes('.poster-metric { width:220px;height:300px;margin-right:16px }'));
+ assert(css.includes('.poster-library #items { max-height:602px;'));
+ assert(css.includes('.poster-library #items .item-copy { flex-direction:column;align-items:stretch;flex-grow:0;flex-shrink:0;height:94px;padding:8px 4px 0 }'));
+ assert(css.includes('.poster-library #items .item-title { flex-grow:0;font-size:24px;line-height:30px;max-height:60px;white-space:normal;word-wrap:break-word;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2 }'));
+ assert(css.includes('.poster-library #items .item-group { width:100%;margin:4px 0 0;font-size:18px;line-height:22px }'));
+ assert(css.includes('.poster-metric { width:160px;height:190px;margin-right:12px }'));
+ assert(css.includes('.poster-library #items { max-height:382px }'));
+ assert(css.includes('.poster-library #items .item-copy { height:70px;padding:6px 2px 0 }'));
+ assert(css.includes('.poster-library #items .item-title { font-size:18px;line-height:22px;max-height:44px }'));
+ assert(css.includes('.poster-library #items .item-group { font-size:14px;line-height:16px }'));
+});
+
 test('3A shell preserves every DOM contract consumed by app/playback modules',()=>{
  const ids=['main-nav','return-playback','settings-btn','search-focus','search','search-clear','search-status','sync-status','sync-cancel','last-sync','view-title','item-count','category-list','search-group-highlight','group-pages','groups-prev','groups-next','items','catalog-pages','page-prev','page-next','list-hint','series-back','player-panel','video','playback-overlay','vod-controls','vod-resume','playback-error','settings','operation-dialog','toast'];
  for(const id of ids)assert.equal(html.split('id="'+id+'"').length,2,id);

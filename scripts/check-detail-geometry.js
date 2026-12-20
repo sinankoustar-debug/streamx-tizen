@@ -75,16 +75,16 @@ async function main(){
   const hidden=await evaluate(measure);assert.equal(hidden.itemsWidth,0,'LIBRARY_ACTUALLY_HIDDEN');assert.equal(hidden.active,'detail-play');
   for(const [w,h] of [[1280,720],[1920,1080],[1280,720]]){await viewport(w,h);const m=await evaluate(measure);assert.equal(m.columns,5,'HIDDEN_RESIZE_KEEPS_LAST_REAL_GEOMETRY '+w);assert(m.detailOpen);}
   await key(10009,'Escape');await until(function(){return window.__detailProbe.remote.context()!=='movie-detail';},'detail close 720');
-  const back720=await evaluate(measure);check(back720,'720 AFTER BACK',4);assert.equal(back720.active,tile,'SAME_LOGICAL_TILE_720');assert.equal(back720.activeIndex,12);
-  evidence.back720={columns:back720.columns,width:back720.statWidth,pitch:back720.rowHeight,scrollTop:back720.scrollTop,focusRow:Math.floor(12/4)};
+  const back720=await evaluate(measure);check(back720,'720 AFTER BACK',5);assert.equal(back720.active,tile,'SAME_LOGICAL_TILE_720');assert.equal(back720.activeIndex,12);
+  evidence.back720={columns:back720.columns,width:back720.statWidth,pitch:back720.rowHeight,scrollTop:back720.scrollTop,focusRow:Math.floor(12/5)};
   // Reopen, return to 1080 while hidden, Back.
   await key(13,'Enter');await until(function(){return window.__detailProbe.remote.context()==='movie-detail';},'detail reopen');
-  await viewport(1920,1080);assert.equal((await evaluate(measure)).columns,4,'HIDDEN_RESIZE_DEFERRED_1080');
+  await viewport(1920,1080);assert.equal((await evaluate(measure)).columns,5,'HIDDEN_RESIZE_DEFERRED_1080');
   await key(10009,'Escape');await until(function(){return window.__detailProbe.remote.context()!=='movie-detail';},'detail close 1080');
   const back1080=await evaluate(measure);check(back1080,'1080 AFTER BACK',5);assert.equal(back1080.active,tile,'SAME_LOGICAL_TILE_1080');
   evidence.back1080={columns:back1080.columns,width:back1080.statWidth,pitch:back1080.rowHeight,scrollTop:back1080.scrollTop,focusRow:Math.floor(12/5)};
   // Visible resize still adapts immediately.
-  await viewport(1280,720);const live=await evaluate(measure);check(live,'720 VISIBLE RESIZE',4);assert.equal(live.active,tile);
+  await viewport(1280,720);const live=await evaluate(measure);check(live,'720 VISIBLE RESIZE',5);assert.equal(live.active,tile);
   console.log('PASS installed browser detail/hidden-resize geometry (host Chrome, production app, fictional data) '+JSON.stringify(evidence));
   for(const [w,h] of [[1920,1080],[1280,720]]){
    await viewport(w,h);

@@ -9,7 +9,7 @@ const api=h=>h.context.__testAPI;
 const opens=h=>h.native.calls.filter(c=>c==='open').length;
 function movies(n,images=false){return Array.from({length:n},(_,i)=>'#EXTINF:-1 group-title="Synthetic Movies"'+(images?' tvg-logo="https://streamx-test.invalid/cover/'+i+'.png"':'')+',Fictional Movie '+i+'.mp4\nhttps://streamx-test.invalid/movie/'+i+'.mp4').join('\n');}
 function series(names){return names.map((name,i)=>'#EXTINF:-1 group-title="Synthetic Series" tvg-logo="https://streamx-test.invalid/cover/'+i+'.png",'+name+'\nhttps://streamx-test.invalid/series/'+i+'.mp4').join('\n');}
-function metric(ctx){ctx.getComputedStyle=e=>e.id==='poster-metric'?{height:'440px',width:'220px',marginRight:'16px'}:{height:ctx.document.getElementById('app').classList.contains('area-live')?'64px':'52px'};}
+function metric(ctx){ctx.getComputedStyle=e=>e.id==='poster-metric'?{height:'300px',width:'220px',marginRight:'16px'}:{height:ctx.document.getElementById('app').classList.contains('area-live')?'64px':'52px'};}
 async function app(t,text,options={}){
  const db=model(),r=R.create({indexedDB:db,keyRange:db.keyRange});await call(r,'sync',{sourceUrl:'https://streamx-test.invalid/source',text});r.close();
  const h=harness({db,beforeStart:metric,...options});t.after(()=>h.close());await h.settle();return h;
@@ -17,15 +17,24 @@ async function app(t,text,options={}){
 async function arrow(h,k){h.key(k,{repeat:true});if(api(h).busy())await h.settle();}
 test('3C: five physical columns, partial rows, horizontal non-wrap and geometric vertical movement',async t=>{
  const h=await app(t,movies(12));api(h).setView('movies');await h.settle();const list=api(h).lists.items;
- assert.equal(list.stats().columns,5);assert.equal(list.stats().rowHeight,440);
+ assert.equal(list.stats().columns,5);assert.equal(list.stats().rowHeight,300);
  list.focus(3);await arrow(h,40);assert.equal(h.document.activeElement.streamxIndex,8);
  await arrow(h,40);assert.equal(h.document.activeElement.streamxIndex,11,'clamp to actual partial final row');
  await arrow(h,38);assert.equal(h.document.activeElement.streamxIndex,6);
  list.focus(4);await arrow(h,39);assert.equal(h.document.activeElement,h.el('search-btn'),'no horizontal wrap to next row');
  list.focus(5);await arrow(h,37);assert.equal(h.document.activeElement.streamxKind,'group');
  assert.equal(opens(h),0);assert(list.stats().nodes<=40);
- for(const b of h.items()){assert.equal(parseFloat(b.style.top),Math.floor(b.streamxIndex/5)*440);assert.equal(parseFloat(b.style.left),b.streamxIndex%5*(list.stats().width+16));}
- assert.equal(parseFloat(h.el('items').children[0].style.height),3*440);
+ for(const b of h.items()){assert.equal(parseFloat(b.style.top),Math.floor(b.streamxIndex/5)*300);assert.equal(parseFloat(b.style.left),b.streamxIndex%5*(list.stats().width+16));}
+ assert.equal(parseFloat(h.el('items').children[0].style.height),3*300);
+});
+test('4C: compact 720 geometry keeps five columns and measured focus positions',async t=>{
+ const h=await app(t,movies(20));api(h).setView('movies');await h.settle();
+ const root=h.el('items'),list=api(h).lists.items;root.clientWidth=930;root.clientHeight=380;
+ h.context.getComputedStyle=e=>e.id==='poster-metric'?{height:'190px',width:'160px',marginRight:'12px'}:{height:'52px'};
+ h.document.listeners.filter(l=>l.type==='resize').forEach(l=>l.fn());
+ assert.equal(list.stats().columns,5);assert.equal(list.stats().rowHeight,190);
+ list.focus(12);assert.equal(parseFloat(h.document.activeElement.style.top),380);
+ assert(h.document.activeElement.streamxIndex===12);assert(list.stats().nodes<=40);assert.equal(opens(h),0);
 });
 for(const n of [99,100,101])test('3C: held vertical keys at '+n+' movies preserve bounded pages and column through page boundaries',async t=>{
  const h=await app(t,movies(n));api(h).setView('movies');await h.settle();api(h).lists.items.focus(0);
@@ -84,7 +93,7 @@ test('3C: resize while detail hides the library defers measurement; Back remeasu
  root.clientWidth=930;delete root.rect;press(h,10009);
  assert.equal(list.stats().columns,4,'revealed library is measured before focus restoration');
  const b=h.document.activeElement;assert.equal(b.streamxKey,key);
- assert.equal(parseFloat(b.style.left),12%4*(list.stats().width+16));assert.equal(parseFloat(b.style.top),3*440);
+ assert.equal(parseFloat(b.style.left),12%4*(list.stats().width+16));assert.equal(parseFloat(b.style.top),3*300);
  assert(parseFloat(b.style.top)>=root.scrollTop&&parseFloat(b.style.top)<root.scrollTop+root.clientHeight);assert.equal(opens(h),0);
 });
 test('3C: same-view republish during detail rebinds the verified entry, fences in-flight reads and retires removed titles',async t=>{
