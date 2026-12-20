@@ -100,3 +100,22 @@ test('4D: retired prepare callbacks cannot claim playback for a newer choice or 
  assert.equal(h.context.__testAPI.player.snapshot().state,'IDLE');
  assert.equal(h.el('overlay-playing').textContent,'');
 });
+
+test('4D: network retry yields to a deliberate new source and background cannot claim playback',async t=>{
+ const h=await app(t,3,{avplay:{manual:true}});
+ h.items()[0].focus();press(h);h.native.complete();
+ const oldListener=h.native.listener;
+ h.native.error('PLAYER_ERROR_CONNECTION_FAILED');
+ assert.equal(h.context.__testAPI.player.snapshot().state,'RETRY_WAIT');
+ assert.match(h.el('overlay-playing').textContent,/^Verbindung wird erneut aufgebaut:/);
+ assert(!h.items()[0].classList.contains('now-playing-entry'));
+ const next=h.items()[1].streamxRecord;
+ h.context.__testAPI.playback.start(next,{type:'live',groupId:next.groupId,catalogId:next.catalogId});
+ assert.equal(h.context.__testAPI.player.snapshot().state,'PREPARING');
+ oldListener.onerror('PLAYER_ERROR_NOT_SUPPORTED_FORMAT');
+ h.native.complete();assert.equal(h.el('overlay-playing').textContent,'Läuft: Fictional 1');
+ h.context.__testAPI.player.suspend();
+ assert.equal(h.context.__testAPI.player.snapshot().state,'SUSPENDED');
+ assert(!h.el('overlay-playing').textContent.startsWith('Läuft:'));
+ assert(!h.items()[1].classList.contains('now-playing-entry'));
+});
