@@ -111,9 +111,9 @@ test('3B: changed-term failure fences old rows and anchors; remote Retry and Cle
  assert.equal(held[1].o.afterSequence,-1);assert.equal(held[1].o.groupId,null);assert.equal(h.document.activeElement,h.el('search-focus'));noPublishedPage(h);
  hold=false;held[1].reply();await h.settle();assert(h.items().length>0);assert(h.items().every(b=>b.streamxRecord.name.includes('Fictional 12')));
  assert(h.el('view-retry').classList.contains('hidden'));assert(h.el('list-state').classList.contains('hidden'));assert.equal(opens(h),0);
- hold=true;h.search('Fictional');await h.settle();h.search('Fictional 12');await until(()=>held.length===3);held[2].reply({code:'REPO_READ_FAILED'});await h.settle();
+ hold=true; h.search('Fictional');await h.settle();h.search('Fictional 12');await until(()=>held.length===3);held[2].reply({code:'REPO_READ_FAILED'});await h.settle();
  h.el('search-clear').focus();press(h);await h.settle();assert.equal(h.el('search').value,'');
- assert(h.el('view-retry').classList.contains('hidden'));assert(!h.el('search-status').classList.contains('search-error'));assert(h.items().length>0);assert.equal(opens(h),0);
+ assert(h.el('view-retry').classList.contains('hidden'));assert(h.el('search-status').classList.contains('search-entry'));assert(h.el('tv-layout').classList.contains('hidden'));assert.equal(opens(h),0);
 });
 for(const searching of [false,true])test('3B: a focused item hands off before a failed '+(searching?'searched':'unfiltered')+' area transition',async t=>{
  const h=await app(t,synthetic(120,55)+'\n'+synthetic(4,1,'movies'));
@@ -122,12 +122,12 @@ for(const searching of [false,true])test('3B: a focused item hands off before a 
  if(searching){h.search('Fictional');await until(()=>held.length===1);}
  else {oldItem.focus();await until(()=>selectionWrites(h)>0);}
  const writes=selectionWrites(h);nav(h).setView('movies');noPublishedPage(h);
- assert.equal(h.document.activeElement,h.el('search-focus'));assert.equal(text(h.el('view-title')),'Filme');
+ assert.equal(h.document.activeElement,h.el(searching?'search-focus':'search-btn'));assert.equal(text(h.el('view-title')),'Filme');
  assert(!h.el('app').classList.contains('area-live'));assert.equal(nav(h).lists.items.stats().rowHeight,440);
  assert(h.el('list-state').classList.contains('list-pending'));assert(h.el('view-retry').classList.contains('hidden'));
  await until(()=>held.some(q=>q.o.type==='movies'));held.find(q=>q.o.type==='movies').reply({code:'REPO_READ_FAILED'});await h.settle();
  if(searching){held[0].reply();await h.settle();assert(text(h.el('search-context')).startsWith('Filme'));}
- noPublishedPage(h);assert(h.el('list-state').classList.contains('list-error'));assert.equal(h.document.activeElement,h.el('search-focus'));
+ noPublishedPage(h);assert(h.el('list-state').classList.contains('list-error'));assert.equal(h.document.activeElement,h.el(searching?'search-focus':'search-btn'));
  h.advance(1300);h.nativeClick(oldItem);h.nativeClick(oldGroup);h.nativeClick(h.el('groups-next'));
  assert.equal(selectionWrites(h),writes);assert.equal(opens(h),0);assert.equal(h.state.groupId,null);
  hold=false;h.key(40);press(h);await h.settle();assert(h.items().length>0);assert(h.items().every(b=>b.streamxRecord.type==='movies'));
@@ -178,7 +178,7 @@ test('3B: Movies, Series and playback controls remain reachable in the three-col
  const h=await app(t,synthetic(4)+'\n'+synthetic(4,1,'movies')+'\n'+synthetic(4,1,'series'));
  for(const view of ['movies','series','live']){h.context.__testAPI.setView(view);await h.settle();assert(h.items().length>0,view);assert.equal(h.el('app').classList.contains('area-live'),view==='live');}
  const html=fs.readFileSync('index.html','utf8');for(const id of ['category-list','items','page-prev','page-next','search','search-clear','player-panel','video','live-info','list-state','row-metric','search-context'])assert(html.includes('id="'+id+'"'),id);
- assert(!html.includes('id="search-scope"'));
+ assert(html.includes('id="search-scope-live"')&&html.includes('id="search-scope-movies"')&&html.includes('id="search-scope-series"'));
 });
 test('3B: a new catalog republishes same-ID display metadata; information logos clone only loaded row images',async t=>{
  const source=synthetic(2).replace('tvg-id="fiction-live-0"','tvg-id="fiction-live-0" tvg-logo="https://streamx-test.invalid/logo.png"');

@@ -13,21 +13,34 @@
     <header class="topbar">
       <div class="brand">STREAM<span class="accent">X</span></div>
       <nav id="main-nav" class="main-nav" aria-label="Hauptnavigation">
-        <button class="nav-btn active" data-view="live">Live TV</button>
-        <button class="nav-btn" data-view="movies">Filme</button>
-        <button class="nav-btn" data-view="series">Serien</button>
+        <button class="nav-btn active" data-screen="library" data-view="live">Live TV</button>
+        <button class="nav-btn" data-screen="library" data-view="movies">Filme</button>
+        <button class="nav-btn" data-screen="library" data-view="series">Serien</button>
+        <button id="search-btn" class="nav-btn" data-screen="search">Suche</button>
+        <button id="settings-btn" class="nav-btn" data-screen="settings">Einstellungen</button>
       </nav>
       <button id="return-playback" class="category hidden" tabindex="-1">Zur Wiedergabe</button>
-      <button id="settings-btn" class="playlist-btn">PLAYLIST</button>
     </header>
     <main class="library">
-      <div class="library-head"><div><h1 id="view-title">Live TV</h1><span id="item-count">Lokaler Katalog</span></div>
-        <div class="search-wrap"><span>Suche</span><button type="button" class="field-proxy" id="search-focus">Suche bearbeiten</button><input tabindex="-1" class="hidden" id="search" type="search" autocomplete="off" placeholder="Sender oder Medien suchen"></div>
-        <button id="search-clear" class="category" aria-label="Suchbegriff löschen">Suche löschen</button>
+      <div id="library-head" class="library-head"><div><h1 id="view-title">Live TV</h1><span id="item-count">Lokaler Katalog</span></div>
       </div>
-      <div class="search-line"><span id="search-context" class="search-context hidden"></span><div id="search-status" class="status" role="status" aria-live="polite"></div></div>
+      <section id="search-head" class="search-head hidden" aria-label="Suche">
+        <div class="search-heading"><h1>Suche</h1>
+          <div id="search-scope" class="search-scope" role="group" aria-label="Suchbereich">
+            <button type="button" class="category" id="search-scope-live" data-search-scope="live" aria-pressed="false">Live TV</button>
+            <button type="button" class="category" id="search-scope-movies" data-search-scope="movies" aria-pressed="false">Filme</button>
+            <button type="button" class="category" id="search-scope-series" data-search-scope="series" aria-pressed="false">Serien</button>
+          </div>
+        </div>
+        <div class="search-controls">
+          <button type="button" class="field-proxy" id="search-focus">Suchbegriff eingeben</button>
+          <input tabindex="-1" class="hidden" id="search" type="search" autocomplete="off" placeholder="Sender oder Medien suchen">
+          <button id="search-clear" class="category hidden" aria-label="Suchbegriff löschen">Suche löschen</button>
+        </div>
+      </section>
+      <div id="search-line" class="search-line hidden"><span id="search-context" class="search-context hidden"></span><div id="search-status" class="status" role="status" aria-live="polite"></div></div>
       <div class="sync-line" role="status"><span id="sync-status">Lokaler Katalog wird vorbereitet</span><button id="sync-cancel" class="category hidden" disabled>Abbrechen</button><span id="last-sync" class="status"></span></div>
-      <div class="tv-layout">
+      <div id="tv-layout" class="tv-layout">
         <section class="sidebar" aria-label="Gruppen"><h2>Gruppen</h2><div id="search-group-highlight" class="search-group-highlight hidden" role="status" aria-live="polite"></div><div id="category-list" class="categories"></div>
           <div id="group-pages" class="catalog-pages hidden"><button id="groups-prev" class="category" disabled>Zurück</button><button id="groups-next" class="category" disabled>Weiter</button></div>
         </section>

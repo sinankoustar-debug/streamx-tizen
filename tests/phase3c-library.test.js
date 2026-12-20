@@ -21,7 +21,7 @@ test('3C: five physical columns, partial rows, horizontal non-wrap and geometric
  list.focus(3);await arrow(h,40);assert.equal(h.document.activeElement.streamxIndex,8);
  await arrow(h,40);assert.equal(h.document.activeElement.streamxIndex,11,'clamp to actual partial final row');
  await arrow(h,38);assert.equal(h.document.activeElement.streamxIndex,6);
- list.focus(4);await arrow(h,39);assert.equal(h.document.activeElement,h.el('search-focus'),'no horizontal wrap to next row');
+ list.focus(4);await arrow(h,39);assert.equal(h.document.activeElement,h.el('search-btn'),'no horizontal wrap to next row');
  list.focus(5);await arrow(h,37);assert.equal(h.document.activeElement.streamxKind,'group');
  assert.equal(opens(h),0);assert(list.stats().nodes<=40);
  for(const b of h.items()){assert.equal(parseFloat(b.style.top),Math.floor(b.streamxIndex/5)*440);assert.equal(parseFloat(b.style.left),b.streamxIndex%5*(list.stats().width+16));}
