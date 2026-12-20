@@ -11,9 +11,9 @@ const opens=h=>h.native.calls.filter(c=>c==='open').length;
 const prepares=h=>h.native.calls.filter(c=>c==='prepareAsync').length;
 const shown=(h,n)=>!!n&&!n.classList.contains('hidden')&&!n.disabled;
 const vodUpdate=h=>{h.context.__testAPI.player.getInfo();h.context.__testAPI.vod.update();};
-async function app(t,live=0){
+async function app(t,live=0,options={}){
  let db;if(live){db=model();const r=R.create({indexedDB:db,keyRange:db.keyRange});await call(r,'sync',{sourceUrl:'https://streamx-test.invalid/source',text:synthetic(live)});r.close();}
- const h=harness({...(db?{db}:{}),beforeStart(c){c.tizen={tvinputdevice:{getSupportedKeys:()=>[{name:'ColorF3Blue',code:BLUE}],registerKey(){}}};}});
+ const h=harness({...options,...(db?{db}:{}),beforeStart(c){c.tizen={tvinputdevice:{getSupportedKeys:()=>[{name:'ColorF3Blue',code:BLUE}],registerKey(){}}};}});
  t.after(()=>h.close());await h.settle();return h;
 }
 function film(h,duration){
@@ -57,4 +57,65 @@ test('3E: Live overlay -> Settings -> Back restores the focused overlay row, kee
  assert.equal(h.el('overlay-playing').textContent,playing,'playing label unchanged and distinct from focus');
  h.key(40);h.up(40);await h.settle();assert(rows().includes(h.document.activeElement));
  assert.equal(opens(h),opened,'no retune after settings return');assert.equal(prepares(h),prepared,'no re-prepare');
+});
+
+test('4D: preparation, failed prepare, retry and stop never claim active playback',async t=>{
+ const h=await app(t,3,{avplay:{manual:true}});
+ h.items()[0].focus();press(h);
+ assert.equal(h.context.__testAPI.player.snapshot().state,'PREPARING');
+ assert(!h.items()[0].classList.contains('now-playing-entry'));
+ assert.match(h.el('overlay-playing').textContent,/^Wiedergabe wird vorbereitet:/);
+ press(h);await h.settle();
+ const opened=opens(h);h.key(40);h.up(40);assert.equal(opens(h),opened,'overlay focus never retunes');
+ h.native.complete('PLAYER_ERROR_NOT_SUPPORTED_FORMAT');
+ assert.equal(h.context.__testAPI.player.snapshot().state,'ERROR');
+ assert.match(h.el('overlay-playing').textContent,/^Wiedergabe fehlgeschlagen:/);
+ assert(!h.items()[0].classList.contains('now-playing-entry'));
+ assert(!h.el('playback-error-message').textContent.includes('streamx-test.invalid'));
+ h.el('dismiss-error').click();
+ const row=h.el('overlay-items').children.find(b=>b.streamxRecord&&b.streamxRecord.name==='Fictional 0');
+ h.context.__testAPI.playback.start(row.streamxRecord,{type:'live',groupId:row.streamxRecord.groupId,catalogId:row.streamxRecord.catalogId});
+ assert.equal(h.context.__testAPI.player.snapshot().state,'PREPARING');
+ h.native.complete();assert.equal(h.el('overlay-playing').textContent,'Läuft: Fictional 0');
+ assert(h.items()[0].classList.contains('now-playing-entry'));
+ h.context.__testAPI.player.pause();assert.equal(h.el('overlay-playing').textContent,'Pausiert: Fictional 0');
+ assert(!h.items()[0].classList.contains('now-playing-entry'));
+ h.context.__testAPI.player.play();assert.equal(h.el('overlay-playing').textContent,'Läuft: Fictional 0');
+ h.context.__testAPI.player.stop();assert.equal(h.el('overlay-playing').textContent,'');
+ assert(!h.items()[0].classList.contains('now-playing-entry'));
+});
+
+test('4D: retired prepare callbacks cannot claim playback for a newer choice or after stop',async t=>{
+ const h=await app(t,3,{avplay:{manual:true}});
+ h.items()[0].focus();press(h);const stale=h.native.callbacks[0];
+ const next=h.items()[1].streamxRecord;
+ h.context.__testAPI.playback.start(next,{type:'live',groupId:next.groupId,catalogId:next.catalogId});
+ assert.equal(h.context.__testAPI.player.snapshot().state,'RETIRING');
+ assert(!h.items()[1].classList.contains('now-playing-entry'));
+ h.native.complete();assert.equal(h.context.__testAPI.player.snapshot().state,'PREPARING');
+ stale.fail('PLAYER_ERROR_NOT_SUPPORTED_FORMAT');
+ assert.equal(h.context.__testAPI.player.snapshot().state,'PREPARING');
+ h.native.complete();assert.equal(h.el('overlay-playing').textContent,'Läuft: Fictional 1');
+ h.context.__testAPI.player.stop();stale.ok();
+ assert.equal(h.context.__testAPI.player.snapshot().state,'IDLE');
+ assert.equal(h.el('overlay-playing').textContent,'');
+});
+
+test('4D: network retry yields to a deliberate new source and background cannot claim playback',async t=>{
+ const h=await app(t,3,{avplay:{manual:true}});
+ h.items()[0].focus();press(h);h.native.complete();
+ const oldListener=h.native.listener;
+ h.native.error('PLAYER_ERROR_CONNECTION_FAILED');
+ assert.equal(h.context.__testAPI.player.snapshot().state,'RETRY_WAIT');
+ assert.match(h.el('overlay-playing').textContent,/^Verbindung wird erneut aufgebaut:/);
+ assert(!h.items()[0].classList.contains('now-playing-entry'));
+ const next=h.items()[1].streamxRecord;
+ h.context.__testAPI.playback.start(next,{type:'live',groupId:next.groupId,catalogId:next.catalogId});
+ assert.equal(h.context.__testAPI.player.snapshot().state,'PREPARING');
+ oldListener.onerror('PLAYER_ERROR_NOT_SUPPORTED_FORMAT');
+ h.native.complete();assert.equal(h.el('overlay-playing').textContent,'Läuft: Fictional 1');
+ h.context.__testAPI.player.suspend();
+ assert.equal(h.context.__testAPI.player.snapshot().state,'SUSPENDED');
+ assert(!h.el('overlay-playing').textContent.startsWith('Läuft:'));
+ assert(!h.items()[1].classList.contains('now-playing-entry'));
 });
