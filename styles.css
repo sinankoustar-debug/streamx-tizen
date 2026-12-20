@@ -901,7 +901,8 @@ button:focus,input:focus,#metrics-panel:focus {
 .settings-screen .settings-field { margin-right:16px }
 .settings-screen .settings-field .field-proxy { min-height:56px;text-align:left }
 .settings-screen .settings-row>.field-proxy { min-height:56px;text-align:left }
-.settings-screen #storage-status { white-space:normal;word-wrap:break-word }
+.settings-screen #storage-status { white-space:pre-line;word-wrap:break-word }
+.settings-screen #storage-status:focus { outline:4px solid #54e0bd;outline-offset:3px }
 .settings-screen #about-platform { word-wrap:break-word }
 .settings-screen #metrics-panel { max-height:40vh }
 .settings-screen .reset-dialog { max-width:900px }

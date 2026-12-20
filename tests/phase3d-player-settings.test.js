@@ -19,7 +19,7 @@ async function app(t,options={}){
  t.after(()=>h.close());if(!options.noSettle)await h.settle();h.logs=logs;return h;
 }
 function openSettings(h){if(h.el('settings').classList.contains('hidden'))h.pointer(h.el('settings-btn'));assert(!h.el('settings').classList.contains('hidden'));}
-function edit(h,id,value){h.el(id+'-focus').focus();h.advance(1300);h.el(id+'-focus').click();assert.equal(h.document.activeElement,h.el(id));if(value!==undefined)h.el(id).value=value;}
+function edit(h,id,value){const category=id==='playlist-url'?'playlist':'xtream';h.el('settings').querySelector('[data-settings-category="'+category+'"]').click();h.el(id+'-focus').focus();h.advance(1300);h.el(id+'-focus').click();assert.equal(h.document.activeElement,h.el(id));if(value!==undefined)h.el(id).value=value;}
 function commit(h,id,value){edit(h,id,value);press(h,13);h.advance(1300);}
 const editing=h=>IDS.filter(id=>!h.el(id).classList.contains('hidden'));
 function leakFree(h,...secrets){
@@ -128,10 +128,10 @@ test('3D: close, background, pagehide, reset dialog and Connect start interrupt 
  interrupted('close',()=>h.el('close-settings').click());openSettings(h);
  interrupted('visibility hidden',()=>{h.document.hidden=true;for(const l of h.document.listeners.filter(l=>l.type==='visibilitychange'))l.fn({type:'visibilitychange'});h.document.hidden=false;});
  interrupted('pagehide',()=>{for(const l of h.document.listeners.filter(l=>l.type==='pagehide'))l.fn({type:'pagehide'});});
- interrupted('reset dialog',()=>h.el('catalog-reset').click());assert.equal(h.document.activeElement.id,'reset-no');press(h,13);
+ interrupted('reset dialog',()=>{h.el('settings').querySelector('[data-settings-category="storage"]').click();h.el('catalog-reset').click();});assert.equal(h.document.activeElement.id,'reset-no');press(h,13);
  h.advance(1300);let release;h.respond(()=>new Promise(r=>{release=r;}));
  interrupted('Connect start',()=>h.el('load-xtream').click());assert(!h.document.activeElement.disabled);await h.settle();
- edit(h,'xtream-user','unrelated-'+SENTINEL);h.el('load-playlist').click();await until(()=>release);
+ edit(h,'xtream-user','unrelated-'+SENTINEL);h.el('load-playlist').listeners.find(l=>l.type==='click').fn();await until(()=>release);
  assert.deepEqual(editing(h),['xtream-user'],'a playlist sync does not discard an unrelated Xtream draft');assert.equal(h.document.activeElement,h.el('xtream-user'));
  press(h,65385);assert.equal(h.el('xtream-user').value,'stable-'+SENTINEL);release({ok:false,text:async()=>''});await h.settle();leakFree(h,'unrelated-');
 });

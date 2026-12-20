@@ -179,9 +179,32 @@ async function run(w,h){
   const categoryIds=['playlist','xtream','storage','about'];for(const category of categoryIds){await settingsCategory(category);
     const state=await evaluate(function(name){var button=document.querySelector('[data-settings-category="'+name+'"]'),panel=document.querySelector('[data-settings-panel="'+name+'"]'),r=panel.getBoundingClientRect(),scroll=document.querySelector('.settings-scroll').getBoundingClientRect(),b=button.getBoundingClientRect(),screen=document.getElementById('settings').getBoundingClientRect();
       return {pressed:button.getAttribute('aria-pressed'),active:button.classList.contains('active'),panel:!panel.classList.contains('hidden'),inside:r.width>0&&r.left>=scroll.left-1&&r.right<=scroll.right+1,visible:b.width>0&&b.left>=screen.left-1&&b.right<=screen.right+1,outline:getComputedStyle(button).outlineStyle+' '+getComputedStyle(button).outlineWidth};},category);
-    assert.equal(state.pressed,'true','SETTINGS_PRESSED '+category+' '+JSON.stringify(state));assert(state.active&&state.panel&&state.inside&&state.visible,'SETTINGS_CATEGORY '+category+' '+JSON.stringify(state));}
+    assert.equal(state.pressed,'true','SETTINGS_PRESSED '+category+' '+JSON.stringify(state));assert(state.active&&state.panel&&state.inside&&state.visible,'SETTINGS_CATEGORY '+category+' '+JSON.stringify(state));
+    const clipped=await evaluate(function(){return Array.prototype.filter.call(document.querySelectorAll('#settings button'),function(b){return b.offsetWidth&&b.scrollWidth>b.clientWidth;}).map(function(b){return {id:b.id,text:b.textContent,width:b.clientWidth,scroll:b.scrollWidth};});});
+    assert.deepEqual(clipped,[],'SETTINGS_BUTTON_LABELS '+category+' '+JSON.stringify(clipped));}
   evidence.about=await evaluate(function(){var version=document.getElementById('about-version'),platform=document.getElementById('about-platform');return {version:version.textContent,platform:platform.textContent,platformFits:platform.scrollWidth<=platform.clientWidth,versionBounds:version.getBoundingClientRect().width>0,platformBounds:platform.getBoundingClientRect().width>0};});
   assert(/^Version: /.test(evidence.about.version)&&/^Plattform: /.test(evidence.about.platform)&&evidence.about.platformFits&&evidence.about.versionBounds&&evidence.about.platformBounds,'ABOUT_RUNTIME_METADATA '+JSON.stringify(evidence.about));
+  // Select and reopen every panel through the remote, keeping the VOD return context.
+  let selected=3;
+  for(let target=0;target<categoryIds.length;target++){
+   while(selected>target){await key(38,'ArrowUp');selected--;}
+   while(selected<target){await key(40,'ArrowDown');selected++;}
+   await key(13,'Enter');await key(10009,'Escape');await frame();assert.equal(await active(),'vod-settings','SETTINGS_CATEGORY_RETURN '+categoryIds[target]);
+   await key(13,'Enter');await frame();
+   const focus=await evaluate(function(){var a=document.activeElement,s=document.getElementById('settings'),r=a.getBoundingClientRect();return {inside:s.contains(a),visible:r.width>0&&r.height>0&&getComputedStyle(a).visibility==='visible',id:a.id,category:a.getAttribute('data-settings-category')};});
+   assert(focus.inside&&focus.visible,'REOPEN_SETTINGS_FOCUS '+categoryIds[target]+' '+JSON.stringify(focus));
+   if(target!==3)await key(37,'ArrowLeft');
+   assert.equal(await evaluate(function(){return document.activeElement.getAttribute('data-settings-category');}),categoryIds[target],'SETTINGS_LEFT_CATEGORY');
+   await key(39,'ArrowRight');
+   if(target!==3){assert.notEqual(await evaluate(function(){return document.activeElement.getAttribute('data-settings-category');}),categoryIds[target],'SETTINGS_RIGHT_PANEL');await key(37,'ArrowLeft');}
+   else assert.equal(await active(),'close-settings','EMPTY_PANEL_CLOSE_FALLBACK');
+   if(target===3)await key(37,'ArrowLeft');
+  }
+  await key(38,'ArrowUp');await key(38,'ArrowUp');await key(13,'Enter');
+  await evaluate(function(){Array.prototype.forEach.call(document.querySelectorAll('[data-settings-panel="xtream"] button'),function(b){b.disabled=true;});});
+  await key(10009,'Escape');await key(13,'Enter');await frame();
+  assert.equal(await evaluate(function(){return document.activeElement.getAttribute('data-settings-category');}),'xtream','DISABLED_PANEL_CATEGORY_FALLBACK');
+  await evaluate(function(){Array.prototype.forEach.call(document.querySelectorAll('[data-settings-panel="xtream"] button'),function(b){b.disabled=false;});});
   await settingsCategory('xtream');await evaluate(function(){document.getElementById('close-settings').focus();});
   const walk=[];for(let i=0;i<7;i++){const m=await evaluate(function(inside){inside=eval('('+inside+')');var a=document.activeElement,s=document.getElementById('settings').getBoundingClientRect(),r=a.getBoundingClientRect(),cs=getComputedStyle(a);
     return {id:a.id,visible:r.width>0&&r.top>=s.top-1&&r.bottom<=s.bottom+1&&r.left>=s.left-0.5&&r.right<=s.right+0.5,outline:cs.outlineStyle+' '+cs.outlineWidth};},inside.toString());
@@ -196,7 +219,14 @@ async function run(w,h){
   assert(evidence.storage.text.length>0&&!evidence.storage.duplicate,'DIAGNOSTIC_SINGLE_PRESENTATION '+JSON.stringify(evidence.storage));
   await evaluate(function(){var repo=window.__p3d.repository;window.__storageInfo=repo.storageInfo;repo.storageInfo=function(callback){callback(null,{complete:false,status:'deadline',generations:1,entries:19,groups:3,bytes:2048});return {cancel:function(){}};};document.getElementById('storage-info').focus();});await key(13,'Enter');
   evidence.partialStorage=await evaluate(function(){var repo=window.__p3d.repository;repo.storageInfo=window.__storageInfo;return document.getElementById('storage-status').textContent;});
-  assert(/gezählte Einträge: 19/.test(evidence.partialStorage)&&/unvollständig: Zeitlimit/.test(evidence.partialStorage),'PARTIAL_DIAGNOSTIC '+evidence.partialStorage);
+  assert(/Gezählte Einträge: 19/.test(evidence.partialStorage)&&/unvollständig: Zeitlimit/.test(evidence.partialStorage),'PARTIAL_DIAGNOSTIC '+evidence.partialStorage);
+  assert(/\nGenerationen:/.test(evidence.partialStorage)&&/\nLogische Größe/.test(evidence.partialStorage)&&/\nLetzte Speicheroperation:/.test(evidence.partialStorage)&&/\nFehler:/.test(evidence.partialStorage)&&/\nNative Quote/.test(evidence.partialStorage),'DIAGNOSTIC_LABELLED_ROWS');
+  await evaluate(function(){var s=document.getElementById('storage-status');s.textContent=s.textContent.replace('Gezählte Einträge: 19','Gezählte Einträge: '+Array(401).join('1234567890'));document.getElementById('metrics-btn').focus();});
+  await key(40,'ArrowDown');assert.equal(await active(),'storage-status','DIAGNOSTIC_KEYBOARD_REACHABLE');
+  for(let i=0;i<20;i++)await key(40,'ArrowDown');
+  const diagnostic=await evaluate(function(){var s=document.getElementById('storage-status'),box=document.querySelector('.settings-scroll'),r=s.getBoundingClientRect(),b=box.getBoundingClientRect();return {bottomVisible:r.bottom<=b.bottom+1,noOverflow:s.scrollWidth<=s.clientWidth&&box.scrollWidth<=box.clientWidth,scrollTop:box.scrollTop};});
+  assert(diagnostic.bottomVisible&&diagnostic.noOverflow&&diagnostic.scrollTop>0,'DIAGNOSTIC_SCROLL_AND_WRAP '+JSON.stringify(diagnostic));
+  await key(10009,'Escape');assert.equal(await active(),'storage-info','DIAGNOSTIC_BACK_FOCUS');
   await evaluate(function(){document.getElementById('metrics-btn').focus();});await key(13,'Enter');await frame();
   evidence.metrics=await evaluate(function(inside){inside=eval('('+inside+')');var m=document.getElementById('metrics-panel');m.focus();return {shown:m.offsetHeight>0,visible:inside('metrics-panel','settings'),height:m.getBoundingClientRect().height};},inside.toString());
   assert(evidence.metrics.shown&&evidence.metrics.visible,'METRICS_VISIBLE');await key(10009,'Escape');
@@ -231,8 +261,10 @@ async function run(w,h){
   // 6. Dialogs: reset confirmation inside settings, then resume/error/operation dialogs fit and focus visibly.
   await settingsCategory('storage');await evaluate(function(){document.getElementById('catalog-reset').focus();});await key(13,'Enter');await frame();
   evidence.reset=await evaluate(function(inside){inside=eval('('+inside+')');return {no:inside('reset-no','settings'),yes:inside('reset-yes','settings'),active:document.activeElement.id};},inside.toString());
-  assert(evidence.reset.no&&evidence.reset.yes&&evidence.reset.active==='reset-no','RESET_DIALOG');await shot('reset-dialog');await key(10009,'Escape');
+  assert(evidence.reset.no&&evidence.reset.yes&&evidence.reset.active==='reset-no','RESET_DIALOG');await shot('reset-dialog');await key(39,'ArrowRight');assert.equal(await active(),'reset-yes','RESET_MODAL_PRIORITY');await key(37,'ArrowLeft');assert.equal(await active(),'reset-no','RESET_MODAL_CANCEL_PRIORITY');await key(10009,'Escape');
   assert.equal(await evaluate(function(){return document.getElementById('reset-dialog').classList.contains('hidden');}),true,'RESET_DISMISSED');
+  await evaluate(function(){document.getElementById('playback-error').classList.remove('hidden');document.getElementById('dismiss-error').focus();});
+  await key(10009,'Escape');await frame();assert.equal(await active(),'storage-info','ERROR_RETURN_VISIBLE_PANEL');
   for(const [modal,focus] of [['vod-resume','vod-continue'],['playback-error','dismiss-error'],['operation-dialog','operation-message']]){
    const m=await evaluate(function(modal,focus,inside){inside=eval('('+inside+')');document.getElementById('settings').classList.add('hidden');document.getElementById('app').classList.remove('settings-active');var el=document.getElementById(modal);el.classList.remove('hidden');
     if(modal==='vod-resume'){document.getElementById('vod-resume-text').textContent='Bei 0:20:00 fortsetzen?';['vod-continue','vod-restart','vod-cancel'].forEach(function(id){document.getElementById(id).tabIndex=0;});}

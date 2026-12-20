@@ -193,7 +193,7 @@ test('R8 UI shows immediate pending feedback, deduplicates and ignores results a
  assert.equal(h.el('storage-info').disabled,false);
  h.advance(1300);h.pointer(h.el('storage-info'));assert.equal(callbacks.length,1);assert.match(h.el('storage-status').textContent,/noch ermittelt/);
  const value=await new Promise(resolve=>original((e,v)=>resolve(v)));
- callbacks[0](null,value);assert.match(h.el('storage-status').textContent,/Generationen: 1 \/ gezählte Einträge: 200/);
+ callbacks[0](null,value);assert.match(h.el('storage-status').textContent,/Gezählte Einträge: 200\nGenerationen: 1 \/ Gruppen:/);
  h.advance(1300);h.pointer(h.el('storage-info'));assert.equal(callbacks.length,2);
  h.el('close-settings').click();assert(h.el('settings').classList.contains('hidden'));
  const statusBefore=h.el('storage-status').textContent;callbacks[1](null,value);
@@ -208,6 +208,14 @@ test('UI storage-info deadline produces bounded feedback when no callback arrive
  try{h.advance(1300);h.pointer(h.el('storage-info'));assert.match(h.el('storage-status').textContent,/werden ermittelt/);t.mock.timers.tick(25000);}
  finally{t.mock.timers.reset();h.repo.storageInfo=original;}
  assert.match(h.el('storage-status').textContent,/Zeitlimit erreicht/);
+});
+test('UI storage-info failure presents a single labelled diagnostic',async t=>{
+ const {db}=await seed(t,20),h=harness({db});t.after(()=>h.close());await h.settle();
+ h.pointer(h.el('settings-btn'));h.el('settings').querySelector('[data-settings-category="storage"]').click();
+ const original=h.repo.storageInfo;h.repo.storageInfo=fn=>{fn({code:'REPO_READ_FAILED'});return {cancel(){}};};
+ h.advance(1300);h.pointer(h.el('storage-info'));
+ const text=h.el('storage-status').textContent;assert.match(text,/fehlgeschlagen \(REPO_READ_FAILED\)\nLetzte Speicheroperation:/);assert.match(text,/\nFehlerphase:/);assert.match(text,/\nNative Quote/);assert.notEqual(h.el('settings-status').textContent,text);
+ h.repo.storageInfo=original;
 });
 
 test('UI quota text no longer claims measured free space and shows safe detail only',async t=>{
@@ -363,7 +371,7 @@ async function lateReset(t,commit){
  const {db,h,held,arm}=await lateHarness(t,'reset');
  const reset=h.repo.resetCatalog;h.repo.resetCatalog=function(cb){arm(true);if(!commit)db.onRequest=i=>i.method==='clear'&&i.store==='catalogEntries'?'UnknownError':null;return reset.call(this,cb);};
  h.repo.close();
- h.pointer(h.el('catalog-reset'));h.el('reset-yes').click();
+ h.el('settings').querySelector('[data-settings-category="storage"]').click();h.pointer(h.el('catalog-reset'));h.el('reset-yes').click();
  await until(()=>(commit?held.complete:held.abort)&&/unbestätigt/.test(h.el('settings-status').textContent));
  arm(false);db.onRequest=null;h.repo.resetCatalog=reset;
  // Possibly deleted rows are never presented as available while uncertain.
