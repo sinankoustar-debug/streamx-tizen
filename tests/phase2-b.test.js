@@ -69,6 +69,60 @@ test('Phase 5B remote: settings arrows follow visible rows without activating ac
  user.disabled=true;press(h,39);assert.equal(h.document.activeElement,pass);press(h,37);assert.equal(h.document.activeElement,host);press(h,37);assert.equal(h.document.activeElement,category);
  assert.equal(activations,0);assert.equal(api.remote.context(),'settings');
 });
+test('Phase 5C remote: rail focus selects exactly one panel without activating actions',async t=>{
+ const h=await app(t),categories=Array.from(h.document.querySelectorAll('[data-settings-category]')),panels=Array.from(h.document.querySelectorAll('[data-settings-panel]'));
+ h.el('settings-btn').focus();press(h);
+ let activations=0;h.document.querySelectorAll('button').forEach(button=>button.addEventListener('click',()=>activations++));
+ function selected(name){
+  assert.equal(h.document.activeElement,categories[['playlist','xtream','storage','about'].indexOf(name)]);
+  assert.deepEqual(panels.filter(panel=>!panel.classList.contains('hidden')).map(panel=>panel.getAttribute('data-settings-panel')),[name]);
+  assert.equal(categories.filter(button=>button.getAttribute('aria-pressed')==='true').length,1);
+  assert.equal(categories.find(button=>button.getAttribute('aria-pressed')==='true').getAttribute('data-settings-category'),name);
+ }
+ categories[0].focus();selected('playlist');
+ h.key(40);h.up(40);selected('xtream');
+ h.key(40);h.key(40,{repeat:true});h.key(40,{repeat:true});h.key(40,{repeat:true});h.up(40);selected('about');
+ press(h,39);assert.equal(h.document.activeElement,h.el('close-settings'),'empty About panel has a Right return target');
+ press(h,37);selected('about');
+ categories[1].focus();selected('xtream');press(h,39);assert.equal(h.document.activeElement,h.el('xtream-host-focus'));
+ press(h,37);selected('xtream');
+ assert.equal(activations,0);assert.equal(h.native.calls.filter(call=>call==='open').length,0);
+});
+test('Phase 5C remote: late diagnostics stay scoped and do not steal category focus',async t=>{
+ const h=await app(t),categories=h.document.querySelectorAll('[data-settings-category]'),panels=h.document.querySelectorAll('[data-settings-panel]');
+ h.el('settings-btn').focus();press(h);categories[2].focus();
+ let complete;h.repo.storageInfo=callback=>{complete=callback;return{cancel(){}};};
+ h.el('storage-info').focus();press(h);
+ assert.equal(typeof complete,'function');
+ press(h,37);assert.equal(h.document.activeElement,categories[2]);
+ press(h,40);assert.equal(h.document.activeElement,categories[3]);
+ complete(null,{complete:false,status:'deadline',generations:1,entries:19,groups:3,bytes:2048});
+ assert.equal(h.document.activeElement,categories[3]);
+ assert.deepEqual(Array.from(panels).filter(panel=>!panel.classList.contains('hidden')).map(panel=>panel.getAttribute('data-settings-panel')),['about']);
+ assert(h.el('storage-status').textContent.includes('Gezählte Einträge: 19'));
+ press(h,38);assert.equal(h.document.activeElement,categories[2]);
+ assert.deepEqual(Array.from(panels).filter(panel=>!panel.classList.contains('hidden')).map(panel=>panel.getAttribute('data-settings-panel')),['storage']);
+ assert(h.el('storage-status').textContent.includes('unvollständig: Zeitlimit'));
+});
+test('Phase 5C remote: settings close and reopen during sync preserve the operation lock',async t=>{
+ const h=await app(t);h.el('settings-btn').focus();press(h);
+ let release;h.respond(()=>new Promise(resolve=>{release=resolve;}));
+ h.el('load-playlist').focus();press(h);
+ await until(()=>typeof release==='function');
+ assert(h.el('load-playlist').disabled);assert(!h.el('settings-cancel').disabled);
+ const resets=h.calls.methods.resetCatalog||0;
+ h.el('settings').querySelector('[data-settings-category="storage"]').focus();
+ h.el('catalog-reset').click();h.el('reset-yes').click();
+ assert.equal(h.calls.methods.resetCatalog||0,resets,'synthetic confirmation during sync cannot reset the host catalog');
+ press(h,10009);assert(h.el('settings').classList.contains('hidden'));
+ assert.equal(h.calls.methods.sync,1,'closing settings does not cancel sync');
+ h.el('settings-btn').focus();press(h);
+ assert(!h.el('settings').classList.contains('hidden'));assert(!h.document.activeElement.disabled);
+ release({ok:true,text:async()=>'#EXTM3U\n#EXTINF:-1 group-title="Synthetic",Fictional Replacement\nhttps://streamx-test.invalid/replacement.ts'});
+ await h.settle();
+ assert.equal(h.calls.methods.resetCatalog||0,resets);assert.equal(h.state.catalog.count,1);
+ assert(!h.el('settings').classList.contains('hidden'));assert(!h.document.activeElement.disabled);
+});
 test('Phase 5B remote: resume dialog arrows only move among enabled actions',async t=>{
  const h=await app(t);h.state.local=false;h.state.view='movies';h.state.entries=[{stableId:'fictional:resume',url:'https://streamx-test.invalid/film',type:'movies',name:'Fictional Film',group:'Fiction'}];
  h.context.__testAPI.render();const record=h.items()[0].streamxRecord;h.context.__testAPI.resumeHistory.save(record,30000,120000);h.items()[0].focus();press(h);h.advance(1300);press(h);
