@@ -83,6 +83,8 @@ jobs:
       - name: Regress Phase 5A stale Series ownership and bounded recovery
         run: |
           node --test --test-name-pattern='obsolete catalog preparation|guarded identity lookups|superseding an asynchronously sorted|superseded episode lookup|DOM: (current stale|one stale recovery|persistent current stale|stale read cannot retry|opening Settings during stale validation|repeated stale progressive|real read failure|late first title read|obsolete title preparation)' tests/series-progressive.test.js
+      - name: Regress Phase 5B remote row navigation
+        run: node --test --test-name-pattern='Phase 5B remote|P2B remote' tests/phase2-b.test.js
       - name: Test playback resume races and nonseekable source intent
         run: node --test --test-name-pattern='nonseekable Resume|pending Resume seek cannot|completion during pending seek|Stop after completion' tests/playback-session.test.js
       - name: Test isolated AVPlay lab models (no TV evidence)
