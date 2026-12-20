@@ -99,7 +99,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
    // episodes. Retain one scoped numeric index and one bounded title result list.
    var list=season?season.rows:selected?selected.seasons:filtered(data,search,groupKey);
    function pageRows(){
-    if(serial!==requestSerial)return;
+    if(serial!==requestSerial){cb({code:'REPO_STALE_PAGE'});return;}
     var anchor=back?request.anchorSequence:request.afterSequence;
    if(anchor===undefined||anchor===null)anchor=back?list.length:-1;
    var last=back?Math.max(0,Math.min(list.length,anchor)):Math.min(list.length,anchor+101),first=back?Math.max(0,last-100):Math.max(0,anchor+1),slice=list.slice(first,last),seq=[],covers=[];

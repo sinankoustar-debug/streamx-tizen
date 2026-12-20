@@ -1,7 +1,7 @@
 'use strict';
 // Issue #30: progressive Series title pages. Host models only; no TV evidence.
 const test=require('node:test'),assert=require('node:assert/strict');
-const Series=require('../js/series-browser'),Repo=require('../js/catalog-repository');
+const Series=require('../js/series-browser'),Repo=require('../js/catalog-repository'),Browser=require('../js/catalog-browser');
 const {model}=require('./helpers/idb-model'),{harness,until}=require('./helpers/app-model');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const call=(o,name,...args)=>new Promise((resolve,reject)=>o[name](...args,(e,p)=>e?reject(e):resolve(p)));
@@ -27,6 +27,31 @@ function auto(records){let queries=0;return {queries:()=>queries,source:{query(o
 function settleState(promise){let state={done:false};promise.then(v=>{state={done:true,value:v};},e=>{state={done:true,error:e};});return ()=>state;}
 const request=(extra={})=>({catalogId:ID,type:'series',groupId:'g',search:'',afterSequence:-1,...extra});
 async function traverse(view,base){const pages=[];let p=await call(view,'query',base);pages.push(p);while(!p.done){p=await call(view,'query',{...base,afterSequence:p.afterSequence});pages.push(p);}return pages;}
+
+test('obsolete catalog preparation cannot start a later Series query',()=>{
+ let active=true,release,queries=0,result;
+ const source={getGroups(o,cb){release=cb;},query(){queries++;}};
+ Browser.load(source,{type:'series',catalogId:ID,preferFirst:true,current:()=>active},e=>{result=e;});
+ active=false;release(null,{items:[{id:'g',name:'Group',firstSequence:0}]});
+ assert.equal(result.code,'REPO_STALE_PAGE');assert.equal(queries,0);
+});
+
+test('superseding an asynchronously sorted episode page settles the old request once',async t=>{
+ const records=Array.from({length:3000},(_,i)=>rec('Fiction S01E'+String(3000-i).padStart(4,'0'),i));
+ const a=auto(records),timers=[],view=Series.create({source:a.source,setTimeout:fn=>{timers.push(fn);return timers.length;},clearTimeout:()=>{}});
+ t.after(()=>view.reset());
+ const first=settleState(call(view,'query',request()));
+ while(!first().done){await tick();while(timers.length)timers.shift()();}
+ while(view.stats().building){await tick();while(timers.length)timers.shift()();}
+ view.open(first().value.items[0]);
+ const seasons=await call(view,'query',request());view.open(seasons.items[0]);
+ let calls=0,error;
+ view.query(request(),e=>{calls++;error=e;});
+ assert(timers.length,'episode sorting must yield');
+ view.detach();
+ while(timers.length)timers.shift()();
+ assert.equal(calls,1);assert.equal(error.code,'REPO_STALE_PAGE');
+});
 
 test('first title page is published from the running scan, provisional, and the completed stream equals the full index',async t=>{
  const records=interleaved(300,10),m=manual(records),view=Series.create({source:m.source});t.after(()=>view.reset());
@@ -164,6 +189,67 @@ function gateIndex(h,pass){const ds=h.context.__testAPI.source(),orig=ds.queryUn
  return {held,resume(){holding=false;held.splice(0).forEach(x=>orig.call(ds,x.o,x.cb));},fail(code){holding=false;held.splice(0).forEach(x=>x.cb({code}));},restore(){ds.queryUncached=orig;}};}
 const api=h=>h.context.__testAPI,rows=h=>api(h).view().rows,building=h=>api(h).seriesView.stats().building;
 async function provisional(h,g){await until(()=>g.held.length===1&&h.el('item-count').textContent.includes('vorläufig'),20000);await h.settle();}
+
+test('DOM: current stale read retries once without replacing an unrelated status',async t=>{
+ const h=await seedApp(t,['Alpha S01E01','Beta S01E01','Beta S02E01']),ds=api(h).seriesView,original=ds.getGroups;
+ let attempts=0;ds.getGroups=function(o,cb){if(o.type==='series'&&attempts++===0)return cb({code:'REPO_STALE_PAGE'});return original.call(ds,o,cb);};
+ t.after(()=>{ds.getGroups=original;});
+ h.el('settings-status').textContent='Unresolved storage warning';h.el('sync-status').textContent='Unresolved storage warning';
+ const syncs=h.calls.methods.sync||0,opens=h.native.calls.filter(x=>x==='open').length;
+ api(h).setView('series');await h.settle();
+ assert.deepEqual(Array.from(rows(h),x=>x.name),['Alpha','Beta']);assert(attempts>=2);
+ assert.equal(h.el('settings-status').textContent,'Unresolved storage warning');assert.equal(h.el('sync-status').textContent,'Unresolved storage warning');
+ assert.equal(h.calls.methods.sync||0,syncs);assert.equal(h.native.calls.filter(x=>x==='open').length,opens);
+});
+
+test('DOM: persistent current stale read stops and offers an explicit retry',async t=>{
+ const h=await seedApp(t,['Alpha S01E01']),ds=api(h).seriesView,original=ds.getGroups;
+ let attempts=0;ds.getGroups=function(o,cb){if(o.type==='series'){attempts++;return cb({code:'REPO_STALE_PAGE'});}return original.call(ds,o,cb);};
+ t.after(()=>{ds.getGroups=original;});
+ api(h).setView('series');await h.settle();
+ assert.equal(attempts,2);assert(!h.el('view-retry').classList.contains('hidden'));
+ ds.getGroups=original;h.el('view-retry').click();await h.settle();
+ assert.deepEqual(Array.from(rows(h),x=>x.name),['Alpha']);assert(h.el('view-retry').classList.contains('hidden'));
+});
+
+test('DOM: repeated stale progressive scans stop after one restart and require retry',async t=>{
+ const h=await seedApp(t,names(150,4)),ds=api(h).source(),original=ds.queryUncached;
+ let reads=0;
+ ds.queryUncached=function(o,cb){if(o.type==='series'&&o.limit===250){reads++;if(o.afterSequence>=0)return setTimeout(()=>cb({code:'REPO_STALE_PAGE'}),0);}return original.call(ds,o,cb);};
+ t.after(()=>{ds.queryUncached=original;});
+ api(h).setView('series');await until(()=>!h.el('view-retry').classList.contains('hidden'),20000);await h.settle();
+ assert.equal(reads,4);assert.equal(api(h).view(),null);
+ ds.queryUncached=original;h.el('view-retry').click();await h.settle();
+ assert.equal(rows(h).length,100);assert(h.el('view-retry').classList.contains('hidden'));
+});
+
+test('DOM: real read failure remains visible and does not retry automatically',async t=>{
+ const h=await seedApp(t,['Alpha S01E01']),ds=api(h).seriesView,original=ds.getGroups;
+ let attempts=0;ds.getGroups=function(o,cb){attempts++;cb({code:'REPO_READ_FAILED'});};
+ t.after(()=>{ds.getGroups=original;});
+ api(h).setView('series');await h.settle();
+ assert.equal(attempts,1);assert(!h.el('view-retry').classList.contains('hidden'));
+ assert(h.el('settings-status').textContent.includes('REPO_READ_FAILED'));
+ ds.getGroups=original;h.el('view-retry').click();await h.settle();
+ assert.deepEqual(Array.from(rows(h),x=>x.name),['Alpha']);
+});
+
+test('DOM: late first title read cannot replace second title hierarchy or its Back focus',async t=>{
+ const h=await seedApp(t,['Alpha S01E01','Beta S01E01','Beta S02E01']),view=api(h).seriesView,original=view.getGroups;
+ api(h).setView('series');await h.settle();
+ let release;view.getGroups=function(o,cb){if(!release){release=()=>original.call(view,o,cb);return;}return original.call(view,o,cb);};
+ t.after(()=>{view.getGroups=original;});
+ h.items()[0].focus();h.key(13);h.up(13);await until(()=>release);
+ h.key(10009);h.up(10009);release();await h.settle();
+ assert.equal(h.el('view-title').textContent,'Serien');assert.equal(h.document.activeElement.streamxRecord.name,'Alpha');
+ h.items()[1].focus();h.key(13);h.up(13);await h.settle();
+ assert.equal(h.el('view-title').textContent,'Staffeln');assert.deepEqual(Array.from(rows(h),x=>x.name),['Staffel 1','Staffel 2']);
+ h.items()[1].focus();h.key(13);h.up(13);await h.settle();
+ assert.deepEqual(Array.from(rows(h),x=>x.name),['Beta S02E01']);
+ h.key(10009);h.up(10009);await h.settle();assert.equal(h.document.activeElement.streamxRecord.name,'Staffel 2');
+ h.key(10009);h.up(10009);await h.settle();assert.equal(h.document.activeElement.streamxRecord.name,'Beta');
+ assert.equal(h.native.calls.filter(x=>x==='open').length,0);
+});
 
 test('DOM: delayed index read failure after first publication with no pending request ends in an explicit incomplete state; Weiter retries and completes',async t=>{
  const h=await seedApp(t,names(150,40)),g=gateIndex(h,1);t.after(()=>g.restore());api(h).setView('series');await provisional(h,g);
