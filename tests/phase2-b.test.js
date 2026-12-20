@@ -69,6 +69,14 @@ test('Phase 5B remote: settings arrows follow visible rows without activating ac
  user.disabled=true;press(h,39);assert.equal(h.document.activeElement,pass);press(h,37);assert.equal(h.document.activeElement,host);press(h,37);assert.equal(h.document.activeElement,category);
  assert.equal(activations,0);assert.equal(api.remote.context(),'settings');
 });
+test('Phase 5B remote: resume dialog arrows only move among enabled actions',async t=>{
+ const h=await app(t);h.state.local=false;h.state.view='movies';h.state.entries=[{stableId:'fictional:resume',url:'https://streamx-test.invalid/film',type:'movies',name:'Fictional Film',group:'Fiction'}];
+ h.context.__testAPI.render();const record=h.items()[0].streamxRecord;h.context.__testAPI.resumeHistory.save(record,30000,120000);h.items()[0].focus();press(h);h.advance(1300);press(h);
+ assert.equal(h.context.__testAPI.remote.context(),'resume-dialog');assert.equal(h.document.activeElement.id,'vod-continue');
+ const before=h.native.calls.filter(c=>c==='open').length;
+ press(h,40);assert.equal(h.document.activeElement.id,'vod-continue');h.el('vod-restart').disabled=true;press(h,39);assert.equal(h.document.activeElement.id,'vod-cancel');press(h,39);assert.equal(h.document.activeElement.id,'vod-cancel');
+ assert.equal(h.native.calls.filter(c=>c==='open').length,before);press(h);assert.equal(h.context.__testAPI.remote.context(),'movie-detail');assert.equal(h.native.calls.filter(c=>c==='open').length,before);
+});
 test('P2B live: 150 channel steps cross repository windows without materializing group; boundaries never wrap',async t=>{
  const h=await app(t,155,1),v=h.el('video');h.items()[0].focus();press(h);const started=performance.now();for(let i=1;i<=150;i++){press(h,40);await h.settle();assert.equal(h.state.selected.sequence,i);}const old=v.src;press(h,38);await h.settle();assert.equal(h.state.selected.sequence,149);for(let i=150;i<155;i++){press(h,40);await h.settle();}assert.equal(h.state.selected.sequence,154);const end=snapshot(h);press(h,40);await h.settle();assert.deepEqual(snapshot(h),end);assert(h.el('toast').textContent.includes('Gruppenende'));assert.equal(h.state.entries.length,0);assert(h.context.__testAPI.cache().entries<=300);assert.notEqual(v.src,old);console.log('P2B_PERF '+JSON.stringify({channelSteps:156,hostRoundtripMs:+(performance.now()-started).toFixed(3),mainRows:h.items().length,overlayRows:h.context.__testAPI.playback.stats().items.nodes}));
 });
