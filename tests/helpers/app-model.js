@@ -19,6 +19,7 @@ function harness(options={}){
   if(selector==='*')return true;
   if(selector.includes(','))return selector.split(',').some(s=>matches(el,s.trim()));
   let disabled=selector.includes(':not([disabled])');selector=selector.replace(':not([disabled])','');if(disabled&&el.disabled)return false;
+  const attribute=selector.match(/^\[([^\]=]+)(?:="([^"]*)")?\]$/);if(attribute){const value=el.getAttribute(attribute[1]);return value!==null&&value!==undefined&&(attribute[2]===undefined||value===attribute[2]);}
   if(selector[0]==='#')return el.id===selector.slice(1);
   if(selector[0]==='.')return selector.slice(1).split('.').every(c=>el.classList.contains(c));
   return el.tagName===selector.toUpperCase();
