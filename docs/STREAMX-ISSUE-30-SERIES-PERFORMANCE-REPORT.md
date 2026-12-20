@@ -218,7 +218,8 @@ schema, playback, sync, or playlist changes were added.
 
 Synthetic host regressions cover delayed cancellation, a provisional title,
 different season counts and Back focus, a mismatched active generation,
-bounded retry, a real read failure, and preservation of an unrelated status.
+bounded retry, a real read failure, a late reply after a different title is
+selected, search entry/exit, and preservation of an unrelated status.
 Existing Series and navigation tests cover search entry/exit, paging and group
 changes. These are host-model results, not native IndexedDB or TV evidence.
 

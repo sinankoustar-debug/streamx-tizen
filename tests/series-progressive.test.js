@@ -274,6 +274,25 @@ test('DOM: late first title read cannot replace second title hierarchy or its Ba
  assert.equal(h.native.calls.filter(x=>x==='open').length,0);
 });
 
+test('DOM: obsolete title preparation released after a new selection cannot supersede it',async t=>{
+ const h=await seedApp(t,['Alpha S01E01','Beta S01E01','Beta S02E01']),view=api(h).seriesView,original=view.getGroups;
+ api(h).setView('series');await h.settle();
+ let release;view.getGroups=function(o,cb){if(!release){release=()=>original.call(view,o,cb);return;}return original.call(view,o,cb);};
+ t.after(()=>{view.getGroups=original;});
+ h.items()[0].focus();h.key(13);h.up(13);await until(()=>release);
+ api(h).setView('live');await h.settle();api(h).setView('series');await h.settle();
+ h.items()[1].focus();h.key(13);h.up(13);await h.settle();
+ assert.deepEqual(Array.from(rows(h),x=>x.name),['Staffel 1','Staffel 2']);
+ h.items()[1].focus();const selected=h.document.activeElement.streamxKey;
+ release();await h.settle();
+ assert.equal(h.el('view-title').textContent,'Staffeln');assert.deepEqual(Array.from(rows(h),x=>x.name),['Staffel 1','Staffel 2']);
+ assert.equal(h.document.activeElement.streamxKey,selected);
+ api(h).enterSearch();api(h).leaveSearch();await h.settle();
+ assert.equal(h.el('view-title').textContent,'Staffeln');assert.equal(h.document.activeElement.streamxKey,selected);
+ h.key(10009);h.up(10009);await h.settle();assert.equal(h.document.activeElement.streamxRecord.name,'Beta');
+ assert.equal(h.native.calls.filter(x=>x==='open').length,0);
+});
+
 test('DOM: delayed index read failure after first publication with no pending request ends in an explicit incomplete state; Weiter retries and completes',async t=>{
  const h=await seedApp(t,names(150,40)),g=gateIndex(h,1);t.after(()=>g.restore());api(h).setView('series');await provisional(h,g);
  assert.equal(rows(h).length,100);const focused=h.items()[3];focused.focus();
