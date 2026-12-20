@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div id="app">
+  <div id="app" class="area-live">
     <header class="topbar">
       <div class="brand">STREAM<span class="accent">X</span></div>
       <nav id="main-nav" class="main-nav" aria-label="Hauptnavigation">
@@ -25,16 +25,27 @@
         <div class="search-wrap"><span>Suche</span><button type="button" class="field-proxy" id="search-focus">Suche bearbeiten</button><input tabindex="-1" class="hidden" id="search" type="search" autocomplete="off" placeholder="Sender oder Medien suchen"></div>
         <button id="search-clear" class="category" aria-label="Suchbegriff löschen">Suche löschen</button>
       </div>
-      <div id="search-status" class="status" role="status" aria-live="polite"></div>
+      <div class="search-line"><span id="search-context" class="search-context hidden"></span><div id="search-status" class="status" role="status" aria-live="polite"></div></div>
       <div class="sync-line" role="status"><span id="sync-status">Lokaler Katalog wird vorbereitet</span><button id="sync-cancel" class="category hidden" disabled>Abbrechen</button><span id="last-sync" class="status"></span></div>
       <div class="tv-layout">
         <section class="sidebar" aria-label="Gruppen"><h2>Gruppen</h2><div id="search-group-highlight" class="search-group-highlight hidden" role="status" aria-live="polite"></div><div id="category-list" class="categories"></div>
           <div id="group-pages" class="catalog-pages hidden"><button id="groups-prev" class="category" disabled>Zurück</button><button id="groups-next" class="category" disabled>Weiter</button></div>
         </section>
-        <section class="channel-panel" aria-label="Sender und Medien"><div id="items" class="items"></div>
-          <div id="catalog-pages" class="catalog-pages hidden"><button id="page-prev" class="category" disabled>Zurück</button><button id="page-next" class="category" disabled>Weiter</button><span id="list-hint">Pfeile: navigieren / OK: auswählen</span><button id="series-back" class="category hidden">Serien</button></div>
+        <section class="channel-panel" aria-label="Sender und Medien"><span id="row-metric" class="row-metric" aria-hidden="true"></span><span id="poster-metric" class="row-metric poster-metric" aria-hidden="true"></span><p id="list-state" class="list-state hidden" role="status" aria-live="polite"></p><div id="items" class="items"></div>
+          <div id="catalog-pages" class="catalog-pages hidden"><button id="page-prev" class="category" disabled>Zurück</button><button id="page-next" class="category" disabled>Weiter</button><button id="view-retry" class="category hidden">Erneut versuchen</button><span id="list-hint">Pfeile: navigieren / OK: auswählen</span><button id="series-back" class="category hidden">Serien</button></div>
         </section>
+        <aside id="live-info" class="live-info" aria-label="Senderinformation"><h2>Senderinformation</h2>
+          <div id="info-candidate" class="info-card info-empty"><span id="info-candidate-label" class="info-label">Fokus</span><div class="info-head"><span id="info-logo" class="logo info-logo"></span><div class="info-copy"><p id="info-name" class="info-name">Kein Sender ausgewählt</p><p id="info-group" class="info-group"></p></div></div><p id="info-relation" class="info-relation"></p></div>
+          <div id="info-playing" class="info-card info-playing info-empty"><span class="info-label">Aktuelle Wiedergabe</span><p id="info-playing-name" class="info-name">Keine Wiedergabe</p><p id="info-playing-group" class="info-group"></p></div>
+          <p id="info-hint" class="info-hint">Pfeile: blättern</p>
+        </aside>
       </div>
+      <section id="movie-detail" class="movie-detail hidden" aria-label="Filmdetails">
+        <span id="detail-cover" class="logo detail-cover"></span>
+        <div class="detail-copy"><h2 id="detail-title"></h2><p id="detail-group"></p><p id="detail-format"></p><p id="detail-status" role="status"></p>
+          <div class="detail-actions"><button id="detail-play" class="primary">Abspielen</button><button id="detail-back" class="category">Zur Bibliothek</button></div>
+        </div>
+      </section>
     </main>
     <section id="player-panel" class="player-panel hidden" aria-label="Vollbildwiedergabe">
       <div class="video-frame"><object id="video" type="application/avplayer" tabindex="0" aria-label="Wiedergabe"></object><div id="player-placeholder" class="hidden"></div></div>
@@ -43,6 +54,7 @@
     </section>
     <section id="playback-overlay" class="playback-overlay hidden" aria-label="Wiedergabeliste">
       <div class="overlay-head"><h2 id="overlay-label">Sender</h2><button id="overlay-close" class="category">Zurück</button><button id="overlay-settings" class="category">Playlist</button></div>
+      <p id="overlay-playing" class="overlay-playing" role="status"></p>
       <div id="overlay-sender" class="overlay-list"><div id="overlay-items" class="items"></div></div>
       <div id="overlay-group" class="overlay-list hidden"><div id="overlay-groups" class="categories"></div></div>
       <div class="catalog-pages"><button id="overlay-prev" class="category" disabled>Zurück</button><button id="overlay-next" class="category" disabled>Weiter</button></div>
@@ -50,15 +62,19 @@
     </section>
     <section id="playback-info" class="playback-info hidden" aria-label="Wiedergabeinformation"><p id="playback-details"></p><p>Oben: Wiedergabesteuerung</p></section>
     <section id="vod-controls" class="vod-controls hidden" aria-label="Wiedergabesteuerung">
-      <h2 id="vod-title">Wiedergabe</h2><p id="vod-time" role="status">Position unbekannt</p>
+      <div class="vod-head"><h2 id="vod-title">Wiedergabe</h2><p id="vod-time" role="status"></p></div>
       <button id="vod-progress" class="vod-progress" role="slider" aria-label="Position: Links/Rechts spulen" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="-1"><span id="vod-fill"></span></button>
-      <div class="vod-buttons"><button id="vod-rewind" tabindex="-1">−15 s</button><button id="vod-play" tabindex="-1">Pause</button><button id="vod-forward" tabindex="-1">+15 s</button><button id="vod-audio" tabindex="-1">Audiospur</button><button id="vod-text" tabindex="-1">Untertitel</button><button id="vod-off" tabindex="-1">Untertitel aus</button><button id="vod-format" tabindex="-1">Bild: Original</button><button id="vod-menu" tabindex="-1">Zum Menü</button><button id="vod-stop" tabindex="-1">Stop</button></div>
-      <button id="vod-settings" tabindex="-1">Playlist-Einstellungen</button><p id="vod-track-status" role="status">Spurinformationen: unbekannt</p>
+      <div class="vod-buttons">
+        <div class="vod-group"><button id="vod-rewind" tabindex="-1">−15 s</button><button id="vod-play" tabindex="-1">Pause</button><button id="vod-forward" tabindex="-1">+15 s</button></div>
+        <div class="vod-group"><button id="vod-audio" tabindex="-1">Audiospur</button><button id="vod-text" tabindex="-1">Untertitel</button><button id="vod-off" tabindex="-1">Untertitel aus</button><button id="vod-format" tabindex="-1">Bild: Original</button></div>
+        <div class="vod-group vod-end"><button id="vod-menu" tabindex="-1">Zum Menü</button><button id="vod-stop" tabindex="-1">Stop</button><button id="vod-settings" tabindex="-1">Einstellungen</button></div>
+      </div>
+      <p id="vod-track-status" role="status"></p>
     </section>
-    <section id="vod-resume" class="modal hidden" role="dialog" aria-modal="true" aria-label="Film fortsetzen"><div class="dialog"><h2>Wiedergabe fortsetzen</h2><p id="vod-resume-text"></p><button id="vod-continue" tabindex="-1">Fortsetzen</button><button id="vod-restart" tabindex="-1">Von vorne starten</button><button id="vod-cancel" tabindex="-1">Abbrechen</button></div></section>
-    <div id="playback-error" class="modal hidden" role="alertdialog" aria-label="Wiedergabefehler"><div class="dialog"><p id="playback-error-message">Wiedergabe nicht möglich. Stream-Format oder Verbindung prüfen.</p><button id="dismiss-error" class="category">Zurück</button></div></div>
+    <section id="vod-resume" class="modal hidden" role="dialog" aria-modal="true" aria-label="Film fortsetzen"><div class="dialog dialog-compact"><h2>Wiedergabe fortsetzen</h2><p id="vod-resume-text"></p><div class="dialog-actions"><button id="vod-continue" class="primary" tabindex="-1">Fortsetzen</button><button id="vod-restart" tabindex="-1">Von vorne starten</button><button id="vod-cancel" tabindex="-1">Abbrechen</button></div></div></section>
+    <div id="playback-error" class="modal hidden" role="alertdialog" aria-label="Wiedergabefehler"><div class="dialog dialog-compact"><h2>Wiedergabefehler</h2><p id="playback-error-message">Wiedergabe nicht möglich. Stream-Format oder Verbindung prüfen.</p><div class="dialog-actions"><button id="dismiss-error" class="category">Zurück</button></div></div></div>
     <div id="settings" class="modal hidden">
-      <div class="dialog">
+      <div class="dialog settings-dialog">
         <div class="dialog-head">
           <div><span class="eyebrow">STREAMX EINRICHTEN</span><h2>Playlist-Einstellungen</h2></div>
           <button id="close-settings" class="icon-btn" aria-label="Einstellungen schließen">✕</button>
@@ -66,30 +82,30 @@
         <div class="settings-section">
           <h3>M3U-PLAYLIST</h3>
           <label for="playlist-url">M3U / M3U-Plus URL</label>
-          <button type="button" class="field-proxy" id="playlist-url-focus">Playlist-Adresse bearbeiten</button><input tabindex="-1" class="hidden" id="playlist-url" type="url" placeholder="https://anbieter.de/playlist.m3u" autocomplete="off">
-          <div class="dialog-actions"><button id="settings-cancel" class="category hidden" disabled>Abbrechen</button><button id="load-playlist" class="primary">Synchronisieren</button></div>
+          <div class="settings-row"><button type="button" class="field-proxy" id="playlist-url-focus">Playlist-Adresse bearbeiten</button><input tabindex="-1" class="hidden" id="playlist-url" aria-label="Playlist-URL eingeben" aria-describedby="credential-warning" type="url" placeholder="https://anbieter.de/playlist.m3u" autocomplete="off"><button id="settings-cancel" class="category hidden" disabled>Abbrechen</button><button id="load-playlist" class="primary">Synchronisieren</button></div>
         </div>
         <div class="settings-section">
           <h3>XTREAM CODES API</h3>
-          <label for="xtream-host">Server-URL (z. B. http://server:8080)</label>
-          <button type="button" class="field-proxy" id="xtream-host-focus">Serveradresse bearbeiten</button><input tabindex="-1" class="hidden" id="xtream-host" type="url" placeholder="http://server:8080" autocomplete="off">
-          <label for="xtream-user">Benutzername</label>
-          <button type="button" class="field-proxy" id="xtream-user-focus">Benutzername bearbeiten</button><input tabindex="-1" class="hidden" id="xtream-user" type="text" autocomplete="off">
-          <label for="xtream-pass">Passwort</label>
-          <button type="button" class="field-proxy" id="xtream-pass-focus">Passwort bearbeiten</button><input tabindex="-1" class="hidden" id="xtream-pass" type="password" autocomplete="off">
+          <div class="settings-row">
+            <div class="settings-field"><label for="xtream-host">Server-URL</label><button type="button" class="field-proxy" id="xtream-host-focus">Serveradresse bearbeiten</button><input tabindex="-1" class="hidden" id="xtream-host" aria-label="Xtream-Server-URL eingeben" aria-describedby="credential-warning" type="url" placeholder="http://server:8080" autocomplete="off"></div>
+            <div class="settings-field"><label for="xtream-user">Benutzername</label><button type="button" class="field-proxy" id="xtream-user-focus">Benutzername bearbeiten</button><input tabindex="-1" class="hidden" id="xtream-user" aria-label="Xtream-Benutzername eingeben" aria-describedby="credential-warning" type="text" autocomplete="off"></div>
+            <div class="settings-field"><label for="xtream-pass">Passwort</label><button type="button" class="field-proxy" id="xtream-pass-focus">Passwort bearbeiten</button><input tabindex="-1" class="hidden" id="xtream-pass" aria-label="Xtream-Passwort eingeben" aria-describedby="credential-warning" type="password" autocomplete="off"></div>
+          </div>
           <div class="dialog-actions"><button id="load-xtream" class="primary">MIT XTREAM VERBINDEN</button></div>
         </div>
-        <button id="storage-info" class="category">Speicherinformationen</button>
-        <button id="catalog-reset" class="category">Lokalen Katalog löschen</button>
-        <div id="reset-dialog" class="hidden" role="alertdialog" aria-label="Katalog löschen"><p>Alle lokal gespeicherten Kataloginhalte gehen verloren. Scheitert der Neuimport, ist kein alter Katalog verfügbar.</p><button id="reset-no">Abbrechen</button><button id="reset-yes">Katalog endgültig löschen</button></div>
-        <button id="clear-resume" class="category">Gespeicherte Filmpositionen löschen</button>
-        <button id="metrics-btn" class="category">Performance / Messwerte</button><pre id="metrics-panel" class="hidden" tabindex="0" aria-label="Performancewerte: Pfeile scrollen, OK aktualisiert, Zurück schließt"></pre>
+        <div class="settings-section">
+          <h3>SPEICHER &amp; DIAGNOSE</h3>
+          <div class="settings-row settings-actions"><button id="storage-info" class="category">Speicherinformationen</button><button id="catalog-reset" class="category">Lokalen Katalog löschen</button><button id="clear-resume" class="category">Filmpositionen löschen</button><button id="metrics-btn" class="category">Performance / Messwerte</button></div>
+          <p id="storage-status" class="status" role="status" aria-live="polite"></p>
+          <div id="reset-dialog" class="reset-dialog hidden" role="alertdialog" aria-label="Katalog löschen"><p>Alle lokal gespeicherten Kataloginhalte gehen verloren. Scheitert der Neuimport, ist kein alter Katalog verfügbar.</p><button id="reset-no">Abbrechen</button><button id="reset-yes">Katalog endgültig löschen</button></div>
+          <pre id="metrics-panel" class="hidden" tabindex="0" aria-label="Performancewerte: Pfeile scrollen, OK aktualisiert, Zurück schließt"></pre>
+        </div>
+        <p id="credential-warning" class="credential-warning hidden" role="note">Eingabe ist während der Bearbeitung sichtbar. OK/Fertig übernimmt, Zurück/Abbrechen verwirft die Änderung.</p>
         <p id="settings-status" class="status">Der Katalog startet lokal. Eine neue Adresse wird erst nach erfolgreicher Synchronisierung aktiv. Für Fortschritt und Abbruch Einstellungen schließen.</p>
       </div>
     </div>
-
     <div id="operation-dialog" class="modal hidden" role="dialog" aria-modal="true" aria-label="Katalogoperation">
-      <div class="dialog"><p id="operation-message" tabindex="0" role="status" aria-live="polite"></p></div>
+      <div class="dialog dialog-compact"><p id="operation-message" tabindex="0" role="status" aria-live="polite"></p></div>
     </div>
     <div id="toast" class="toast" role="status"></div>
   </div>

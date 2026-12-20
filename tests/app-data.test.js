@@ -99,7 +99,7 @@ test('Xtream remains functional after M3U: live/movie, series and episode playba
   app.start('https://streamx-test.invalid/list'); await app.settle();
   app.el('xtream-host').value = 'https://api.streamx-test.invalid'; app.el('xtream-user').value = 'synthetic-user'; app.el('xtream-pass').value = 'synthetic-pass'; app.el('load-xtream').click(); await app.settle();
   assert(app.el('player-panel').classList.contains('hidden'));assert.equal(app.state.catalog, null); assert.equal(app.state.entries.length, 3); app.items()[0].click(); assert(app.el('video').src.endsWith('/1.ts'));
-  app.context.__testAPI.setView('movies'); app.items()[0].click(); assert(app.el('video').src.endsWith('/2.mp4'));
-  app.context.__testAPI.setView('series'); app.items()[0].click(); await app.settle();
+  app.key(10009);app.up(10009);app.context.__testAPI.setView('movies'); app.items()[0].click();app.advance(1300);app.el('detail-play').click(); assert(app.el('video').src.endsWith('/2.mp4'));
+  app.key(10009);app.up(10009);app.context.__testAPI.setView('series'); app.items()[0].click(); await app.settle();
   app.items()[0].click(); assert(app.el('video').src.endsWith('/4.mp4'));
 });

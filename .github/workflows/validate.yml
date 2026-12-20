@@ -47,22 +47,41 @@ jobs:
           node --check scripts/benchmark-phase2f.js
           node --check scripts/benchmark-phase2-release.js
           node --check scripts/benchmark-series-index.js
+          node --check scripts/benchmark-series-progressive.js
           node --check scripts/validate-offline.js
           node --check scripts/benchmark-repository.js
           node --check scripts/benchmark-playlist.js
           node --check scripts/check-es5.js
           node --check scripts/prepare-release.js
           node --check scripts/check-layout.js
+          node --check scripts/benchmark-phase3c.js
+          node --check scripts/check-detail-geometry.js
+          node --check scripts/check-player-settings.js
       - name: Check production ES5 grammar
         run: node --expose-internals scripts/check-es5.js
       - name: Fetch published integrity reference for shallow checkout
         run: git fetch --no-tags --depth=1 origin 370c03b7ff53053d9ec2b7fea79923726c36b881
       - name: Test parser, catalog and app data integration
-        run: node --test --test-concurrency=1 tests/parser-catalog.test.js tests/app-data.test.js tests/repository.test.js tests/offline-app.test.js tests/release-review.test.js tests/release-package.test.js tests/phase2-a.test.js tests/phase2-b.test.js tests/phase2-c.test.js tests/navigation-paging.test.js tests/phase2a-remediation.test.js tests/phase2f-performance.test.js tests/phase2-final-fixes.test.js tests/phase2-132.test.js
+        run: node --test --test-concurrency=1 tests/parser-catalog.test.js tests/app-data.test.js tests/repository.test.js tests/offline-app.test.js tests/release-review.test.js tests/release-package.test.js tests/phase2-a.test.js tests/phase2-b.test.js tests/phase2-c.test.js tests/navigation-paging.test.js tests/phase2a-remediation.test.js tests/phase2f-performance.test.js tests/phase2-final-fixes.test.js tests/phase2-132.test.js tests/storage-134.test.js tests/phase3a-design.test.js tests/phase3b-live-search.test.js tests/phase3c-library.test.js tests/phase3d-player-settings.test.js tests/phase3e-integration.test.js
+      - name: Phase 3A/3B/3C host layout, safe area, Live TV, poster geometry, search and detail at 1920x1080 and 1280x720 (sandboxed Chrome, synthetic DOM, not TV)
+        # Ordinary sandboxed Chrome on the non-root runner; a launch failure is an explicit blocker, not a skip.
+        run: node scripts/check-layout.js /usr/bin/google-chrome
+      - name: Real Chrome production-app detail hidden-resize geometry and focus regression (sandboxed, fictional data, not TV)
+        # Production app with stubbed fictional playlist; launch failure is an explicit blocker, not a skip.
+        run: node scripts/check-detail-geometry.js /usr/bin/google-chrome
+      - name: Phase 3D real Chrome player overlays, VOD controls, settings layout and credential masking at 1920x1080 and 1280x720 (sandboxed, fictional data, stubbed AVPlay)
+        # Production app; launch failure is an explicit blocker, not a skip. Not TV, native AVPlay or IME evidence.
+        run: node scripts/check-player-settings.js /usr/bin/google-chrome
+      - name: Benchmark first usable title/poster model and navigation separately from full Series index (synthetic host, not TV)
+        run: node scripts/benchmark-phase3c.js
+      - name: Regress search-result marker and recycled logical focus
+        run: node --test --test-name-pattern='issue 28' tests/navigation-paging.test.js
       - name: Validate offline structure and privacy
         run: node scripts/validate-offline.js
       - name: Test productive native-only AVPlay lifecycle and integration
-        run: node --test tests/avplay.test.js tests/playback-session.test.js tests/series-startup.test.js
+        run: node --test tests/avplay.test.js tests/playback-session.test.js tests/series-startup.test.js tests/series-progressive.test.js
+      - name: Test playback resume races and nonseekable source intent
+        run: node --test --test-name-pattern='nonseekable Resume|pending Resume seek cannot|completion during pending seek|Stop after completion' tests/playback-session.test.js
       - name: Test isolated AVPlay lab models (no TV evidence)
         run: node --expose-internals --test tests/tizen4-avplay-probe/host.test.js
       - name: Validate isolated AVPlay lab ES5 and manifest
@@ -79,6 +98,10 @@ jobs:
         run: |
           git fetch --no-tags --depth=1 origin a31336b382b76d81681028b1192015e4e7830327
           node --expose-gc scripts/benchmark-series-index.js a31336b382b76d81681028b1192015e4e7830327
+      - name: Compare progressive Series titles against the issue-30 baseline (synthetic host only)
+        run: |
+          git fetch --no-tags --depth=1 origin 16763e1d39093d71160e6436fb23c2f99b4c85fe
+          node --expose-gc scripts/benchmark-series-progressive.js 16763e1d39093d71160e6436fb23c2f99b4c85fe 3
       - name: Validate app structure and TV configuration
         run: python scripts/validate-project.py
       - name: Benchmark offline startup model (not native browser/TV)
