@@ -25,9 +25,54 @@ test('4A shell has five destinations and search opens independently without repl
  assert(h.el('tv-layout').classList.contains('hidden'));assert.equal(h.el('search-scope-live').getAttribute('aria-pressed'),'true');
  press(h,10009);await h.settle();
  assert.equal(api(h).screen(),'library');assert.equal(h.state.view,'live');
+ assert(!h.el('tv-layout').classList.contains('hidden'));
  assert.equal(api(h).view().groupId,groupId);assert.equal(api(h).view().rows[0].sequence,firstSequence);
  assert.equal(h.document.activeElement.streamxKey,selected);assert.equal(h.el('search-btn').classList.contains('active'),false);
  assert.equal(h.native.calls.filter(c=>c==='open').length,0);
+});
+
+for(const route of ['back','movies'])test('4A clearing search then leaving by '+route+' reveals the target library',async t=>{
+ const h=await app(t,synthetic(8)+'\n'+synthetic(3,'movies'));
+ h.items()[1].focus();h.el('search-btn').click();h.search('Fictional');await h.settle();
+ h.el('search-clear').click();assert(h.el('tv-layout').classList.contains('hidden'));
+ if(route==='back')press(h,10009);else h.document.querySelectorAll('.nav-btn')[1].click();
+ await h.settle();
+ assert.equal(api(h).screen(),'library');assert(!h.el('tv-layout').classList.contains('hidden'));
+ assert(h.items().length>0);assert.equal(h.state.view,route==='back'?'live':'movies');
+ assert(!h.document.activeElement.classList.contains('hidden'));
+});
+
+test('4A catalog replacement discards old generation focus, history, cursors and scroll',async t=>{
+ const h=await app(t,synthetic(5202,'live',51));
+ h.el('page-next').click();await h.settle();assert(!h.el('page-prev').disabled);
+ h.el('groups-next').click();await h.settle();assert(!h.el('groups-prev').disabled);
+ h.items()[1].focus();h.el('items').scrollTop=128;h.el('category-list').scrollTop=64;
+ const catalog=h.state.catalog;
+ h.state.catalog={...catalog,catalogId:'synthetic-old-generation'};
+ h.el('search-btn').click();h.state.catalog=catalog;const query=h.repo.query,requests=[];
+ h.repo.query=(request,cb)=>{requests.push(request);query(request,cb);};
+ press(h,10009);await h.settle();
+ assert.equal(h.state.catalog.catalogId,catalog.catalogId);assert(h.state.groupId);
+ assert(!h.el('tv-layout').classList.contains('hidden'));assert.equal(h.el('items').scrollTop,0);
+ assert.equal(h.el('category-list').scrollTop,0);assert.equal(h.document.activeElement.streamxRecord.sequence,0);
+ assert(h.items().every(row=>row.streamxRecord.catalogId===catalog.catalogId));
+ assert(h.el('page-prev').disabled&&h.el('groups-prev').disabled);
+ assert(requests.every(request=>request.afterSequence===-1&&!request.groupId));
+});
+
+for(const destination of ['settings','movies','same-tab'])test('4A delayed search return cannot steal '+destination+' focus',async t=>{
+ const h=await app(t,synthetic(12)+'\n'+synthetic(4,'movies'));
+ h.items()[2].focus();h.el('search-btn').click();
+ const query=h.repo.query;let release;
+ api(h).source().clear();
+ h.repo.query=(request,cb)=>request.type==='live'&&!request.search&&!release?release=()=>query(request,cb):query(request,cb);
+ press(h,10009);await until(()=>release);
+ if(destination==='settings')h.el('settings-btn').click();else if(destination==='movies')api(h).setView('movies');
+ else {const tab=h.document.activeElement;h.el('search-btn').focus();tab.focus();}
+ if(destination==='movies')await until(()=>h.state.view==='movies'&&h.items().length>0);
+ const focused=h.document.activeElement;release();await h.settle();
+ assert.equal(h.document.activeElement,focused);
+ if(destination==='settings')assert(!h.el('settings').classList.contains('hidden'));else assert.equal(h.state.view,destination==='movies'?'movies':'live');
 });
 
 test('4A query remains separate from scope, searches real groups, and clear returns to entry',async t=>{

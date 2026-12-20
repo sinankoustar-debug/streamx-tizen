@@ -86,6 +86,34 @@ async function main(){
   // Visible resize still adapts immediately.
   await viewport(1280,720);const live=await evaluate(measure);check(live,'720 VISIBLE RESIZE',4);assert.equal(live.active,tile);
   console.log('PASS installed browser detail/hidden-resize geometry (host Chrome, production app, fictional data) '+JSON.stringify(evidence));
+  for(const [w,h] of [[1920,1080],[1280,720]]){
+   await viewport(w,h);
+   for(const route of ['empty-back','clear-back','clear-tab']){
+    await evaluate(function(){window.__detailProbe.items.focus(2);document.getElementById('search-btn').focus();});
+    await key(13,'Enter');await until(function(){return document.getElementById('app').classList.contains('search-entry');},'search entry');
+    if(route!=='empty-back'){
+     await key(13,'Enter');
+     await evaluate(function(){var input=document.getElementById('search');input.value='Fictional';input.dispatchEvent(new Event('input',{bubbles:true}));});
+     await key(13,'Enter');await until(settled,'search results');
+     await evaluate(function(){document.getElementById('search-clear').focus();});await key(13,'Enter');
+     await until(function(){return document.getElementById('app').classList.contains('search-entry');},'search cleared');
+    }
+    if(route==='clear-tab'){await evaluate(function(){document.querySelector('[data-view="movies"]').focus();});await key(13,'Enter');}
+    else await key(10009,'Escape');
+    await until(settled,'library return');
+    const restored=await evaluate(function(){
+     var layout=document.getElementById('tv-layout'),items=document.getElementById('items'),active=document.activeElement,r=active.getBoundingClientRect(),ir=items.getBoundingClientRect(),css=getComputedStyle(active);
+     return {hidden:layout.classList.contains('hidden'),display:getComputedStyle(layout).display,visibility:getComputedStyle(layout).visibility,
+      width:ir.width,height:ir.height,rows:window.__detailProbe.view().rows.length,focus:active.id||active.streamxKey,
+      focusVisible:r.width>0&&r.height>0&&r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight,
+      outline:css.outlineStyle,focusDisplay:css.display,focusVisibility:css.visibility};
+    });
+    assert(!restored.hidden&&restored.display!=='none'&&restored.visibility==='visible',route+' HIDDEN '+JSON.stringify(restored));
+    assert(restored.width>0&&restored.height>0&&restored.rows>0,route+' EMPTY_GEOMETRY '+JSON.stringify(restored));
+    assert(restored.focusVisible&&restored.outline==='solid'&&restored.focusDisplay!=='none'&&restored.focusVisibility==='visible',route+' FOCUS '+JSON.stringify(restored));
+    console.log('PASS production search exit '+w+'x'+h+' '+route+' '+JSON.stringify(restored));
+   }
+  }
  }finally{child.kill();await wait(200);}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{
