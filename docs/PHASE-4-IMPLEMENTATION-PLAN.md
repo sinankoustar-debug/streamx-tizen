@@ -85,6 +85,75 @@ Reproduce the observed failed/unavailable source and compare existing player sta
 
 Audit final diff against candidate and reviewed 4A–C. Maintain all prior regressions; update tests only for documented approved UI behavior and never weaken privacy, atomicity or release gates. Record host evidence, exact CI run, paired benchmark medians/ranges and resource ceilings; physical-TV cases separate. Update/add CI coverage as required per AGENTS.md; no implementation claimed by this document.
 
+#### 4D implementation and review record
+
+- The issue separately authorized 4D only. Integration base is
+  `9d3c5b8f4582b06253ff660755ef0c8cfbca0894`; playback implementation is
+  `864cd1d551f21b148259a7952cc55756f905572d`, with additional regression
+  coverage in `c07981c94640576e531fc4cc51d39e9780e29855`. The latter's
+  [CI run 50676378236](https://github.com/sinankoustar-debug/streamx-tizen/actions/runs/50676378236)
+  was `action_required`, not green. Require a completed green run for the
+  final reviewed head; a documentation commit changes that head.
+- The session retains a requested source while preparing, retrying or paused;
+  the overlay also retains its own navigation anchor after session failure.
+  Previously both could be presented as running despite no active session.
+  The label and badges now use AVPlay's current `PLAYING` state, while
+  preparing, retrying, paused and failed states do not claim running.
+  `PLAYING` means the native play call succeeded, not proof of picture or
+  sound. Stale native callbacks remain fenced by the existing owner and
+  session tokens. Unsupported or unavailable sources are not inherently
+  app defects; error messages remain fixed and sanitized.
+- The differential against 1.4.0 source
+  `6db2ecd8f4e23acec26e22d28cd24eb31f675a8e` includes the reviewed 4A–C
+  navigation/search, settings and layout work. Native AVPlay, session,
+  resume store, catalog repository, IndexedDB store and manifest are
+  unchanged in that comparison. Prior test changes reflect the separate
+  search screen and focus handoff, categorized settings and single diagnostic,
+  and compact measured poster geometry; the underlying privacy, storage and
+  playback regressions remain in the suite. 4D adds state/race assertions
+  without removing prior assertions. Figma movie-frame parity and native
+  settings-line root cause remain unverified.
+- Synthetic browser checks passed at 1920×1080 and 1280×720 for layout,
+  production detail geometry and player/settings with stubbed AVPlay.
+  Examples: [channel overlay, 1920×1080](https://github.com/user-attachments/assets/4695288f-82c6-43a0-bf17-be2e27364afd)
+  and [error dialog, 1280×720](https://github.com/user-attachments/assets/ab2ab446-51b8-41a3-b212-4f9fd2b5ddd2).
+  They are synthetic screenshots, not TV, decoder or audio evidence.
+- Paired synthetic IndexedDB/DOM host model, three alternating runs per
+  source, 1.4.0 versus 4D (milliseconds: median, min–max):
+
+  | Synthetic entries | model node callback, 1.4.0 / 4D | background audit, 1.4.0 / 4D | foreground Movies model, 1.4.0 / 4D |
+  | --- | --- | --- | --- |
+  | 2,000 | 49.6 (48.6–52.0) / 56.3 (50.5–56.6) | 123.1 (123.0–123.1) / 132.8 (123.3–135.6) | 6.4 (6.0–6.6) / 7.3 (6.5–7.5) |
+  | 50,000 | 94.2 (92.1–114.1) / 101.0 (95.4–194.8) | 2692.1 (2604.9–2869.7) / 2680.2 (2599.5–2694.2) | 7.6 (7.0–8.3) / 10.4 (9.8–11.1) |
+  | 74,799 | 175.0 (114.6–196.9) / 197.8 (113.7–293.2) | 4865.0 (4175.1–5531.6) / 4861.9 (3949.9–5211.1) | 9.4 (7.6–11.7) / 14.3 (12.4–22.7) |
+
+  Concurrent host checks and wide ranges limit comparison; this is neither
+  first-list nor television timing and does not establish a perceptible
+  regression or improvement. Each model audit used at most 50 combined
+  objects per batch, with zero automatic playlist requests. Before the model
+  view callback, both sources read 35 entry objects at 2,000 and 101 at the
+  two larger sizes. Existing list, read-gate and cache limits above remain
+  unchanged. These observations say nothing about native quota, flash or RAM.
+- Owner-reported bespoke A1–A10 and approximately 5 s startup apply to the
+  earlier 1.4.0 candidate, not this source. Its 74,799 displayed raw entries
+  are not distinct Series titles; the partial diagnostic was not a full scan.
+  Canonical A3 offline/restart and A4 matched pre/post count and designated
+  resume item remain unestablished. Re-run the applicable original A–F cases
+  and P4-01–P4-12 separately, including failure/retry, focus versus running,
+  same-source return, settings/search/hierarchy, VOD pause/seek/tracks, actual
+  picture and sound and background. Record each pass, failure or unrun case.
+  Existing storage failures and #24 remain open; do not experiment with sync
+  or reset on the working TV.
+- Recommendation: review only; do not merge final source, prepare a version,
+  sign, build, install or release without separate owner authorization.
+  If later authorized, prepare 1.4.1 manifest/version assertions separately,
+  verify on LF checkout and check the allow-list and signed archive. Owner TV
+  testing requires a separately authorized signed WGT, matched certificate
+  identities and in-place update, without uninstall or downgrade. Rollback
+  point is the reviewed integration base above; use a reviewed forward fix or
+  revert, not a destructive device rollback. Main and release remain blocked
+  by #24.
+
 ## 4. Cross-cutting performance, privacy and safety
 
 Read AGENTS.md, [performance plan](STREAMX-PERFORMANCE-PLAN.md), [repository workflow](STREAMX-REPOSITORY-WORKFLOW.md), Phase 3 plan and checklist first. Existing non-storage integration exception under #24 is a development baseline, not authorization to release or merge main. The owner approves this plan's scope only; explicitly authorize each implementation task.
