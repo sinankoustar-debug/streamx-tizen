@@ -31,7 +31,7 @@ function stage(){
  for(const f of fs.readdirSync('js'))if(f.endsWith('.js'))fs.copyFileSync(path.join('js',f),path.join(root,'js',f));
  fs.copyFileSync('styles.css',path.join(root,'styles.css'));
  const app=fs.readFileSync('app.js','utf8');assert(/\}\)\(\);\s*$/.test(app),'APP_HOOK_ANCHOR');
- fs.writeFileSync(path.join(root,'app.js'),app.replace(/\}\)\(\);\s*$/,'window.__p3d={state:state,setView:setView,items:itemList,remote:remote,player:player,vod:vod,openSettings:openSettings,busy:function(){return startupBusy||!!syncRun||!!reading||!!pendingLocal||pagingTimer!==null;},view:function(){return localSnapshot;}};\n})();'));
+ fs.writeFileSync(path.join(root,'app.js'),app.replace(/\}\)\(\);\s*$/,'window.__p3d={state:state,setView:setView,items:itemList,remote:remote,player:player,vod:vod,repository:repository,openSettings:openSettings,settingsCategory:settingsCategory,screen:function(){return activeScreen;},busy:function(){return startupBusy||!!syncRun||!!reading||!!pendingLocal||pagingTimer!==null;},view:function(){return localSnapshot;}};\n})();'));
  fs.writeFileSync(path.join(root,'playlist-config.js'),avplay+'localStorage.setItem("streamx_playlist_url",'+JSON.stringify(SEED)+');window.fetch=function(url){return url==='+JSON.stringify(SEED)+'?Promise.resolve({ok:true,status:200,text:function(){return Promise.resolve('+JSON.stringify(playlist)+');}}):Promise.reject(new Error("BLOCKED_IN_HOST_CHECK"));};');
  const html=fs.readFileSync('index.html','utf8').replace(/<script src="\$WEBAPIS[^"]*"><\/script>/,'');assert(html.includes('playlist-config.js'));
  fs.writeFileSync(path.join(root,'index.html'),html);return pathToFileURL(path.join(root,'index.html')).href;
@@ -58,6 +58,7 @@ async function run(w,h){
   async function until(fn,label,ms=20000){const end=Date.now()+ms;while(Date.now()<end){if(await evaluate(fn))return;await wait(50);}throw Error('TIMEOUT '+label+' '+w);}
   async function frame(){await evaluate(function(){return new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(r,50))));});}
   async function key(code,name){for(const type of ['rawKeyDown','keyUp'])await s('Input.dispatchKeyEvent',{type,windowsVirtualKeyCode:code,nativeVirtualKeyCode:code,key:name,code:name});await wait(40);}
+  async function settingsCategory(name){await evaluate(function(n){document.querySelector('[data-settings-category="'+n+'"]').focus();},name);await key(13,'Enter');await frame();}
   async function shot(name){if(!shots)return;await frame();const r=await s('Page.captureScreenshot',{format:'png'});const file=path.join(shots,'phase3d-'+name+'-'+w+'x'+h+'.png');fs.writeFileSync(file,Buffer.from(r.data,'base64'));console.log('HOST_SCREENSHOT '+file);}
   const opens=()=>evaluate(function(){return __av.calls.filter(function(c){return c==='open';}).length;});
   const active=()=>evaluate(function(){return document.activeElement&&(document.activeElement.id||document.activeElement.streamxKey||document.activeElement.className);});
@@ -94,11 +95,34 @@ async function run(w,h){
   assert(evidence.groups.playing.indexOf('Läuft: ')===0&&evidence.groups.active,'GROUP_OVERLAY_PLAYING');
   await key(40,'ArrowDown');assert.equal(await opens(),1,'GROUP_ARROWS_NEVER_TUNE');
   await shot('group-overlay');
+  evidence.listOffsets=await evaluate(function(){return {items:document.getElementById('items').scrollTop,groups:document.getElementById('category-list').scrollTop};});
+  await evaluate(function(){document.getElementById('overlay-settings').focus();});await key(13,'Enter');await until(function(){return !document.getElementById('settings').classList.contains('hidden');},'overlay settings');await frame();
+  evidence.overlaySettings=await evaluate(function(){return {active:document.activeElement.id,playback:window.__av.state,overlay:getComputedStyle(document.getElementById('playback-overlay')).display,library:getComputedStyle(document.querySelector('.library')).display,screen:getComputedStyle(document.getElementById('settings')).zIndex};});
+  assert.equal(evidence.overlaySettings.active,'playlist-url-focus');assert.equal(evidence.overlaySettings.playback,'PLAYING');assert.equal(evidence.overlaySettings.overlay,'none');assert.equal(evidence.overlaySettings.library,'none');assert.equal(await opens(),1,'SETTINGS_NO_REOPEN');
+  await key(10009,'Escape');await frame();assert.equal(await active(),'overlay-settings','OVERLAY_SETTINGS_RETURN_FOCUS');assert.equal(await opens(),1,'SETTINGS_RETURN_NO_REOPEN');
+  assert.deepEqual(await evaluate(function(){return {items:document.getElementById('items').scrollTop,groups:document.getElementById('category-list').scrollTop};}),evidence.listOffsets,'SETTINGS_PRESERVES_LIST_OFFSETS');
   for(let i=0;i<3&&!(await evaluate(function(){return document.getElementById('playback-overlay').classList.contains('hidden');}));i++)await key(10009,'Escape');
   await until(function(){return document.getElementById('playback-overlay').classList.contains('hidden');},'overlay closed');assert.equal(await opens(),1,'BACK_NEVER_TUNES');
   // Stop through the real transport Stop control (single native owner closes once).
   await wait(1300);assert(await evaluate(function(){var ok=window.__p3d.vod.open();document.getElementById('vod-stop').focus();return ok&&document.activeElement.id==='vod-stop';}),'STOP_FOCUS');await key(13,'Enter');
   await until(function(){return __av.state==='NONE'&&!document.getElementById('app').classList.contains('playing-fullscreen');},'live stopped');
+  await evaluate(function(){document.getElementById('items').scrollTop=448;document.getElementById('category-list').scrollTop=64;});
+  await frame();evidence.libraryOffsets=await evaluate(function(){return {items:document.getElementById('items').scrollTop,groups:document.getElementById('category-list').scrollTop};});
+  await evaluate(function(){document.getElementById('settings-btn').focus();});await key(13,'Enter');await until(function(){return !document.getElementById('settings').classList.contains('hidden');},'settings from Live library');
+  assert.equal(await evaluate(function(){return getComputedStyle(document.querySelector('.library')).display;}),'none','LIVE_LIST_SUPPRESSED');
+  await key(10009,'Escape');await frame();assert.equal(await active(),'settings-btn','LIVE_SETTINGS_RETURN_FOCUS');
+  assert.deepEqual(await evaluate(function(){return {items:document.getElementById('items').scrollTop,groups:document.getElementById('category-list').scrollTop};}),evidence.libraryOffsets,'LIVE_SETTINGS_PRESERVES_SCROLL');
+  assert.equal(await opens(),1,'LIVE_SETTINGS_DOES_NOT_OPEN_AVPLAY');
+  await evaluate(function(){document.getElementById('search-btn').focus();});await key(13,'Enter');await until(function(){return document.getElementById('app').classList.contains('search-screen');},'search screen');
+  await evaluate(function(){document.getElementById('search-focus').focus();});await key(13,'Enter');await s('Input.insertText',{text:'Fictional Channel'});await key(13,'Enter');
+  await until(function(){return document.getElementById('search').value==='Fictional Channel'&&document.getElementById('search-status').textContent.length>0;},'search results');
+  await evaluate(function(){document.getElementById('settings-btn').focus();});await key(13,'Enter');await until(function(){return !document.getElementById('settings').classList.contains('hidden');},'settings from search');
+  await evaluate(function(){document.querySelector('[data-settings-category="about"]').focus();});await key(13,'Enter');
+  evidence.searchSettings=await evaluate(function(){return {screen:window.__p3d.screen(),search:document.getElementById('search').value,about:!document.querySelector('[data-settings-panel="about"]').classList.contains('hidden'),library:getComputedStyle(document.querySelector('.library')).display};});
+  assert.equal(evidence.searchSettings.screen,'search');assert.equal(evidence.searchSettings.search,'Fictional Channel');assert(evidence.searchSettings.about);assert.equal(evidence.searchSettings.library,'none');
+  await key(10009,'Escape');await frame();assert.equal(await active(),'settings-btn','SEARCH_SETTINGS_RETURN_FOCUS');
+  assert.equal(await evaluate(function(){return window.__p3d.screen();}),'search','SEARCH_SCREEN_PRESERVED');assert.equal(await evaluate(function(){return document.getElementById('search').value;}),'Fictional Channel','SEARCH_QUERY_PRESERVED');
+  await key(10009,'Escape');await until(function(){return !document.getElementById('app').classList.contains('search-screen');},'search back to live');
 
   // 3. VOD: unknown duration hides timeline/time parts; known duration shows exact time; capabilities gate tracks.
   await evaluate(function(){window.__p3d.setView('movies');});
@@ -150,22 +174,65 @@ async function run(w,h){
   // 4. Settings from VOD: compact sections, every control reachable by Remote with visible focus.
   await evaluate(function(){document.getElementById('vod-settings').focus();});await key(13,'Enter');
   await until(function(){return !document.getElementById('settings').classList.contains('hidden');},'settings');await frame();
-  const dialogFits=await evaluate(function(){var d=document.querySelector('#settings .dialog'),r=d.getBoundingClientRect();return {fits:r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight,overflowX:d.scrollWidth>d.clientWidth,width:r.width,height:r.height};});
-  assert(dialogFits.fits&&!dialogFits.overflowX,'SETTINGS_FITS '+JSON.stringify(dialogFits));
-  await evaluate(function(){document.getElementById('close-settings').focus();});
-  const walk=[];for(let i=0;i<16;i++){const m=await evaluate(function(inside){inside=eval('('+inside+')');var a=document.activeElement,d=document.querySelector('#settings .dialog').getBoundingClientRect(),r=a.getBoundingClientRect(),cs=getComputedStyle(a);
-    return {id:a.id,visible:r.width>0&&r.top>=d.top-1&&r.bottom<=d.bottom+1&&r.left>=d.left-0.5&&r.right<=d.right+0.5,outline:cs.outlineStyle+' '+cs.outlineWidth};},inside.toString());
+  const screenFits=await evaluate(function(){var d=document.getElementById('settings'),r=d.getBoundingClientRect();return {fits:r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight,overflowX:d.scrollWidth>d.clientWidth,library:getComputedStyle(document.querySelector('.library')).display,overlay:getComputedStyle(document.getElementById('playback-overlay')).display,header:getComputedStyle(document.querySelector('.topbar')).visibility};});
+  assert(screenFits.fits&&!screenFits.overflowX&&screenFits.library==='none'&&screenFits.overlay==='none'&&screenFits.header==='visible','SETTINGS_SCREEN '+JSON.stringify(screenFits));
+  const categoryIds=['playlist','xtream','storage','about'];for(const category of categoryIds){await settingsCategory(category);
+    const state=await evaluate(function(name){var button=document.querySelector('[data-settings-category="'+name+'"]'),panel=document.querySelector('[data-settings-panel="'+name+'"]'),r=panel.getBoundingClientRect(),scroll=document.querySelector('.settings-scroll').getBoundingClientRect(),b=button.getBoundingClientRect(),screen=document.getElementById('settings').getBoundingClientRect();
+      return {pressed:button.getAttribute('aria-pressed'),active:button.classList.contains('active'),panel:!panel.classList.contains('hidden'),inside:r.width>0&&r.left>=scroll.left-1&&r.right<=scroll.right+1,visible:b.width>0&&b.left>=screen.left-1&&b.right<=screen.right+1,outline:getComputedStyle(button).outlineStyle+' '+getComputedStyle(button).outlineWidth};},category);
+    assert.equal(state.pressed,'true','SETTINGS_PRESSED '+category+' '+JSON.stringify(state));assert(state.active&&state.panel&&state.inside&&state.visible,'SETTINGS_CATEGORY '+category+' '+JSON.stringify(state));
+    const clipped=await evaluate(function(){return Array.prototype.filter.call(document.querySelectorAll('#settings button'),function(b){return b.offsetWidth&&b.scrollWidth>b.clientWidth;}).map(function(b){return {id:b.id,text:b.textContent,width:b.clientWidth,scroll:b.scrollWidth};});});
+    assert.deepEqual(clipped,[],'SETTINGS_BUTTON_LABELS '+category+' '+JSON.stringify(clipped));}
+  evidence.about=await evaluate(function(){var version=document.getElementById('about-version'),platform=document.getElementById('about-platform');return {version:version.textContent,platform:platform.textContent,platformFits:platform.scrollWidth<=platform.clientWidth,versionBounds:version.getBoundingClientRect().width>0,platformBounds:platform.getBoundingClientRect().width>0};});
+  assert(/^Version: /.test(evidence.about.version)&&/^Plattform: /.test(evidence.about.platform)&&evidence.about.platformFits&&evidence.about.versionBounds&&evidence.about.platformBounds,'ABOUT_RUNTIME_METADATA '+JSON.stringify(evidence.about));
+  // Select and reopen every panel through the remote, keeping the VOD return context.
+  let selected=3;
+  for(let target=0;target<categoryIds.length;target++){
+   while(selected>target){await key(38,'ArrowUp');selected--;}
+   while(selected<target){await key(40,'ArrowDown');selected++;}
+   await key(13,'Enter');await key(10009,'Escape');await frame();assert.equal(await active(),'vod-settings','SETTINGS_CATEGORY_RETURN '+categoryIds[target]);
+   await key(13,'Enter');await frame();
+   const focus=await evaluate(function(){var a=document.activeElement,s=document.getElementById('settings'),r=a.getBoundingClientRect();return {inside:s.contains(a),visible:r.width>0&&r.height>0&&getComputedStyle(a).visibility==='visible',id:a.id,category:a.getAttribute('data-settings-category')};});
+   assert(focus.inside&&focus.visible,'REOPEN_SETTINGS_FOCUS '+categoryIds[target]+' '+JSON.stringify(focus));
+   if(target!==3)await key(37,'ArrowLeft');
+   assert.equal(await evaluate(function(){return document.activeElement.getAttribute('data-settings-category');}),categoryIds[target],'SETTINGS_LEFT_CATEGORY');
+   await key(39,'ArrowRight');
+   if(target!==3){assert.notEqual(await evaluate(function(){return document.activeElement.getAttribute('data-settings-category');}),categoryIds[target],'SETTINGS_RIGHT_PANEL');await key(37,'ArrowLeft');}
+   else assert.equal(await active(),'close-settings','EMPTY_PANEL_CLOSE_FALLBACK');
+   if(target===3)await key(37,'ArrowLeft');
+  }
+  await key(38,'ArrowUp');await key(38,'ArrowUp');await key(13,'Enter');
+  await evaluate(function(){Array.prototype.forEach.call(document.querySelectorAll('[data-settings-panel="xtream"] button'),function(b){b.disabled=true;});});
+  await key(10009,'Escape');await key(13,'Enter');await frame();
+  assert.equal(await evaluate(function(){return document.activeElement.getAttribute('data-settings-category');}),'xtream','DISABLED_PANEL_CATEGORY_FALLBACK');
+  await evaluate(function(){Array.prototype.forEach.call(document.querySelectorAll('[data-settings-panel="xtream"] button'),function(b){b.disabled=false;});});
+  await settingsCategory('xtream');await evaluate(function(){document.getElementById('close-settings').focus();});
+  const walk=[];for(let i=0;i<7;i++){const m=await evaluate(function(inside){inside=eval('('+inside+')');var a=document.activeElement,s=document.getElementById('settings').getBoundingClientRect(),r=a.getBoundingClientRect(),cs=getComputedStyle(a);
+    return {id:a.id,visible:r.width>0&&r.top>=s.top-1&&r.bottom<=s.bottom+1&&r.left>=s.left-0.5&&r.right<=s.right+0.5,outline:cs.outlineStyle+' '+cs.outlineWidth};},inside.toString());
    if(!walk.length||walk[walk.length-1].id!==m.id)walk.push(m);await key(40,'ArrowDown');}
   evidence.settingsWalk=walk.map(m=>m.id);
-  for(const id of ['close-settings','playlist-url-focus','load-playlist','xtream-host-focus','xtream-user-focus','xtream-pass-focus','load-xtream','storage-info','catalog-reset','clear-resume','metrics-btn'])assert(evidence.settingsWalk.includes(id),'SETTINGS_REACHABLE '+id+' '+evidence.settingsWalk);
+  for(const id of ['close-settings','xtream-host-focus','xtream-user-focus','xtream-pass-focus','load-xtream'])assert(evidence.settingsWalk.includes(id),'SETTINGS_REACHABLE '+id+' '+evidence.settingsWalk);
   const stroke=w>=1920?'4px':'3px';for(const m of walk){assert(m.visible,'SETTINGS_FOCUS_VISIBLE '+m.id);assert.equal(m.outline,'solid '+stroke,'SETTINGS_FOCUS_STROKE '+m.id);}
   await shot('settings');
-  // Metrics panel scroll reachability.
+  await settingsCategory('storage');await evaluate(function(){document.getElementById('storage-info').focus();});await key(13,'Enter');
+  await until(function(){return document.getElementById('storage-status').textContent.indexOf('Generationen:')>=0||document.getElementById('storage-status').textContent.indexOf('Katalog / Generationen:')>=0||document.getElementById('storage-status').textContent.indexOf('fehlgeschlagen')>=0;},'manual storage info');await frame();
+  evidence.storage=await evaluate(function(){return {text:document.getElementById('storage-status').textContent,status:document.getElementById('settings-status').textContent,duplicate:document.getElementById('storage-status').textContent===document.getElementById('settings-status').textContent};});
+  assert(evidence.storage.text.length>0&&!evidence.storage.duplicate,'DIAGNOSTIC_SINGLE_PRESENTATION '+JSON.stringify(evidence.storage));
+  await evaluate(function(){var repo=window.__p3d.repository;window.__storageInfo=repo.storageInfo;repo.storageInfo=function(callback){callback(null,{complete:false,status:'deadline',generations:1,entries:19,groups:3,bytes:2048});return {cancel:function(){}};};document.getElementById('storage-info').focus();});await key(13,'Enter');
+  evidence.partialStorage=await evaluate(function(){var repo=window.__p3d.repository;repo.storageInfo=window.__storageInfo;return document.getElementById('storage-status').textContent;});
+  assert(/Gezählte Einträge: 19/.test(evidence.partialStorage)&&/unvollständig: Zeitlimit/.test(evidence.partialStorage),'PARTIAL_DIAGNOSTIC '+evidence.partialStorage);
+  assert(/\nGenerationen:/.test(evidence.partialStorage)&&/\nLogische Größe/.test(evidence.partialStorage)&&/\nLetzte Speicheroperation:/.test(evidence.partialStorage)&&/\nFehler:/.test(evidence.partialStorage)&&/\nNative Quote/.test(evidence.partialStorage),'DIAGNOSTIC_LABELLED_ROWS');
+  await evaluate(function(){var s=document.getElementById('storage-status');s.textContent=s.textContent.replace('Gezählte Einträge: 19','Gezählte Einträge: '+Array(401).join('1234567890'));document.getElementById('metrics-btn').focus();});
+  await key(40,'ArrowDown');assert.equal(await active(),'storage-status','DIAGNOSTIC_KEYBOARD_REACHABLE');
+  for(let i=0;i<20;i++)await key(40,'ArrowDown');
+  const diagnostic=await evaluate(function(){var s=document.getElementById('storage-status'),box=document.querySelector('.settings-scroll'),r=s.getBoundingClientRect(),b=box.getBoundingClientRect();return {bottomVisible:r.bottom<=b.bottom+1,noOverflow:s.scrollWidth<=s.clientWidth&&box.scrollWidth<=box.clientWidth,scrollTop:box.scrollTop};});
+  assert(diagnostic.bottomVisible&&diagnostic.noOverflow&&diagnostic.scrollTop>0,'DIAGNOSTIC_SCROLL_AND_WRAP '+JSON.stringify(diagnostic));
+  await key(10009,'Escape');assert.equal(await active(),'storage-info','DIAGNOSTIC_BACK_FOCUS');
   await evaluate(function(){document.getElementById('metrics-btn').focus();});await key(13,'Enter');await frame();
   evidence.metrics=await evaluate(function(inside){inside=eval('('+inside+')');var m=document.getElementById('metrics-panel');m.focus();return {shown:m.offsetHeight>0,visible:inside('metrics-panel','settings'),height:m.getBoundingClientRect().height};},inside.toString());
   assert(evidence.metrics.shown&&evidence.metrics.visible,'METRICS_VISIBLE');await key(10009,'Escape');
 
   // 5. Credential masking: reveal only the edited field; Enter/Done commit, Cancel/Back restore, blur commits, close/pagehide interrupt.
+  await settingsCategory('xtream');
   async function edit(id,value,finishKey){await evaluate(function(id){document.getElementById(id+'-focus').focus();},id);await key(13,'Enter');
    await until(function(){return document.activeElement&&document.activeElement.tagName==='INPUT';},'edit '+id);
    await evaluate(function(id){var f=document.getElementById(id);f.value='';},id);await s('Input.insertText',{text:value});
@@ -175,6 +242,7 @@ async function run(w,h){
   for(const v of [SENTINEL.user,SENTINEL.pass])assert(!host.text.includes(v));
   const user=await edit('xtream-user',SENTINEL.user,[65376,'Done']);assert(!user.text.includes(SENTINEL.host),'OTHER_FIELD_MASKED_WHILE_EDITING');
   const pass=await edit('xtream-pass',SENTINEL.pass,[65385,'Cancel']);assert.equal(pass.type,'password','PASSWORD_STAYS_MASKED');
+  await settingsCategory('playlist');
   const plist=await edit('playlist-url',SENTINEL.url,null);await evaluate(function(){document.getElementById('load-playlist').focus();});await frame();
   evidence.masking=await evaluate(function(s){var t=document.body.innerText;Array.prototype.forEach.call(document.querySelectorAll('*'),function(n){for(var i=0;i<n.attributes.length;i++)t+=' '+n.attributes[i].value;});var leak=Object.keys(s).filter(function(k){return t.indexOf(s[k])>=0||t.indexOf('sentinel')>=0;});
    return {leak:leak,values:[document.getElementById('xtream-host').value===s.host,document.getElementById('xtream-user').value===s.user,document.getElementById('xtream-pass').value==='',document.getElementById('playlist-url').value===s.url],
@@ -183,18 +251,22 @@ async function run(w,h){
   assert.deepEqual(evidence.masking.proxies,['•••••••• (hinterlegt)','•••••••• (hinterlegt)','•••••••• (hinterlegt)','Passwort bearbeiten'],'MASKED_PROXIES_CANCEL_RESTORED_EMPTY');assert(!plist.text.includes(SENTINEL.host));
   await shot('settings-masked');
   // Back while editing restores the pre-edit value; then close and reopen: still masked.
+  await settingsCategory('xtream');
   await edit('xtream-host','http://draft-discarded.invalid',null);await key(10009,'Escape');
-  await evaluate(function(){window.__p3d.openSettings();});await frame();
+  await evaluate(function(){document.getElementById('close-settings').focus();});await key(13,'Enter');
+  await evaluate(function(){document.getElementById('vod-settings').focus();});await key(13,'Enter');await frame();
   const reopened=await evaluate(function(s){return {leak:document.body.innerText.indexOf('sentinel')>=0,hostHidden:document.getElementById('xtream-host').offsetWidth===0,value:document.getElementById('xtream-host').value===s.host};},SENTINEL);
   assert(!reopened.leak&&reopened.hostHidden&&reopened.value,'REMASK_ON_CLOSE '+JSON.stringify(reopened));
 
   // 6. Dialogs: reset confirmation inside settings, then resume/error/operation dialogs fit and focus visibly.
-  await evaluate(function(){document.getElementById('catalog-reset').focus();});await key(13,'Enter');await frame();
+  await settingsCategory('storage');await evaluate(function(){document.getElementById('catalog-reset').focus();});await key(13,'Enter');await frame();
   evidence.reset=await evaluate(function(inside){inside=eval('('+inside+')');return {no:inside('reset-no','settings'),yes:inside('reset-yes','settings'),active:document.activeElement.id};},inside.toString());
-  assert(evidence.reset.no&&evidence.reset.yes&&evidence.reset.active==='reset-no','RESET_DIALOG');await shot('reset-dialog');await key(10009,'Escape');
+  assert(evidence.reset.no&&evidence.reset.yes&&evidence.reset.active==='reset-no','RESET_DIALOG');await shot('reset-dialog');await key(39,'ArrowRight');assert.equal(await active(),'reset-yes','RESET_MODAL_PRIORITY');await key(37,'ArrowLeft');assert.equal(await active(),'reset-no','RESET_MODAL_CANCEL_PRIORITY');await key(10009,'Escape');
   assert.equal(await evaluate(function(){return document.getElementById('reset-dialog').classList.contains('hidden');}),true,'RESET_DISMISSED');
+  await evaluate(function(){document.getElementById('playback-error').classList.remove('hidden');document.getElementById('dismiss-error').focus();});
+  await key(10009,'Escape');await frame();assert.equal(await active(),'storage-info','ERROR_RETURN_VISIBLE_PANEL');
   for(const [modal,focus] of [['vod-resume','vod-continue'],['playback-error','dismiss-error'],['operation-dialog','operation-message']]){
-   const m=await evaluate(function(modal,focus,inside){inside=eval('('+inside+')');document.getElementById('settings').classList.add('hidden');var el=document.getElementById(modal);el.classList.remove('hidden');
+   const m=await evaluate(function(modal,focus,inside){inside=eval('('+inside+')');document.getElementById('settings').classList.add('hidden');document.getElementById('app').classList.remove('settings-active');var el=document.getElementById(modal);el.classList.remove('hidden');
     if(modal==='vod-resume'){document.getElementById('vod-resume-text').textContent='Bei 0:20:00 fortsetzen?';['vod-continue','vod-restart','vod-cancel'].forEach(function(id){document.getElementById(id).tabIndex=0;});}
     if(modal==='operation-dialog')document.getElementById('operation-message').textContent='Wiedergabe wird sicher beendet …';
     document.getElementById(focus).focus();var d=el.querySelector('.dialog').getBoundingClientRect(),cs=getComputedStyle(document.activeElement);
@@ -205,6 +277,7 @@ async function run(w,h){
   }
   // 7. Background while editing: pagehide interrupts the edit, restores the pre-edit value and remasks.
   await evaluate(function(){document.getElementById('vod-resume').classList.add('hidden');window.__p3d.openSettings();});
+  await settingsCategory('xtream');
   await edit('xtream-user','draft_discarded_user',null);
   const bg=await evaluate(function(s){window.dispatchEvent(new Event('pagehide'));return {hidden:document.getElementById('xtream-user').offsetWidth===0,value:document.getElementById('xtream-user').value===s.user,leak:document.body.innerText.indexOf('sentinel')>=0||document.body.innerText.indexOf('draft_discarded')>=0};},SENTINEL);
   assert(bg.hidden&&bg.value&&!bg.leak,'REMASK_ON_PAGEHIDE');

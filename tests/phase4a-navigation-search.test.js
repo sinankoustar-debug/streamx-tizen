@@ -31,6 +31,36 @@ test('4A shell has five destinations and search opens independently without repl
  assert.equal(h.native.calls.filter(c=>c==='open').length,0);
 });
 
+test('4B settings categories preserve the originating Live context and restore focus and list offsets',async t=>{
+ const h=await app(t,synthetic(16,'live',3));
+ const row=h.items()[3];row.focus();h.el('items').scrollTop=128;h.el('category-list').scrollTop=64;
+ const reads=h.requests.length;h.el('settings-btn').focus();h.el('settings-btn').click();
+ assert(!h.el('settings').classList.contains('hidden'));assert(h.el('app').classList.contains('settings-active'));
+ for(const name of ['playlist','xtream','storage','about']){
+  const button=h.el('settings').querySelector('[data-settings-category="'+name+'"]');button.click();
+  assert.equal(button.getAttribute('aria-pressed'),'true');assert(button.classList.contains('active'));
+  assert(!h.el('settings').querySelector('[data-settings-panel="'+name+'"]').classList.contains('hidden'));
+  for(const other of ['playlist','xtream','storage','about'])if(other!==name)assert(h.el('settings').querySelector('[data-settings-panel="'+other+'"]').classList.contains('hidden'));
+ }
+ press(h,10009);assert(h.el('settings').classList.contains('hidden'));assert(!h.el('app').classList.contains('settings-active'));
+ assert.equal(h.document.activeElement,h.el('settings-btn'));assert.equal(h.el('items').scrollTop,128);assert.equal(h.el('category-list').scrollTop,64);
+ assert.equal(h.requests.length,reads);assert.equal(h.native.calls.filter(c=>c==='open').length,0);
+});
+
+test('4B settings entered from dedicated search return to search with its query and focus context',async t=>{
+ const h=await app(t,synthetic(12,'live',2)+'\n'+synthetic(4,'movies'));
+ h.el('search-btn').focus();press(h,13);h.search('Fictional Channel');await h.settle();
+ assert.equal(api(h).screen(),'search');const query=h.el('search').value;
+ h.el('settings-btn').focus();press(h,13);
+ assert(!h.el('settings').classList.contains('hidden'));assert(h.el('app').classList.contains('settings-active'));
+ h.el('settings').querySelector('[data-settings-category="about"]').click();
+ press(h,10009);
+ assert(h.el('settings').classList.contains('hidden'));assert(!h.el('app').classList.contains('settings-active'));
+ assert.equal(api(h).screen(),'search');assert.equal(h.el('search').value,query);
+ assert.equal(h.document.activeElement,h.el('settings-btn'));assert(h.el('search-btn').classList.contains('active'));
+ assert.equal(h.native.calls.filter(c=>c==='open').length,0);
+});
+
 for(const route of ['back','movies'])test('4A clearing search then leaving by '+route+' reveals the target library',async t=>{
  const h=await app(t,synthetic(8)+'\n'+synthetic(3,'movies'));
  h.items()[1].focus();h.el('search-btn').click();h.search('Fictional');await h.settle();

@@ -66,7 +66,7 @@
       <div class="now-playing"><span id="now-title"></span><span id="now-group"></span><button id="close-player" class="category">Zur Liste</button></div>
     </section>
     <section id="playback-overlay" class="playback-overlay hidden" aria-label="Wiedergabeliste">
-      <div class="overlay-head"><h2 id="overlay-label">Sender</h2><button id="overlay-close" class="category">Zurück</button><button id="overlay-settings" class="category">Playlist</button></div>
+      <div class="overlay-head"><h2 id="overlay-label">Sender</h2><button id="overlay-close" class="category">Zurück</button><button id="overlay-settings" class="category">Einstellungen</button></div>
       <p id="overlay-playing" class="overlay-playing" role="status"></p>
       <div id="overlay-sender" class="overlay-list"><div id="overlay-items" class="items"></div></div>
       <div id="overlay-group" class="overlay-list hidden"><div id="overlay-groups" class="categories"></div></div>
@@ -86,37 +86,56 @@
     </section>
     <section id="vod-resume" class="modal hidden" role="dialog" aria-modal="true" aria-label="Film fortsetzen"><div class="dialog dialog-compact"><h2>Wiedergabe fortsetzen</h2><p id="vod-resume-text"></p><div class="dialog-actions"><button id="vod-continue" class="primary" tabindex="-1">Fortsetzen</button><button id="vod-restart" tabindex="-1">Von vorne starten</button><button id="vod-cancel" tabindex="-1">Abbrechen</button></div></div></section>
     <div id="playback-error" class="modal hidden" role="alertdialog" aria-label="Wiedergabefehler"><div class="dialog dialog-compact"><h2>Wiedergabefehler</h2><p id="playback-error-message">Wiedergabe nicht möglich. Stream-Format oder Verbindung prüfen.</p><div class="dialog-actions"><button id="dismiss-error" class="category">Zurück</button></div></div></div>
-    <div id="settings" class="modal hidden">
-      <div class="dialog settings-dialog">
-        <div class="dialog-head">
-          <div><span class="eyebrow">STREAMX EINRICHTEN</span><h2>Playlist-Einstellungen</h2></div>
-          <button id="close-settings" class="icon-btn" aria-label="Einstellungen schließen">✕</button>
-        </div>
-        <div class="settings-section">
-          <h3>M3U-PLAYLIST</h3>
-          <label for="playlist-url">M3U / M3U-Plus URL</label>
-          <div class="settings-row"><button type="button" class="field-proxy" id="playlist-url-focus">Playlist-Adresse bearbeiten</button><input tabindex="-1" class="hidden" id="playlist-url" aria-label="Playlist-URL eingeben" aria-describedby="credential-warning" type="url" placeholder="https://anbieter.de/playlist.m3u" autocomplete="off"><button id="settings-cancel" class="category hidden" disabled>Abbrechen</button><button id="load-playlist" class="primary">Synchronisieren</button></div>
-        </div>
-        <div class="settings-section">
-          <h3>XTREAM CODES API</h3>
-          <div class="settings-row">
-            <div class="settings-field"><label for="xtream-host">Server-URL</label><button type="button" class="field-proxy" id="xtream-host-focus">Serveradresse bearbeiten</button><input tabindex="-1" class="hidden" id="xtream-host" aria-label="Xtream-Server-URL eingeben" aria-describedby="credential-warning" type="url" placeholder="http://server:8080" autocomplete="off"></div>
-            <div class="settings-field"><label for="xtream-user">Benutzername</label><button type="button" class="field-proxy" id="xtream-user-focus">Benutzername bearbeiten</button><input tabindex="-1" class="hidden" id="xtream-user" aria-label="Xtream-Benutzername eingeben" aria-describedby="credential-warning" type="text" autocomplete="off"></div>
-            <div class="settings-field"><label for="xtream-pass">Passwort</label><button type="button" class="field-proxy" id="xtream-pass-focus">Passwort bearbeiten</button><input tabindex="-1" class="hidden" id="xtream-pass" aria-label="Xtream-Passwort eingeben" aria-describedby="credential-warning" type="password" autocomplete="off"></div>
-          </div>
-          <div class="dialog-actions"><button id="load-xtream" class="primary">MIT XTREAM VERBINDEN</button></div>
-        </div>
-        <div class="settings-section">
-          <h3>SPEICHER &amp; DIAGNOSE</h3>
-          <div class="settings-row settings-actions"><button id="storage-info" class="category">Speicherinformationen</button><button id="catalog-reset" class="category">Lokalen Katalog löschen</button><button id="clear-resume" class="category">Filmpositionen löschen</button><button id="metrics-btn" class="category">Performance / Messwerte</button></div>
-          <p id="storage-status" class="status" role="status" aria-live="polite"></p>
-          <div id="reset-dialog" class="reset-dialog hidden" role="alertdialog" aria-label="Katalog löschen"><p>Alle lokal gespeicherten Kataloginhalte gehen verloren. Scheitert der Neuimport, ist kein alter Katalog verfügbar.</p><button id="reset-no">Abbrechen</button><button id="reset-yes">Katalog endgültig löschen</button></div>
-          <pre id="metrics-panel" class="hidden" tabindex="0" aria-label="Performancewerte: Pfeile scrollen, OK aktualisiert, Zurück schließt"></pre>
-        </div>
+    <section id="settings" class="settings-screen hidden" aria-label="Einstellungen">
+      <nav class="settings-nav" aria-label="Einstellungskategorien">
+        <button class="settings-category active" data-settings-category="playlist" aria-pressed="true">Playlist</button>
+        <button class="settings-category" data-settings-category="xtream" aria-pressed="false">Xtream Codes</button>
+        <button class="settings-category" data-settings-category="storage" aria-pressed="false">Speicher &amp; Diagnose</button>
+        <button class="settings-category" data-settings-category="about" aria-pressed="false">Über StreamX</button>
+      </nav>
+      <div class="settings-main">
+        <div class="settings-head"><div><span class="eyebrow">STREAMX</span><h1>Einstellungen</h1></div><button id="close-settings" class="category">Fertig</button></div>
         <p id="credential-warning" class="credential-warning hidden" role="note">Eingabe ist während der Bearbeitung sichtbar. OK/Fertig übernimmt, Zurück/Abbrechen verwirft die Änderung.</p>
-        <p id="settings-status" class="status">Der Katalog startet lokal. Eine neue Adresse wird erst nach erfolgreicher Synchronisierung aktiv. Für Fortschritt und Abbruch Einstellungen schließen.</p>
+        <p id="settings-status" class="status" role="status" aria-live="polite">Der Katalog startet lokal. Eine neue Adresse wird erst nach erfolgreicher Synchronisierung aktiv.</p>
+        <div class="settings-scroll">
+          <section class="settings-panel" data-settings-panel="playlist" aria-label="Playlist">
+            <div class="settings-section">
+              <h2>Playlist</h2>
+              <label for="playlist-url">M3U / M3U-Plus Adresse</label>
+              <div class="settings-row"><button type="button" class="field-proxy" id="playlist-url-focus">Playlist-Adresse bearbeiten</button><input tabindex="-1" class="hidden" id="playlist-url" aria-label="Playlist-URL eingeben" aria-describedby="credential-warning" type="url" placeholder="https://anbieter.de/playlist.m3u" autocomplete="off"><button id="settings-cancel" class="category hidden" disabled>Abbrechen</button><button id="load-playlist" class="primary">Synchronisieren</button></div>
+              <p id="last-sync-settings" class="status">Noch kein lokaler Katalog.</p>
+            </div>
+          </section>
+          <section class="settings-panel hidden" data-settings-panel="xtream" aria-label="Xtream Codes">
+            <div class="settings-section">
+              <h2>Xtream Codes</h2>
+              <div class="settings-row">
+                <div class="settings-field"><label for="xtream-host">Server-URL</label><button type="button" class="field-proxy" id="xtream-host-focus">Serveradresse bearbeiten</button><input tabindex="-1" class="hidden" id="xtream-host" aria-label="Xtream-Server-URL eingeben" aria-describedby="credential-warning" type="url" placeholder="http://server:8080" autocomplete="off"></div>
+                <div class="settings-field"><label for="xtream-user">Benutzername</label><button type="button" class="field-proxy" id="xtream-user-focus">Benutzername bearbeiten</button><input tabindex="-1" class="hidden" id="xtream-user" aria-label="Xtream-Benutzername eingeben" aria-describedby="credential-warning" type="text" autocomplete="off"></div>
+                <div class="settings-field"><label for="xtream-pass">Passwort</label><button type="button" class="field-proxy" id="xtream-pass-focus">Passwort bearbeiten</button><input tabindex="-1" class="hidden" id="xtream-pass" aria-label="Xtream-Passwort eingeben" aria-describedby="credential-warning" type="password" autocomplete="off"></div>
+              </div>
+              <div class="dialog-actions"><button id="load-xtream" class="primary">Mit Xtream verbinden</button></div>
+            </div>
+          </section>
+          <section class="settings-panel hidden" data-settings-panel="storage" aria-label="Speicher und Diagnose">
+            <div class="settings-section">
+              <h2>Speicher &amp; Diagnose</h2>
+              <div class="settings-row settings-actions"><button id="storage-info" class="category">Speicherinformationen</button><button id="catalog-reset" class="category">Lokalen Katalog löschen</button><button id="clear-resume" class="category">Filmpositionen löschen</button><button id="metrics-btn" class="category">Performance / Messwerte</button></div>
+              <p id="storage-status" class="status" role="status" aria-live="polite" tabindex="0"></p>
+              <div id="reset-dialog" class="reset-dialog hidden" role="alertdialog" aria-label="Katalog löschen"><p>Alle lokal gespeicherten Kataloginhalte gehen verloren. Scheitert der Neuimport, ist kein alter Katalog verfügbar.</p><button id="reset-no">Abbrechen</button><button id="reset-yes">Katalog endgültig löschen</button></div>
+              <pre id="metrics-panel" class="hidden" tabindex="0" aria-label="Performancewerte: Pfeile scrollen, OK aktualisiert, Zurück schließt"></pre>
+            </div>
+          </section>
+          <section class="settings-panel hidden" data-settings-panel="about" aria-label="Über StreamX">
+            <div class="settings-section">
+              <h2>Über StreamX</h2>
+              <p id="about-version" class="status">Version: nicht verfügbar</p>
+              <p id="about-platform" class="status">Plattform: nicht verfügbar</p>
+            </div>
+          </section>
+        </div>
       </div>
-    </div>
+    </section>
     <div id="operation-dialog" class="modal hidden" role="dialog" aria-modal="true" aria-label="Katalogoperation">
       <div class="dialog dialog-compact"><p id="operation-message" tabindex="0" role="status" aria-live="polite"></p></div>
     </div>

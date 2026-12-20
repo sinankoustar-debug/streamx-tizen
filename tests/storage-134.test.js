@@ -186,13 +186,14 @@ test('storageInfo: concurrent change is reported as interrupted, deduplicated, d
 test('R8 UI shows immediate pending feedback, deduplicates and ignores results after Settings close',async t=>{
  const {db}=await seed(t,200),h=harness({db});t.after(()=>h.close());await h.settle();
  h.advance(1300);h.pointer(h.el('settings-btn'));
+ h.el('settings').querySelector('[data-settings-category="storage"]').click();
  const original=h.repo.storageInfo;const callbacks=[];h.repo.storageInfo=fn=>{callbacks.push(fn);return {cancel(){}};};
  h.advance(1300);h.pointer(h.el('storage-info'));
- assert.match(h.el('storage-status').textContent,/werden ermittelt/);assert.match(h.el('settings-status').textContent,/werden ermittelt/);
+ assert.match(h.el('storage-status').textContent,/werden ermittelt/);assert.doesNotMatch(h.el('settings-status').textContent,/werden ermittelt/);
  assert.equal(h.el('storage-info').disabled,false);
  h.advance(1300);h.pointer(h.el('storage-info'));assert.equal(callbacks.length,1);assert.match(h.el('storage-status').textContent,/noch ermittelt/);
  const value=await new Promise(resolve=>original((e,v)=>resolve(v)));
- callbacks[0](null,value);assert.match(h.el('storage-status').textContent,/Generationen: 1 \/ Einträge: 200/);
+ callbacks[0](null,value);assert.match(h.el('storage-status').textContent,/Gezählte Einträge: 200\nGenerationen: 1 \/ Gruppen:/);
  h.advance(1300);h.pointer(h.el('storage-info'));assert.equal(callbacks.length,2);
  h.el('close-settings').click();assert(h.el('settings').classList.contains('hidden'));
  const statusBefore=h.el('storage-status').textContent;callbacks[1](null,value);
@@ -202,11 +203,19 @@ test('R8 UI shows immediate pending feedback, deduplicates and ignores results a
 
 test('UI storage-info deadline produces bounded feedback when no callback arrives',async t=>{
  const {db}=await seed(t,20),h=harness({db});t.after(()=>h.close());await h.settle();
- h.advance(1300);h.pointer(h.el('settings-btn'));const original=h.repo.storageInfo;h.repo.storageInfo=()=>({cancel(){}});
+ h.advance(1300);h.pointer(h.el('settings-btn'));h.el('settings').querySelector('[data-settings-category="storage"]').click();const original=h.repo.storageInfo;h.repo.storageInfo=()=>({cancel(){}});
  t.mock.timers.enable({apis:['setTimeout']});
  try{h.advance(1300);h.pointer(h.el('storage-info'));assert.match(h.el('storage-status').textContent,/werden ermittelt/);t.mock.timers.tick(25000);}
  finally{t.mock.timers.reset();h.repo.storageInfo=original;}
  assert.match(h.el('storage-status').textContent,/Zeitlimit erreicht/);
+});
+test('UI storage-info failure presents a single labelled diagnostic',async t=>{
+ const {db}=await seed(t,20),h=harness({db});t.after(()=>h.close());await h.settle();
+ h.pointer(h.el('settings-btn'));h.el('settings').querySelector('[data-settings-category="storage"]').click();
+ const original=h.repo.storageInfo;h.repo.storageInfo=fn=>{fn({code:'REPO_READ_FAILED'});return {cancel(){}};};
+ h.advance(1300);h.pointer(h.el('storage-info'));
+ const text=h.el('storage-status').textContent;assert.match(text,/fehlgeschlagen \(REPO_READ_FAILED\)\nLetzte Speicheroperation:/);assert.match(text,/\nFehlerphase:/);assert.match(text,/\nNative Quote/);assert.notEqual(h.el('settings-status').textContent,text);
+ h.repo.storageInfo=original;
 });
 
 test('UI quota text no longer claims measured free space and shows safe detail only',async t=>{
@@ -362,7 +371,7 @@ async function lateReset(t,commit){
  const {db,h,held,arm}=await lateHarness(t,'reset');
  const reset=h.repo.resetCatalog;h.repo.resetCatalog=function(cb){arm(true);if(!commit)db.onRequest=i=>i.method==='clear'&&i.store==='catalogEntries'?'UnknownError':null;return reset.call(this,cb);};
  h.repo.close();
- h.pointer(h.el('catalog-reset'));h.el('reset-yes').click();
+ h.el('settings').querySelector('[data-settings-category="storage"]').click();h.pointer(h.el('catalog-reset'));h.el('reset-yes').click();
  await until(()=>(commit?held.complete:held.abort)&&/unbestätigt/.test(h.el('settings-status').textContent));
  arm(false);db.onRequest=null;h.repo.resetCatalog=reset;
  // Possibly deleted rows are never presented as available while uncertain.
@@ -463,14 +472,14 @@ test('F3 UI: cancelling storage information replaces the pending text; an old ha
  const {db}=await seed(t,20),h=harness({db});t.after(()=>h.close());await h.settle();
  h.advance(1300);h.pointer(h.el('settings-btn'));
  const original=h.repo.storageInfo,runs=[];h.repo.storageInfo=fn=>{const run={fn,cancelled:0};runs.push(run);return {cancel(){run.cancelled++;}};};
- h.advance(1300);h.pointer(h.el('storage-info'));assert.match(h.el('storage-status').textContent,/werden ermittelt/);
+ h.advance(1300);h.pointer(h.el('settings-btn'));h.el('settings').querySelector('[data-settings-category="storage"]').click();h.advance(1300);h.pointer(h.el('storage-info'));assert.match(h.el('storage-status').textContent,/werden ermittelt/);
  h.el('close-settings').click();assert.match(h.el('storage-status').textContent,/abgebrochen/);assert.equal(runs[0].cancelled,1);
  h.advance(1300);h.pointer(h.el('settings-btn'));h.advance(1300);h.pointer(h.el('storage-info'));
  assert.equal(runs.length,2);assert.match(h.el('storage-status').textContent,/werden ermittelt/);
  runs[0].fn(null,{status:'cancelled',complete:false});assert.match(h.el('storage-status').textContent,/werden ermittelt/);
  assert.equal(runs[1].cancelled,0);
  const value=await new Promise(resolve=>original((e,v)=>resolve(v)));runs[1].fn(null,value);
- assert.match(h.el('storage-status').textContent,/Schätzung aus \d+ Leseabschnitten/);assert.match(h.el('storage-status').textContent,/keine garantierte Momentaufnahme/);
+ assert.match(h.el('storage-status').textContent,/vollständig gelesen; keine garantierte Momentaufnahme/);assert.match(h.el('storage-status').textContent,/Native Quote \/ physische Belegung \/ Flash \/ RAM: unbekannt/);
  h.repo.storageInfo=original;
 });
 test('F1 late reset commit during catalog-backed live playback: playback continues, overlay shows no deleted rows and fails safely',async t=>{
