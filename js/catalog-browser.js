@@ -7,7 +7,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
   'use strict';
   function load(source,request,callback) {
     function current(){return !request.current||request.current();}
-    function read(method,options,cb){if(!current()){finish({code:'REPO_STALE_PAGE'});return;}var h=request.metrics&&request.metrics.begin(method==='query'||options.kind==='entries'?'senders.query':'groups.query');source[method](options,function(e,p){if(request.metrics)request.metrics.end(h,e?'error':'ok',{records:p&&p.scanned!==undefined?p.scanned:p&&p.items?p.items.length:p?1:0});if(!current()){finish({code:'REPO_STALE_PAGE'});return;}cb(e,p);});}
+    function read(method,options,cb){if(!current()){finish({code:'REPO_STALE_PAGE'});return;}var measured=request.metrics&&method!=='getById',h=measured&&request.metrics.begin(method==='query'||options.kind==='entries'?'senders.query':'groups.query');source[method](options,function(e,p){if(measured)request.metrics.end(h,e?'error':'ok',{records:p&&p.scanned!==undefined?p.scanned:p&&p.items?p.items.length:p?1:0});if(!current()){finish({code:'REPO_STALE_PAGE'});return;}cb(e,p);});}
     var group = null, selected = null, focused = null;
     var catalogId = source.metadata ? source.metadata.catalogId : request.catalogId;
     var after = request.after === undefined ? -1 : request.after;

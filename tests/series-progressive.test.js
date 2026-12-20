@@ -36,6 +36,14 @@ test('obsolete catalog preparation cannot start a later Series query',()=>{
  assert.equal(result.code,'REPO_STALE_PAGE');assert.equal(queries,0);
 });
 
+test('guarded identity lookups do not count as group queries',()=>{
+ const labels=[],source={getGroup(o,cb){cb(null,{id:'g',name:'Group',firstSequence:0});},
+  getById(o,cb){cb(null,null);},getGroups(o,cb){cb(null,{items:[],done:true});},
+  query(o,cb){cb(null,{catalogId:ID,items:[],afterSequence:-1,done:true});}};
+ Browser.load(source,{type:'series',catalogId:ID,groupId:'g',selectedId:'x',reconcile:true,metrics:{begin(label){labels.push(label);return {};},end(){}}},e=>assert.ifError(e));
+ assert.deepEqual(labels,['groups.query','groups.query','senders.query']);
+});
+
 test('superseding an asynchronously sorted episode page settles the old request once',async t=>{
  const records=Array.from({length:3000},(_,i)=>rec('Fiction S01E'+String(3000-i).padStart(4,'0'),i));
  const a=auto(records),timers=[],view=Series.create({source:a.source,setTimeout:fn=>{timers.push(fn);return timers.length;},clearTimeout:()=>{}});
