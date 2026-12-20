@@ -21,6 +21,8 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
   function layout(){
    els.root.classList.toggle('hidden',!overlay||overlay==='info');els.sender.classList.toggle('hidden',overlay!=='senders');els.group.classList.toggle('hidden',overlay!=='groups');
    els.panel.classList.toggle('hidden',!fullscreen);els.app.classList.toggle('playing-fullscreen',fullscreen);els.label.textContent=overlay==='groups'?'Gruppen':'Sender';
+   // Phase 3D: name the playing entry separately from the focused row (no tune, text only).
+   if(els.playing){var now=playing&&playing.entry&&typeof playing.entry.name==='string'&&playing.entry.name?'Läuft: '+playing.entry.name:'';if(els.playing.textContent!==now)els.playing.textContent=now;}
    els.prev.disabled=(overlay==='groups'?groupPreviousDone:previousDone)&&pageError!=='prev';els.next.disabled=(overlay==='groups'?groupDone:done)&&pageError!=='next';
   }
   function read(request){
@@ -31,7 +33,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
     if(request.cancelled){measure('overlay.build',h,{records:p&&p.scanned||0});return;}
     var owns=foreground()&&saved.allowRows!==false&&saved.element===doc.activeElement&&saved.key===(doc.activeElement&&doc.activeElement.streamxKey),targetRoot=request.kind==='groups'?els.groups:els.items;
     if(request.paging&&!owns&&doc.activeElement&&doc.activeElement.parentNode===targetRoot){measure('overlay.build',h,{records:p&&p.scanned||0});return;}
-    if(e){pageError=request.direction;failedRead=request;els.status.textContent='Laden fehlgeschlagen. Pager mit OK erneut versuchen.';layout();measure('overlay.build',h,{records:0},true);if(owns){var keep=request.kind==='groups'?groupList:items;if(!keep.focusKey(saved.key))els.close.focus();}return;}
+    if(e){pageError=request.direction;failedRead=request;els.status.textContent=e&&e.code==='REPO_ACTIVE_MISSING'?'Kein lokaler Katalog. Senderliste erst nach erneuter Synchronisierung verfügbar.':'Laden fehlgeschlagen. Pager mit OK erneut versuchen.';layout();measure('overlay.build',h,{records:0},true);if(owns){var keep=request.kind==='groups'?groupList:items;if(!keep.focusKey(saved.key))els.close.focus();}return;}
     pageError=false;failedRead=null;
     var context=request.kind==='groups'?groupContext:entryContext,same=context&&context.catalogId===(p.catalogId||null)&&(request.kind==='groups'||context.groupId===request.groupId);
     if(request.paging&&same&&!p.items.length&&p.done&&(request.kind==='groups'?groups.length:rows.length)){if(request.kind==='groups'){if(request.direction==='prev')groupPreviousDone=true;else groupDone=true;}else if(request.direction==='prev')previousDone=true;else done=true;layout();if(owns){var retained=request.kind==='groups'?groupList:items;if(request.direction==='prev')els.close.focus();else if(!retained.focusKey(saved.key))retained.focus(retained.stats().index);}measure('overlay.build',h,{records:p.scanned||0});return;}
