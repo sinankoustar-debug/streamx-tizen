@@ -219,6 +219,8 @@ async function run(w,h){
   assert.equal(await evaluate(function(){return window.__arrowClicks;}),0,'SETTINGS_ARROWS_NEVER_ACTIVATE');
   await evaluate(function(){document.getElementById('xtream-host-focus').focus();document.getElementById('xtream-user-focus').disabled=true;});
   await key(39,'ArrowRight');assert.equal(await active(),'xtream-pass-focus','SETTINGS_SKIP_DISABLED');await evaluate(function(){document.getElementById('xtream-user-focus').disabled=false;});
+  await evaluate(function(){document.getElementById('xtream-host-focus').focus();document.getElementById('xtream-user-focus').style.visibility='hidden';});
+  await key(39,'ArrowRight');assert.equal(await active(),'xtream-pass-focus','SETTINGS_SKIP_HIDDEN');await evaluate(function(){document.getElementById('xtream-user-focus').style.visibility='';});
   await evaluate(function(){document.getElementById('close-settings').focus();});await key(40,'ArrowDown');assert(['xtream-host-focus','xtream-user-focus','xtream-pass-focus'].includes(await active()),'SETTINGS_FIRST_ROW');
   await evaluate(function(){document.getElementById('xtream-host-focus').focus();});await key(37,'ArrowLeft');assert.equal(await evaluate(function(){return document.activeElement.getAttribute('data-settings-category');}),'xtream','SETTINGS_LEFT_EDGE');
   await evaluate(function(){document.querySelector('[data-settings-category="storage"]').focus();});await key(39,'ArrowRight');assert.equal(await active(),'xtream-host-focus','UNSELECTED_CATEGORY_ENTERS_ACTIVE_PANEL');
@@ -229,6 +231,13 @@ async function run(w,h){
    await evaluate(function(id){document.getElementById(id).focus();},row[i]);await key(39,'ArrowRight');assert.equal(await active(),row[Math.min(i+1,row.length-1)],'STORAGE_RIGHT '+row[i]);
    await evaluate(function(id){document.getElementById(id).focus();},row[i]);await key(37,'ArrowLeft');
    if(i)assert.equal(await active(),row[i-1],'STORAGE_LEFT '+row[i]);else assert.equal(await evaluate(function(){return document.activeElement.getAttribute('data-settings-category');}),'storage','STORAGE_ROW_LEFT_EDGE');
+  }
+  for(let n=0;n<storageRows.length;n++)for(const id of storageRows[n]){
+   for(const [code,next] of [[38,n-1],[40,n+1]]){
+    if(next<0||next>=storageRows.length)continue;
+    const expected=await evaluate(function(from,choices){var r=document.getElementById(from).getBoundingClientRect(),x=r.left+r.width/2;return choices.map(function(id){var b=document.getElementById(id).getBoundingClientRect();return {id:id,d:Math.abs(b.left+b.width/2-x)};}).sort(function(a,b){return a.d-b.d;})[0].id;},id,storageRows[next]);
+    await evaluate(function(id){document.getElementById(id).focus();},id);await key(code,code===38?'ArrowUp':'ArrowDown');assert.equal(await active(),expected,'STORAGE_NEAREST_COLUMN '+id);
+   }
   }
   assert.equal(await evaluate(function(){return window.__arrowClicks;}),0,'STORAGE_ARROWS_NEVER_ACTIVATE');
   await evaluate(function(){document.getElementById('storage-info').focus();});await key(13,'Enter');
