@@ -1,0 +1,106 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const R=require('../js/catalog-repository');
+const {model}=require('./helpers/idb-model'),{harness,until}=require('./helpers/app-model');
+const call=(r,m,...args)=>new Promise((resolve,reject)=>r[m](...args,(e,p)=>e?reject(e):resolve(p)));
+function synthetic(n,type='live',groups=1){
+ return Array.from({length:n},(_,i)=>'#EXTINF:-1 tvg-id="phase4a-'+type+'-'+i+'" group-title="Synthetic '+(type==='movies'?'Movies ':type==='series'?'Series ':'Live ')+(i%groups)+'",Fictional '+(type==='movies'?'Movie ':type==='series'?'Series S01E'+String(i+1).padStart(2,'0')+' ':'Live ')+i+'\nhttps://streamx-test.invalid/'+type+'/'+i+(type==='movies'?'.mp4':'.ts')).join('\n');
+}
+async function app(t,text){
+ const db=model(),repo=R.create({indexedDB:db,keyRange:db.keyRange});
+ await call(repo,'sync',{sourceUrl:'https://streamx-test.invalid/source',text});repo.close();
+ const h=harness({db});t.after(()=>h.close());await h.settle();return h;
+}
+const press=(h,key)=>{h.key(key);h.up(key);};
+const api=h=>h.context.__testAPI;
+
+test('4A shell has five destinations and search opens independently without replacing the media area',async t=>{
+ const h=await app(t,synthetic(8)+'\n'+synthetic(3,'movies')+'\n'+synthetic(3,'series'));
+ const nav=h.el('main-nav').children.filter(b=>b.classList.contains('nav-btn'));
+ assert.deepEqual(nav.map(b=>b.getAttribute('data-screen')==='library'?b.getAttribute('data-view'):b.getAttribute('data-screen')),['live','movies','series','search','settings']);
+ h.items()[2].focus(); const selected=h.items()[2].streamxKey,view=api(h).view(),groupId=view.groupId,firstSequence=view.rows[0].sequence;
+ h.el('search-btn').click();
+ assert.equal(api(h).screen(),'search');assert.equal(h.state.view,'live');
+ assert(h.el('search-btn').classList.contains('active'));assert(h.el('app').classList.contains('search-entry'));
+ assert(h.el('tv-layout').classList.contains('hidden'));assert.equal(h.el('search-scope-live').getAttribute('aria-pressed'),'true');
+ press(h,10009);await h.settle();
+ assert.equal(api(h).screen(),'library');assert.equal(h.state.view,'live');
+ assert.equal(api(h).view().groupId,groupId);assert.equal(api(h).view().rows[0].sequence,firstSequence);
+ assert.equal(h.document.activeElement.streamxKey,selected);assert.equal(h.el('search-btn').classList.contains('active'),false);
+ assert.equal(h.native.calls.filter(c=>c==='open').length,0);
+});
+
+test('4A query remains separate from scope, searches real groups, and clear returns to entry',async t=>{
+ const h=await app(t,synthetic(20,'live',5)+'\n'+synthetic(8,'movies',2)+'\n'+synthetic(8,'series',2));
+ h.el('search-btn').click();h.search('Fictional');
+ await h.settle();
+ assert.equal(h.el('search').value,'Fictional');assert(h.items().every(row=>row.streamxRecord.type==='live'));
+ assert(h.groups().every(group=>group.streamxRecord.name!=='Alle'));
+ for(const [scope,type] of [['movies','movies'],['series','series'],['live','live']]){
+  h.el('search-scope-'+scope).click();await h.settle();
+  assert.equal(h.el('search').value,'Fictional');assert(h.items().length>0);
+  assert(h.items().every(row=>row.streamxRecord.type===type));
+  assert(h.el('search-scope-'+scope).getAttribute('aria-pressed')==='true');
+ }
+ h.el('search-clear').click();
+ assert.equal(h.el('search').value,'');assert(h.el('app').classList.contains('search-entry'));
+ assert(h.el('tv-layout').classList.contains('hidden'));assert(h.el('search-status').classList.contains('search-entry'));
+ assert(!/Keine Treffer/.test(h.el('search-status').textContent));
+ assert.equal(h.native.calls.filter(c=>c==='open').length,0);
+});
+
+test('4A scope changes fence late reads and do not persist or activate search focus',async t=>{
+ const h=await app(t,synthetic(20,'live')+'\n'+synthetic(5,'movies'));
+ let release;const query=h.repo.query;
+ h.repo.query=(request,cb)=>request.type==='live'&&request.search?release=()=>query(request,cb):query(request,cb);
+ h.search('Fictional');
+ await until(()=>typeof release==='function');
+ const before=h.calls.methods.setSelection||0;
+ h.el('search-scope-movies').click();
+ await until(()=>h.items()[0]&&h.items()[0].streamxRecord.type==='movies');
+ const focused=h.document.activeElement;
+ assert(h.items().every(row=>row.streamxRecord.type==='movies'));
+ release();await h.settle();
+ assert.equal(h.document.activeElement,focused);assert(h.items().every(row=>row.streamxRecord.type==='movies'));
+ assert.equal(h.calls.methods.setSelection||0,before);assert.equal(h.native.calls.filter(c=>c==='open').length,0);
+});
+
+test('4A search Back restores a Series hierarchy without autoplay',async t=>{
+ const h=await app(t,synthetic(5,'series'));
+ api(h).setView('series');await h.settle();
+ h.items()[0].click();await h.settle();
+ assert.equal(api(h).seriesView.depth(),1);
+ const selected=h.items()[0].streamxKey;
+ h.el('search-btn').click();assert.equal(api(h).screen(),'search');
+ assert.equal(api(h).seriesView.depth(),0);
+ press(h,10009);await h.settle();
+ assert.equal(api(h).screen(),'library');assert.equal(h.state.view,'series');
+ assert.equal(api(h).seriesView.depth(),1);assert.equal(h.document.activeElement.streamxKey,selected);
+ assert.equal(h.native.calls.filter(c=>c==='open').length,0);
+});
+
+test('4A Back cancels the active native search edit before leaving the search screen',async t=>{
+ const h=await app(t,synthetic(8));
+ h.search('Fictional');await h.settle();
+ h.el('search-focus').click();h.el('search').value='Temporary';h.el('search').emit('input');
+ press(h,10009);
+ assert.equal(api(h).screen(),'search');assert.equal(h.el('search').value,'Fictional');
+ assert.equal(h.document.activeElement,h.el('search-focus'));assert(h.items().length>0);
+ h.el('search-clear').click();assert(h.el('app').classList.contains('search-entry'));
+ h.el('search-focus').click();h.el('search').value='Draft';h.el('search').emit('input');
+ press(h,10009);
+ assert.equal(api(h).screen(),'search');assert.equal(h.el('search').value,'');
+ assert.equal(h.document.activeElement,h.el('search-focus'));assert(h.el('app').classList.contains('search-entry'));
+ assert.equal(h.native.calls.filter(c=>c==='open').length,0);
+});
+
+test('4A movie detail opened from search returns to the same scoped results',async t=>{
+ const h=await app(t,synthetic(3,'live')+'\n'+synthetic(5,'movies'));
+ h.el('search-btn').click();h.el('search-scope-movies').click();h.search('Fictional Movie');await h.settle();
+ const row=h.items()[0],key=row.streamxKey;row.focus();row.click();
+ assert(!h.el('movie-detail').classList.contains('hidden'));assert.equal(h.native.calls.filter(c=>c==='open').length,0);
+ h.el('detail-back').click();
+ assert.equal(api(h).screen(),'search');assert.equal(h.el('search').value,'Fictional Movie');
+ assert.equal(h.document.activeElement.streamxKey,key);assert(h.items().every(item=>item.streamxRecord.type==='movies'));
+ assert.equal(h.native.calls.filter(c=>c==='open').length,0);
+});

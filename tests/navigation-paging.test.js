@@ -65,7 +65,7 @@ test('issue 28: session search marks the focused result group without changing i
 });
 for(const n of [0,1,99,100,101,134,971,1000,10000])test('2A actual Remote: '+n+' entries forward/back, no skips, duplicates or wrap',async t=>{
  const h=await app(t,n);assert.equal(h.requests.length,0);
- if(!n){h.key(40);assert.equal(h.document.activeElement,h.el('search-focus'));bounds(h);return;}
+ if(!n){h.key(40);assert.equal(h.document.activeElement,h.el('search-btn'));bounds(h);return;}
  h.groups()[0].focus();h.key(13);h.up();await h.settle();h.key(39);const first=h.document.activeElement.streamxKey;
  for(let i=1;i<n;i++){await arrow(h,40);assert.equal(h.document.activeElement.streamxRecord.sequence,i);if(i%100===0)bounds(h);}
  await arrow(h,40);assert.equal(h.document.activeElement.streamxRecord.sequence,n-1);

@@ -78,7 +78,7 @@ button:focus,input:focus {
   font-size:40px;
   font-weight:bold;
   letter-spacing:1px;
-  width:280px;
+  width:240px;
   flex-shrink:0
 }
 .main-nav {
@@ -88,10 +88,14 @@ button:focus,input:focus {
   min-width:0
 }
 .nav-btn {
-  min-width:200px;
+  min-width:0;
+  flex:1;
   height:60px;
-  margin-right:16px
+  margin-right:12px;
+  padding:8px 12px;
+  white-space:nowrap
 }
+.nav-btn:last-child { margin-right:0 }
 .nav-btn.active {
   color:#54e0bd;
   border-color:#54e0bd;
@@ -116,11 +120,6 @@ button:focus,input:focus {
   padding:8px;
   margin-bottom:8px
 }
-.playlist-btn {
-  height:60px;
-  color:#54e0bd;
-  flex-shrink:0
-}
 .library {
   display:flex;
   flex-direction:column;
@@ -134,6 +133,39 @@ button:focus,input:focus {
   min-height:96px;
   flex-shrink:0
 }
+.search-head {
+  display:flex;
+  flex-direction:column;
+  flex-shrink:0;
+  padding:16px 0 8px
+}
+.search-heading,.search-controls,.search-scope {
+  display:flex;
+  align-items:center;
+  min-width:0
+}
+.search-heading h1 {
+  margin:0 24px 0 0;
+  font-size:48px;
+  line-height:56px;
+  flex-shrink:0
+}
+.search-scope { flex-grow:1 }
+.search-scope button { margin-right:12px }
+.search-scope button:last-child { margin-right:0 }
+.search-scope button.active { color:#54e0bd;border-color:#54e0bd }
+.search-controls { margin-top:12px }
+.search-controls .field-proxy,.search-controls input {
+  width:640px;
+  height:60px;
+  padding:8px 16px;
+  text-align:left
+}
+.search-controls #search-clear { margin-left:12px }
+.search-screen .library-head { display:none }
+.search-screen.search-entry .tv-layout { display:none }
+.search-screen.search-entry #movie-detail { display:none }
+.search-screen #search-status.search-entry { padding-left:12px;border-left:4px solid #54e0bd }
 .library-head h1 {
   font-size:48px;
   line-height:56px;
@@ -533,12 +565,11 @@ button:focus,input:focus,#metrics-panel:focus {
   width:180px
 }
 .nav-btn {
-  min-width:130px;
+  min-width:0;
+  flex:1;
   height:44px;
-  margin-right:8px
-}
-.playlist-btn {
-  height:44px
+  margin-right:6px;
+  padding:6px 8px
 }
 .library-head {
   min-height:64px
@@ -554,6 +585,12 @@ button:focus,input:focus,#metrics-panel:focus {
   width:340px;
   margin:0 8px 0 16px
 }
+.search-head { padding:8px 0 4px }
+.search-heading h1 { font-size:32px;line-height:38px;margin-right:12px }
+.search-scope button { margin-right:6px;padding:6px 10px }
+.search-controls { margin-top:8px }
+.search-controls .field-proxy,.search-controls input { width:420px;height:44px;padding:6px 12px }
+.search-controls #search-clear { margin-left:8px }
 #search {
   height:44px;
   padding:6px 12px

@@ -152,7 +152,10 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
    });},
    // Final title count of the completed index for this catalog; null while building, failed or limited.
    titleCount:function(request){if(!index||index.limited||index.key!==JSON.stringify([request.catalogId]))return null;var search=(request.search||'').trim().toLowerCase();return filtered(index,search,search?'':request.groupId||'').length;},
-   title:function(){return path?path.season===null?'Staffeln':'Episoden':'Serien';},clearPath:function(){requestSerial++;path=null;lastSearch=null;flush();},
+   title:function(){return path?path.season===null?'Staffeln':'Episoden':'Serien';},
+   snapshotPath:function(){return path?{key:path.key,season:path.season}:null;},
+   restorePath:function(saved,search){requestSerial++;path=saved?{key:saved.key,season:saved.season}:null;lastSearch=(search||'').trim().toLowerCase();flush();},
+   clearPath:function(){requestSerial++;path=null;lastSearch=null;flush();},
    // Supersede pending answers but keep the shared generation scan running.
    detach:function(){requestSerial++;flush();},reset:function(){requestSerial++;abort();index=null;path=null;lastSearch=null;},cancel:function(){requestSerial++;abort();},
    stats:function(){return {building:!!job,provisional:!!(job&&job.published),limited:!!(index&&index.limited),records:index?index.count:job?job.count:0,series:index?index.series.length:job?job.series.length:0,
