@@ -202,6 +202,18 @@ test('DOM: current stale read retries once without replacing an unrelated status
  assert.equal(h.calls.methods.sync||0,syncs);assert.equal(h.native.calls.filter(x=>x==='open').length,opens);
 });
 
+test('DOM: one stale recovery adds no writes, sync or playback compared with a successful selection',async t=>{
+ const control=await seedApp(t,['Alpha S01E01','Beta S01E01']),retry=await seedApp(t,['Alpha S01E01','Beta S01E01']);
+ const view=api(retry).seriesView,groups=view.getGroups;let failures=0;
+ view.getGroups=function(o,cb){if(failures++===0)return cb({code:'REPO_STALE_PAGE'});return groups.call(view,o,cb);};
+ t.after(()=>{view.getGroups=groups;});
+ api(control).setView('series');api(retry).setView('series');await control.settle();await retry.settle();
+ await new Promise(resolve=>setTimeout(resolve,150));
+ for(const method of ['setSelection','setLiveGroup','sync','resetCatalog'])assert.equal(retry.calls.methods[method]||0,control.calls.methods[method]||0,method);
+ assert.equal(retry.native.calls.filter(x=>x==='open').length,0);
+ assert(failures<=3,'one failed preparation and one bounded retry');
+});
+
 test('DOM: persistent current stale read stops and offers an explicit retry',async t=>{
  const h=await seedApp(t,['Alpha S01E01']),ds=api(h).seriesView,original=ds.getGroups;
  let attempts=0;ds.getGroups=function(o,cb){if(o.type==='series'){attempts++;return cb({code:'REPO_STALE_PAGE'});}return original.call(ds,o,cb);};
