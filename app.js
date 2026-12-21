@@ -83,8 +83,8 @@ function searchContext(){var term=confirmedSearch.trim(),scope=$('search-context
 function setSearchStatus(text,kind){var el=$('search-status');el.textContent=text||'';el.className='status'+(text&&kind?' search-'+kind:'');searchContext();}
 function searchStatus(snapshot){var text=confirmedSearch.trim();if(!text){setSearchStatus('');return;}
  if(!snapshot||!snapshot.rows.length&&!snapshot.done)setSearchStatus('Suche läuft …','pending');
- else if(snapshot.done)setSearchStatus(snapshot.rows.length?snapshot.rows.length+' Treffer auf dieser Seite. Suchbereich abgeschlossen.':snapshot.after===-1?'Keine Treffer in diesem Suchbereich.':'Keine Treffer auf dieser Seite.',snapshot.rows.length?'complete':'empty');
- else setSearchStatus(snapshot.rows.length+' Treffer auf dieser Seite; weitere Ergebnisse werden beim Navigieren geladen.','partial');}
+ else if(snapshot.done)setSearchStatus(snapshot.rows.length?'Suchbereich abgeschlossen. '+snapshot.rows.length+' Treffer auf dieser Seite.':snapshot.after===-1?'Keine Treffer in diesem Suchbereich.':'Keine Treffer auf dieser Seite.',snapshot.rows.length?'complete':'empty');
+ else setSearchStatus('Erste Treffer verfügbar: '+snapshot.rows.length+' Treffer auf dieser Seite; weitere Ergebnisse werden beim Navigieren geladen.','partial');}
 function listState(text,kind){var el=$('list-state');el.textContent=text||'';el.className='list-state'+(text?' list-'+(kind||'info'):' hidden');}
 // Only a completed read may claim an empty result; an unfinished window says so.
 function snapshotListState(snapshot){var term=confirmedSearch.trim();
