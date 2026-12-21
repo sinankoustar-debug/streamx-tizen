@@ -6,7 +6,8 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
 }(this,function () {
   'use strict';
   function load(source,request,callback) {
-    function read(method,options,cb){var h=request.metrics&&request.metrics.begin(method==='query'||options.kind==='entries'?'senders.query':'groups.query');source[method](options,function(e,p){if(request.metrics)request.metrics.end(h,e?'error':'ok',{records:p&&p.scanned!==undefined?p.scanned:p&&p.items?p.items.length:p?1:0});cb(e,p);});}
+    function current(){return !request.current||request.current();}
+    function read(method,options,cb){if(!current()){finish({code:'REPO_STALE_PAGE'});return;}var measured=request.metrics&&method!=='getById',h=measured&&request.metrics.begin(method==='query'||options.kind==='entries'?'senders.query':'groups.query');source[method](options,function(e,p){if(measured)request.metrics.end(h,e?'error':'ok',{records:p&&p.scanned!==undefined?p.scanned:p&&p.items?p.items.length:p?1:0});if(!current()){finish({code:'REPO_STALE_PAGE'});return;}cb(e,p);});}
     var group = null, selected = null, focused = null;
     var catalogId = source.metadata ? source.metadata.catalogId : request.catalogId;
     var after = request.after === undefined ? -1 : request.after;
@@ -29,12 +30,12 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
     }
     function identities() {
       if (!request.reconcile || !request.selectedId) { focus(); return; }
-      source.getById({ stableId: request.selectedId, catalogId: catalogId },function (e,v) { if (e) finish(e); else { selected = v; focus(); } });
+      read('getById',{ stableId: request.selectedId, catalogId: catalogId },function (e,v) { if (e) finish(e); else { selected = v; focus(); } });
     }
     function focus() {
       if (!request.reconcile || !request.focusId) { groups(); return; }
       if (request.focusId === request.selectedId) { focused = selected; groups(); return; }
-      source.getById({ stableId: request.focusId, catalogId: catalogId },function (e,v) { if (e) finish(e); else { focused = v; groups(); } });
+      read('getById',{ stableId: request.focusId, catalogId: catalogId },function (e,v) { if (e) finish(e); else { focused = v; groups(); } });
     }
     function groups() {
       if (request.ensureGroup && group) groupAfter = group.firstSequence - 1;
@@ -52,7 +53,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
       var query={ type: request.type, catalogId: catalogId, groupId: request.search&&request.searchAll?null:group.id, search: request.search || '',afterSequence:after,limit:100,scanLimit:1000};
       if(request.backward){query.kind='entries';query.direction='prev';query.anchorSequence=request.before;query.globalSearch=!!(request.search&&request.searchAll);}
       function complete(p){finish(null,{ rows: p.items, groups: g.items, group: group, groupId: group && group.id,
-          after: after, nextAfter: p.afterSequence, done: p.done, scanned: p.scanned,previousDone:p.previousDone===undefined?after===-1:p.previousDone,previousAnchor:p.previousAnchor,
+          after: after, nextAfter: p.afterSequence, done: p.done, provisional: !!p.provisional, scanned: p.scanned,previousDone:p.previousDone===undefined?after===-1:p.previousDone,previousAnchor:p.previousAnchor,
           groupAfter: groupAfter, nextGroupAfter: g.afterSequence, groupsDone: g.done,groupsPreviousDone:g.previousDone===undefined?groupAfter===-1:g.previousDone,
           selectedMatch: selected, catalogId: p.catalogId });}
       read(request.backward?'readWindow':'query',query,function (e,p) {
