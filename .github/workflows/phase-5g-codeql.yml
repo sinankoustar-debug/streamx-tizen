@@ -1,0 +1,45 @@
+name: Phase 5G JavaScript CodeQL
+on:
+  push:
+    branches: ['chore/phase-5g-codeql-audit']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      AUDIT_SHA: 863537cbc070fad066b9e4680ecef92a79b12985
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.AUDIT_SHA }}
+          persist-credentials: false
+      - name: Confirm integrated source
+        run: |
+          test "$(git rev-parse HEAD)" = "$AUDIT_SHA"
+          echo "Source commit $AUDIT_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: javascript-typescript
+          build-mode: none
+      - uses: github/codeql-action/analyze@v4
+        with:
+          upload: never
+          output: ${{ runner.temp }}/audit-results
+      - name: Verify completed analysis and report counts
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, sys
+          directory = pathlib.Path(os.environ["RUNNER_TEMP"]) / "audit-results"
+          runs = [r for f in directory.rglob("*.sarif") for r in json.loads(f.read_text())["runs"]]
+          if not runs or any("results" not in r or r["tool"]["driver"]["name"] != "CodeQL" for r in runs):
+              sys.exit("Missing CodeQL results")
+          if any(i.get("executionSuccessful") is False for r in runs for i in r.get("invocations", [])):
+              sys.exit("Incomplete analysis")
+          count = sum(len(r["results"]) for r in runs)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+              print(f"CodeQL JavaScript results: {count}", file=out)
+          if count:
+              sys.exit("CodeQL results require review")
+          PY
