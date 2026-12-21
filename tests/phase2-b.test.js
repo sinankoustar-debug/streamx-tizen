@@ -53,7 +53,83 @@ test('P2B remote: text proxy opens only on OK; native input, IME and system-owne
  assert.equal(h.key(13).defaultPrevented,true);h.up();assert.equal(h.document.activeElement,h.el('search-focus'));
 });
 test('P2B remote: horizontal tabs reach settings with core arrows and native fields remain editable',async t=>{
- const h=await app(t);h.document.querySelectorAll('.nav-btn')[2].focus();press(h,39);assert.equal(h.document.activeElement,h.el('settings-btn'));press(h);assert.equal(h.context.__testAPI.remote.context(),'settings');press(h,40);assert.equal(h.document.activeElement,h.el('load-playlist'));press(h,38);assert.equal(h.document.activeElement,h.el('playlist-url-focus'));press(h,10009);assert.equal(h.document.activeElement,h.el('settings-btn'));
+ const h=await app(t);h.el('close-settings').rect={left:700,top:0,width:100,height:50};h.el('playlist-url-focus').rect={left:300,top:100,width:200,height:50};h.el('load-playlist').rect={left:520,top:100,width:100,height:50};
+ h.document.querySelectorAll('.nav-btn')[2].focus();press(h,39);assert.equal(h.document.activeElement,h.el('search-btn'));press(h,39);assert.equal(h.document.activeElement,h.el('settings-btn'));press(h);assert.equal(h.context.__testAPI.remote.context(),'settings');press(h,39);assert.equal(h.document.activeElement,h.el('load-playlist'));press(h,37);assert.equal(h.document.activeElement,h.el('playlist-url-focus'));press(h,10009);assert.equal(h.document.activeElement,h.el('settings-btn'));
+});
+test('Phase 5B remote: settings arrows follow visible rows without activating actions',async t=>{
+ const h=await app(t),api=h.context.__testAPI;h.el('settings-btn').focus();press(h);
+ const category=h.document.querySelectorAll('[data-settings-category]')[1];category.focus();press(h);h.advance(501);
+ const ids=['close-settings','xtream-host-focus','xtream-user-focus','xtream-pass-focus','load-xtream'];
+ const rects=[[700,0],[300,100],[450,105],[600,110],[300,200]];
+ ids.forEach((id,i)=>{h.el(id).rect={left:rects[i][0],top:rects[i][1],width:100,height:50};});
+ const host=h.el(ids[1]),user=h.el(ids[2]),pass=h.el(ids[3]),load=h.el(ids[4]);host.focus();
+ let activations=0;[host,user,pass,load].forEach(el=>el.addEventListener('click',()=>activations++));
+ press(h,39);assert.equal(h.document.activeElement,user);press(h,39);assert.equal(h.document.activeElement,pass);press(h,39);assert.equal(h.document.activeElement,pass);
+ press(h,40);assert.equal(h.document.activeElement,load);press(h,40);assert.equal(h.document.activeElement,load);press(h,38);assert.equal(h.document.activeElement,host);
+ user.disabled=true;press(h,39);assert.equal(h.document.activeElement,pass);press(h,37);assert.equal(h.document.activeElement,host);press(h,37);assert.equal(h.document.activeElement,category);
+ assert.equal(activations,0);assert.equal(api.remote.context(),'settings');
+});
+test('Phase 5C remote: rail focus selects exactly one panel without activating actions',async t=>{
+ const h=await app(t),categories=Array.from(h.document.querySelectorAll('[data-settings-category]')),panels=Array.from(h.document.querySelectorAll('[data-settings-panel]'));
+ h.el('settings-btn').focus();press(h);
+ let activations=0;h.document.querySelectorAll('button').forEach(button=>button.addEventListener('click',()=>activations++));
+ function selected(name){
+  assert.equal(h.document.activeElement,categories[['playlist','xtream','storage','about'].indexOf(name)]);
+  assert.deepEqual(panels.filter(panel=>!panel.classList.contains('hidden')).map(panel=>panel.getAttribute('data-settings-panel')),[name]);
+  assert.equal(categories.filter(button=>button.getAttribute('aria-pressed')==='true').length,1);
+  assert.equal(categories.find(button=>button.getAttribute('aria-pressed')==='true').getAttribute('data-settings-category'),name);
+ }
+ categories[0].focus();selected('playlist');
+ h.key(40);h.up(40);selected('xtream');
+ h.key(40);h.key(40,{repeat:true});h.key(40,{repeat:true});h.key(40,{repeat:true});h.up(40);selected('about');
+ press(h,39);assert.equal(h.document.activeElement,h.el('close-settings'),'empty About panel has a Right return target');
+ press(h,37);selected('about');
+ categories[1].focus();selected('xtream');press(h,39);assert.equal(h.document.activeElement,h.el('xtream-host-focus'));
+ press(h,37);selected('xtream');
+ assert.equal(activations,0);assert.equal(h.native.calls.filter(call=>call==='open').length,0);
+});
+test('Phase 5C remote: late diagnostics stay scoped and do not steal category focus',async t=>{
+ const h=await app(t),categories=h.document.querySelectorAll('[data-settings-category]'),panels=h.document.querySelectorAll('[data-settings-panel]');
+ h.el('settings-btn').focus();press(h);categories[2].focus();
+ let complete;h.repo.storageInfo=callback=>{complete=callback;return{cancel(){}};};
+ h.el('storage-info').focus();press(h);
+ assert.equal(typeof complete,'function');
+ press(h,37);assert.equal(h.document.activeElement,categories[2]);
+ press(h,40);assert.equal(h.document.activeElement,categories[3]);
+ complete(null,{complete:false,status:'deadline',generations:1,entries:19,groups:3,bytes:2048});
+ assert.equal(h.document.activeElement,categories[3]);
+ assert.deepEqual(Array.from(panels).filter(panel=>!panel.classList.contains('hidden')).map(panel=>panel.getAttribute('data-settings-panel')),['about']);
+ assert(h.el('storage-status').textContent.includes('Gezählte Einträge: 19'));
+ press(h,38);assert.equal(h.document.activeElement,categories[2]);
+ assert.deepEqual(Array.from(panels).filter(panel=>!panel.classList.contains('hidden')).map(panel=>panel.getAttribute('data-settings-panel')),['storage']);
+ assert(h.el('storage-status').textContent.includes('unvollständig: Zeitlimit'));
+});
+test('Phase 5C remote: settings close and reopen during sync preserve the operation lock',async t=>{
+ const h=await app(t);h.el('settings-btn').focus();press(h);
+ let release;h.respond(()=>new Promise(resolve=>{release=resolve;}));
+ h.el('load-playlist').focus();press(h);
+ await until(()=>typeof release==='function');
+ assert(h.el('load-playlist').disabled);assert(!h.el('settings-cancel').disabled);
+ const resets=h.calls.methods.resetCatalog||0;
+ h.el('settings').querySelector('[data-settings-category="storage"]').focus();
+ h.el('catalog-reset').click();h.el('reset-yes').click();
+ assert.equal(h.calls.methods.resetCatalog||0,resets,'synthetic confirmation during sync cannot reset the host catalog');
+ press(h,10009);assert(h.el('settings').classList.contains('hidden'));
+ assert.equal(h.calls.methods.sync,1,'closing settings does not cancel sync');
+ h.el('settings-btn').focus();press(h);
+ assert(!h.el('settings').classList.contains('hidden'));assert(!h.document.activeElement.disabled);
+ release({ok:true,text:async()=>'#EXTM3U\n#EXTINF:-1 group-title="Synthetic",Fictional Replacement\nhttps://streamx-test.invalid/replacement.ts'});
+ await h.settle();
+ assert.equal(h.calls.methods.resetCatalog||0,resets);assert.equal(h.state.catalog.count,1);
+ assert(!h.el('settings').classList.contains('hidden'));assert(!h.document.activeElement.disabled);
+});
+test('Phase 5B remote: resume dialog arrows only move among enabled actions',async t=>{
+ const h=await app(t);h.state.local=false;h.state.view='movies';h.state.entries=[{stableId:'fictional:resume',url:'https://streamx-test.invalid/film',type:'movies',name:'Fictional Film',group:'Fiction'}];
+ h.context.__testAPI.render();const record=h.items()[0].streamxRecord;h.context.__testAPI.resumeHistory.save(record,30000,120000);h.items()[0].focus();press(h);h.advance(1300);press(h);
+ assert.equal(h.context.__testAPI.remote.context(),'resume-dialog');assert.equal(h.document.activeElement.id,'vod-continue');
+ const before=h.native.calls.filter(c=>c==='open').length;
+ press(h,40);assert.equal(h.document.activeElement.id,'vod-continue');h.el('vod-restart').disabled=true;press(h,39);assert.equal(h.document.activeElement.id,'vod-cancel');press(h,39);assert.equal(h.document.activeElement.id,'vod-cancel');
+ assert.equal(h.native.calls.filter(c=>c==='open').length,before);press(h);assert.equal(h.context.__testAPI.remote.context(),'movie-detail');assert.equal(h.native.calls.filter(c=>c==='open').length,before);
 });
 test('P2B live: 150 channel steps cross repository windows without materializing group; boundaries never wrap',async t=>{
  const h=await app(t,155,1),v=h.el('video');h.items()[0].focus();press(h);const started=performance.now();for(let i=1;i<=150;i++){press(h,40);await h.settle();assert.equal(h.state.selected.sequence,i);}const old=v.src;press(h,38);await h.settle();assert.equal(h.state.selected.sequence,149);for(let i=150;i<155;i++){press(h,40);await h.settle();}assert.equal(h.state.selected.sequence,154);const end=snapshot(h);press(h,40);await h.settle();assert.deepEqual(snapshot(h),end);assert(h.el('toast').textContent.includes('Gruppenende'));assert.equal(h.state.entries.length,0);assert(h.context.__testAPI.cache().entries<=300);assert.notEqual(v.src,old);console.log('P2B_PERF '+JSON.stringify({channelSteps:156,hostRoundtripMs:+(performance.now()-started).toFixed(3),mainRows:h.items().length,overlayRows:h.context.__testAPI.playback.stats().items.nodes}));
@@ -92,7 +168,7 @@ test('P2B repository: position metadata is read-only and rejects mismatched anch
  const {db}=await seed(100,3),r=R.create({indexedDB:db,keyRange:db.keyRange});const groups=(await call(r,'getGroups',{type:'live'})).items,entries=(await call(r,'query',{type:'live',groupId:groups[1].id})).items,before=db.metrics.commits;const p=await call(r,'getPosition',{type:'live',groupId:groups[1].id,stableId:entries[4].stableId});assert.equal(p.position,5);assert.equal(p.total,33);await assert.rejects(call(r,'getPosition',{type:'live',groupId:groups[0].id,stableId:entries[4].stableId}),{code:'REPO_ANCHOR_INVALID'});await assert.rejects(call(r,'getPosition',{type:'live',groupId:groups[1].id,stableId:entries[4].stableId,catalogId:'wrong'}),{code:'REPO_STALE_PAGE'});assert(db.metrics.commits>=before);r.close();
 });
 test('P2B VOD: known-duration debounced seek preserves 1s inset; explicit controls never zap',async t=>{
- const h=await app(t);h.state.local=false;h.state.view='movies';h.state.entries=[{name:'Imaginary Film',group:'Fictional Films',type:'movies',url:'https://streamx-test.invalid/movie'}];h.context.__testAPI.render();h.items()[0].focus();press(h);const v=h.el('video');v.currentTime=20;const old=snapshot(h);press(h,39);await delay(220);assert.equal(v.currentTime,20);v.seekable={length:1,start:()=>10,end:()=>35};press(h,10009);press(h,39);await delay(220);assert.equal(v.currentTime,34);h.el('vod-progress').focus();press(h,37);await delay(220);assert.equal(v.currentTime,19);press(h,38);await h.settle();assert.equal(v.srcWrites,old.writes);assert.equal(h.state.selected.type,'movies');h.context.__testAPI.player.pause();assert(v.paused);press(h,10009);press(h,10009);assert(v.paused);assert.equal(h.document.activeElement.streamxKey,h.state.selected.stableId);
+ const h=await app(t);h.state.local=false;h.state.view='movies';h.state.entries=[{name:'Imaginary Film',group:'Fictional Films',type:'movies',url:'https://streamx-test.invalid/movie'}];h.context.__testAPI.render();h.items()[0].focus();press(h);assert.equal(h.native.calls.filter(x=>x==='open').length,0);h.advance(1300);h.el('detail-play').focus();press(h);const v=h.el('video');v.currentTime=20;const old=snapshot(h);press(h,39);await delay(220);assert.equal(v.currentTime,20);v.seekable={length:1,start:()=>10,end:()=>35};press(h,10009);press(h,39);await delay(220);assert.equal(v.currentTime,34);h.el('vod-progress').focus();press(h,37);await delay(220);assert.equal(v.currentTime,19);press(h,38);await h.settle();assert.equal(v.srcWrites,old.writes);assert.equal(h.state.selected.type,'movies');h.context.__testAPI.player.pause();assert(v.paused);press(h,10009);press(h,10009);assert(v.paused);assert.equal(h.document.activeElement.id,'detail-play');press(h,10009);assert.equal(h.document.activeElement.streamxKey,h.state.selected.stableId);
 });
 
 test('P2B errors: native failure releases source; dismiss restores focus without reopening',async t=>{
@@ -114,7 +190,7 @@ test('P2B logos: viewport-only requests and stale recycled row responses never p
  const h=await app(t,300,3,{logos:true,manualImages:true});await delay(60);assert.equal(h.images.length,3);const old=h.images.slice(),oldBindings=h.items().map(b=>b.streamxBinding);h.groups()[1].click();await h.settle();await delay(60);for(const img of old)if(img.onload)img.onload();await tick();assert(h.context.__testAPI.logos.stats().queued<=40);assert(h.context.__testAPI.logos.stats().active<=3);for(const row of h.items()){assert(!row.logoPart.children.some(img=>old.includes(img)));if(row.logoPart.children.length)assert.equal(row.logoPart.children[0].src,row.streamxRecord.logo);}assert(h.images.length<300);assert(h.items().every((b,i)=>b.streamxBinding!==oldBindings[i]));
 });
 test('P2B release: new public modules wired before app, native controls removed, identity unchanged',()=>{
- const html=fs.readFileSync('index.html','utf8'),manifest=fs.readFileSync('config.xml','utf8');for(const name of ['logo-loader','remote-controller','playback-ui'])assert(html.indexOf('js/'+name+'.js')<html.indexOf('src="app.js"'));assert(!/<video[^>]*\bcontrols\b/.test(html));assert.equal((html.match(/<object\b/g)||[]).length,1);assert(manifest.includes('version="1.3.3"'));assert(!manifest.includes('unlimitedstorage'));assert(fs.readFileSync('.github/workflows/validate.yml','utf8').includes('tests/phase2-b.test.js'));
+ const html=fs.readFileSync('index.html','utf8'),manifest=fs.readFileSync('config.xml','utf8');for(const name of ['logo-loader','remote-controller','playback-ui'])assert(html.indexOf('js/'+name+'.js')<html.indexOf('src="app.js"'));assert(!/<video[^>]*\bcontrols\b/.test(html));assert.equal((html.match(/<object\b/g)||[]).length,1);assert(manifest.includes('version="1.4.1"'));assert(!manifest.includes('unlimitedstorage'));assert(fs.readFileSync('.github/workflows/validate.yml','utf8').includes('tests/phase2-b.test.js'));
 });
 test('P2B sessions: indexed group windows and relative positions have strict anchors in both directions',()=>{
  const s=Data.session(Array.from({length:50000},(_,i)=>({name:'Fictional '+i,group:'Group '+i%2000})));
@@ -134,7 +210,7 @@ test('P2B media: optional seek/channel/PlayPause respect live versus VOD and set
  const keys=[{name:'ChannelUp',code:427},{name:'ChannelDown',code:428},{name:'MediaPlayPause',code:10252},{name:'ColorF3Blue',code:406}];const h=await app(t,100,1,{beforeStart(c){c.tizen={tvinputdevice:{getSupportedKeys:()=>keys,registerKey(){}}};}});h.items()[0].focus();press(h);press(h,427);await h.settle();assert.equal(h.state.selected.sequence,1);press(h,428);await h.settle();assert.equal(h.state.selected.sequence,0);press(h,10252);assert(h.el('video').paused);press(h,10252);assert(!h.el('video').paused);press(h,406);const old=snapshot(h);assert.equal(h.context.__testAPI.remote.context(),'settings');assert.equal(h.key(427).defaultPrevented,false);assert.deepEqual(snapshot(h),old);press(h,10009);assert.equal(h.document.activeElement.id,'video');
 });
 test('P2B sync: deliberate core remote settings/commit while fullscreen keeps video and returns focus',async t=>{
- const h=await app(t);h.items()[0].focus();press(h);const old=snapshot(h);press(h);await h.settle();press(h,38);await h.settle();assert.equal(h.document.activeElement.id,'overlay-close');press(h,39);assert.equal(h.document.activeElement.id,'overlay-settings');press(h);h.el('playlist-url').value='https://streamx-test.invalid/changed';h.respond(async()=>({ok:true,text:async()=>playlist(350)}));press(h,40);assert.equal(h.document.activeElement.id,'load-playlist');press(h);await h.settle();assert.equal(h.state.catalog.count,350);assert.deepEqual(snapshot(h),old);assert.equal(h.context.__testAPI.remote.context(),'settings');assert.equal(h.document.activeElement.id,'load-playlist');press(h,10009);assert.equal(h.document.activeElement.id,'overlay-settings');press(h,10009);assert.equal(h.context.__testAPI.remote.context(),'live-fullscreen');assert.equal(h.document.activeElement.id,'video');
+ const h=await app(t);h.el('playlist-url-focus').rect={left:300,top:100,width:200,height:50};h.el('load-playlist').rect={left:520,top:100,width:100,height:50};h.items()[0].focus();press(h);const old=snapshot(h);press(h);await h.settle();press(h,38);await h.settle();assert.equal(h.document.activeElement.id,'overlay-close');press(h,39);assert.equal(h.document.activeElement.id,'overlay-settings');press(h);h.el('playlist-url').value='https://streamx-test.invalid/changed';h.respond(async()=>({ok:true,text:async()=>playlist(350)}));press(h,39);assert.equal(h.document.activeElement.id,'load-playlist');press(h);await h.settle();assert.equal(h.state.catalog.count,350);assert.deepEqual(snapshot(h),old);assert.equal(h.context.__testAPI.remote.context(),'settings');assert.equal(h.document.activeElement.id,'load-playlist');press(h,10009);assert.equal(h.document.activeElement.id,'overlay-settings');press(h,10009);assert.equal(h.context.__testAPI.remote.context(),'live-fullscreen');assert.equal(h.document.activeElement.id,'video');
 });
 test('P2B sync: an open group overlay follows the committed generation without reloading playback',async t=>{
  const h=await app(t,100,2);h.items()[0].focus();press(h);const old=snapshot(h);press(h,37);await h.settle();h.respond(async()=>({ok:true,text:async()=>playlist(200,2)}));h.start('https://streamx-test.invalid/replacement');await h.settle();assert.equal(h.context.__testAPI.remote.context(),'group-overlay');assert.equal(h.document.activeElement.parentNode.id,'overlay-groups');assert.deepEqual(snapshot(h),old);assert.equal(buttons(h,'overlay-groups')[0].streamxRecord.count,100);
