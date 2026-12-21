@@ -236,3 +236,14 @@ test('Phase 5D results page in both directions without autoplay',async t=>{
  api(h).lists.items.focus(0);press(h,38);assert.equal(h.document.activeElement,h.el('search-scope-live'));
  assert.equal(h.native.calls.filter(c=>c==='open').length,0);
 });
+
+test('Phase 5D remote can explicitly retry a failed search result page',async t=>{
+ const h=await app(t,synthetic(110));h.search('Fictional');await h.settle();
+ const query=h.repo.query;let fail=true;
+ h.repo.query=(request,cb)=>fail&&request.search&&request.afterSequence>=99?cb({code:'REPO_READ_FAILED'}):query(request,cb);
+ api(h).lists.items.focus(99);press(h,40);await h.settle();
+ assert.equal(h.document.activeElement.streamxRecord.sequence,99);assert.match(h.el('list-hint').textContent,/erneut/);
+ press(h,39);assert.equal(h.document.activeElement,h.el('page-next'));
+ fail=false;h.advance(1300);press(h,13);await h.settle();
+ assert.equal(h.document.activeElement.streamxRecord.sequence,100);assert.equal(h.native.calls.filter(c=>c==='open').length,0);
+});

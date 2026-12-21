@@ -1069,7 +1069,7 @@ function moveFocus(direction){
    if(viewLoading&&paging&&paging.kind==='item'){if((direction==='ArrowUp'||direction==='ArrowDown')&&delta!==paging.delta){cancelPageIntent();itemList.moveGrid(direction);}return;}
    if(itemList.moveGrid(direction)){warmPage(kind,direction==='ArrowUp'||direction==='ArrowLeft'?-1:1);return;}
    if(direction==='ArrowLeft'){if(activeScreen!=='search'&&!groupList.focus(groupList.stats().index))searchTarget.focus();}
-   else if(direction==='ArrowRight'){if(activeScreen!=='search'){var gp=pagerFor('item',pageError&&pageError.kind==='item'?pageError.delta:1);if(!gp.disabled)gp.focus();else searchTarget.focus();}}
+   else if(direction==='ArrowRight'){var gp=pagerFor('item',pageError&&pageError.kind==='item'?pageError.delta:1);if(!gp.disabled)gp.focus();else if(activeScreen!=='search')searchTarget.focus();}
    else {var page=pagerFor('item',delta);if(!page.disabled)navigatePage('item',delta,true);else if(delta<0)(activeScreen==='search'?$('search-scope-'+state.view):(document.querySelector('.nav-btn.active')||$('settings-btn'))).focus();}
    return;
   }
@@ -1078,7 +1078,7 @@ function moveFocus(direction){
   if(paging)pendingFocus=null;
   if(direction==='ArrowLeft'){if(kind==='item'){if(activeScreen!=='search')groupList.focus(groupList.stats().index);}else {var gs=groupList.stats(),gp=pagerFor('group',pageError&&pageError.kind==='group'?pageError.delta:gs.index===0?-1:1);if((pageError&&pageError.kind==='group'||gs.index===0||gs.index===gs.records-1)&&!gp.disabled)gp.focus();else (document.querySelector('.nav-btn.active')||$('settings-btn')).focus();}return;}
   if(direction==='ArrowRight'){if(kind==='group'){if(!itemList.focus(itemList.stats().index))searchTarget.focus();return;}var stats=itemList.stats(),fallback=pagerFor(kind,pageError&&pageError.kind===kind?pageError.delta:stats.index===0?-1:1);
-   if(activeScreen!=='search'){if((pageError&&pageError.kind===kind||stats.index===stats.records-1||stats.index===0)&&!fallback.disabled)fallback.focus();else searchTarget.focus();}return;}
+   if((pageError&&pageError.kind===kind||stats.index===stats.records-1||stats.index===0)&&!fallback.disabled)fallback.focus();else if(activeScreen!=='search')searchTarget.focus();return;}
  }
  var tabs=Array.prototype.slice.call(document.querySelectorAll('.nav-btn'));
  if(current&&current.classList.contains('nav-btn')){
