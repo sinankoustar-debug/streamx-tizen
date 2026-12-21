@@ -87,6 +87,8 @@ jobs:
         run: node --test --test-name-pattern='Phase 5[BC] remote|P2B remote' tests/phase2-b.test.js
       - name: Regress Phase 5D search row navigation
         run: node --test --test-name-pattern='Phase 5D' tests/phase4a-navigation-search.test.js
+      - name: Regress Phase 5F loading, counts and status ownership
+        run: node --test --test-name-pattern='slow startup|transient background read|explicit provisional state|real read failure|unresolved read diagnostics|earlier unresolved sync error' tests/phase2-132.test.js tests/series-progressive.test.js
       - name: Test playback resume races and nonseekable source intent
         run: node --test --test-name-pattern='nonseekable Resume|pending Resume seek cannot|completion during pending seek|Stop after completion' tests/playback-session.test.js
       - name: Test isolated AVPlay lab models (no TV evidence)

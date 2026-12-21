@@ -299,6 +299,15 @@ test('DOM: unresolved read diagnostics survive view switches and newer storage w
  assert.equal(h.el('sync-status').textContent,'Unresolved storage warning');assert.equal(h.el('settings-status').textContent,'Unresolved storage warning');
 });
 
+test('DOM: a view failure and its recovery retain an earlier unresolved sync error',async t=>{
+ const h=await seedApp(t,['Alpha S01E01']),view=api(h).seriesView,groups=view.getGroups;
+ h.respond(async()=>{throw Error('synthetic-sensitive-error');});h.start('https://streamx-test.invalid/synthetic-source');await h.settle();
+ const warning=h.el('sync-status').textContent;assert.match(warning,/REPO_DOWNLOAD_FAILED/);assert(!warning.includes('synthetic-sensitive-error'));
+ view.getGroups=(o,cb)=>cb({code:'REPO_READ_FAILED'});t.after(()=>{view.getGroups=groups;});
+ api(h).setView('series');await h.settle();assert(h.el('sync-status').textContent.includes(warning));assert.match(h.el('sync-status').textContent,/REPO_READ_FAILED/);
+ view.getGroups=groups;h.el('view-retry').click();await h.settle();assert.equal(h.el('sync-status').textContent,warning);
+});
+
 test('DOM: late first title read cannot replace second title hierarchy or its Back focus',async t=>{
  const h=await seedApp(t,['Alpha S01E01','Beta S01E01','Beta S02E01']),view=api(h).seriesView,original=view.getGroups;
  api(h).setView('series');await h.settle();

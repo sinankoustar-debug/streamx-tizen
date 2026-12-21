@@ -731,7 +731,7 @@ button:focus,input:focus,#metrics-panel:focus {
   bottom:20px;
   max-width:560px
 }
-#last-sync,#list-hint {
+#last-sync {
   display:none
 }
 }
