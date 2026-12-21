@@ -58,8 +58,12 @@ Linux x64, Node 24.22.1, Python 3.12.3 and Chrome 158.0.8127.88 were used.
   host models. The separate isolated AVPlay lab host suite passed 45/45 in
   125.093 ms; its ES5/manifest validation also passed.
 * The [integrated workflow](https://github.com/sinankoustar-debug/streamx-tizen/actions/runs/50748226134)
-  on `f89f6cda957fc92d15c1a79513bdf8df920e0077` was still running at this
-  snapshot; main host and initial browser steps had passed. The earlier
+  succeeded on `f89f6cda957fc92d15c1a79513bdf8df920e0077` (job
+  07:05:25–07:11:40 UTC, 2026-12-21), including the workflow's browser,
+  race, AVPlay and synthetic benchmark steps. A later documentation-only
+  [PR-head run](https://github.com/sinankoustar-debug/streamx-tizen/actions/runs/50749012331)
+  on `54e5c7b9504c80c50011aa815d049a511ea8cbde` was `action_required`
+  with no jobs; it is not a successful check on the later head. The earlier
   [5F workflow](https://github.com/sinankoustar-debug/streamx-tizen/actions/runs/50745983907)
   succeeded at `eb542bee3b4ec58e63f25692e4dcf39b47fd4277` on attempt 2;
   that is not a CodeQL run. Earlier failed workflow runs inspected had no
