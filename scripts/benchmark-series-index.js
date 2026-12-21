@@ -51,7 +51,10 @@ async function measure(implementation,items,label){
   catalogId:'benchmark-generation',type:'series',groupId:null,search:'Synthetic Series 17',afterSequence:-1
  };
  try{
-  let start=now(),seriesPage=await query(view,request),seriesMs=elapsed(start);
+  let start=now(),seriesPage=await query(view,request);const seriesFirstPageMs=elapsed(start);
+  // Issue #30 publishes provisional title pages; this metric keeps measuring the complete index.
+  while(view.stats().building)await new Promise(resolve=>setImmediate(resolve));
+  const seriesMs=elapsed(start);
   assert(view.stats().records===items.length,'SERIES_INDEX_RECORD_COUNT');
   assert(seriesPage.items.length>0&&seriesPage.items[0].uiSeries,'SERIES_TITLE_RESULTS_MISSING');
   view.open(seriesPage.items[0]);start=now();
@@ -60,7 +63,7 @@ async function measure(implementation,items,label){
   view.open(seasonPage.items[0]);start=now();
   const episodePage=await query(view,request),episodeMs=elapsed(start);
   assert(episodePage.items.length===100&&episodePage.items[0].uiEpisode,label+'_EPISODES_MISSING_'+episodePage.items.length);
-  return {seriesIndexAndFirstSearchMs:seriesMs,firstSeasonMs:seasonMs,firstEpisodePageMs:episodeMs,seriesIndexLogicalBytes:view.stats().logicalBytes,
+  return {seriesIndexAndFirstSearchMs:seriesMs,seriesFirstPageMs:seriesFirstPageMs,firstSeasonMs:seasonMs,firstEpisodePageMs:episodeMs,seriesIndexLogicalBytes:view.stats().logicalBytes,
    recordsIndexed:view.stats().records,seriesRows:seriesPage.items.length,
    episodeRows:episodePage.items.length,repositoryQueries:adapter.stats().queries,entryReads:adapter.stats().entryReads};
  }finally{view.reset();}
@@ -84,7 +87,7 @@ async function main(){
   for(const label of ['1.3.2','1.3.3']){
    const values=runs.filter(result=>result.label===label);
    versions[label]={runs:values.length,
-    seriesIndexAndFirstSearch:summary(values,'seriesIndexAndFirstSearchMs'),
+    seriesIndexAndFirstSearch:summary(values,'seriesIndexAndFirstSearchMs'),seriesFirstPage:summary(values,'seriesFirstPageMs'),
     firstSeason:summary(values,'firstSeasonMs'),firstEpisodePage:summary(values,'firstEpisodePageMs')};
   }
   results.push({entries:size,runs:runs,summary:versions});
