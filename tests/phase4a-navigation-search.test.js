@@ -179,3 +179,71 @@ test('4A movie detail opened from search returns to the same scoped results',asy
  assert.equal(h.document.activeElement.streamxKey,key);assert(h.items().every(item=>item.streamxRecord.type==='movies'));
  assert.equal(h.native.calls.filter(c=>c==='open').length,0);
 });
+
+test('Phase 5D remote follows search rows, retains the query and restores the originating group and selection',async t=>{
+ const h=await app(t,synthetic(12,'live',2)+'\n'+synthetic(6,'movies',2)+'\n'+synthetic(6,'series',2));
+ h.groups()[1].click();await h.settle();h.items()[1].focus();
+ const group=api(h).view().groupId,selected=h.document.activeElement.streamxKey;
+ h.el('search-btn').focus();press(h,13);
+ assert.equal(h.document.activeElement,h.el('search-focus'));
+ press(h,40);assert.equal(h.document.activeElement,h.el('search-scope-live'));
+ press(h,39);assert.equal(h.document.activeElement,h.el('search-scope-movies'));assert.equal(h.state.view,'live');
+ press(h,37);press(h,38);assert.equal(h.document.activeElement,h.el('search-focus'));
+ h.advance(1300);press(h,13);assert.equal(h.document.activeElement,h.el('search'));
+ h.el('search').value='Fictional';h.el('search').emit('input');press(h,13);await h.settle();
+ assert.equal(h.document.activeElement,h.el('search-focus'));assert.equal(h.el('search').value,'Fictional');
+ assert.match(h.el('search-status').textContent,/12 Treffer auf dieser Seite/);
+ press(h,39);assert.equal(h.document.activeElement,h.el('search-clear'));
+ press(h,40);assert.equal(h.document.activeElement,h.el('search-scope-live'));
+ for(const [scope,type] of [['movies','movies'],['series','series'],['live','live']]){
+  if(scope==='live'){press(h,37);press(h,37);}else press(h,39);
+  assert.equal(h.document.activeElement,h.el('search-scope-'+scope));
+  h.advance(1300);press(h,13);await h.settle();
+  assert.equal(h.el('search').value,'Fictional');assert.equal(h.state.view,type);
+  assert(h.items().length>0);assert(h.items().every(row=>row.streamxRecord.type===type&&row.streamxRecord.group));
+  assert.match(h.el('search-status').textContent,/Treffer auf dieser Seite/);
+  press(h,40);assert.equal(h.document.activeElement.streamxKind,'item');
+  press(h,38);assert.equal(h.document.activeElement,h.el('search-scope-'+scope));
+ }
+ press(h,10009);await h.settle();
+ assert.equal(api(h).screen(),'library');assert.equal(api(h).view().groupId,group);
+ assert.equal(h.document.activeElement.streamxKey,selected);assert.equal(h.native.calls.filter(c=>c==='open').length,0);
+});
+
+test('Phase 5D remote editor Done, Cancel, Back and clear keep empty results reachable',async t=>{
+ const h=await app(t,synthetic(6));
+ h.el('search-btn').focus();press(h,13);h.advance(1300);press(h,13);
+ h.el('search').value='No fictional match';h.el('search').emit('input');press(h,13);await h.settle();
+ assert.match(h.el('search-status').textContent,/Keine Treffer/);
+ press(h,40);assert.equal(h.document.activeElement,h.el('search-scope-live'));
+ press(h,40);assert.equal(h.document.activeElement,h.el('search-scope-live'));
+ press(h,38);h.advance(1300);press(h,13);
+ h.el('search').value='Draft';h.el('search').emit('input');press(h,65385);
+ assert.equal(h.document.activeElement,h.el('search-focus'));assert.equal(h.el('search').value,'No fictional match');
+ h.advance(1300);press(h,13);h.el('search').value='Another draft';press(h,10009);
+ assert.equal(api(h).screen(),'search');assert.equal(h.el('search').value,'No fictional match');
+ press(h,39);h.advance(1300);press(h,13);
+ assert.equal(h.el('search').value,'');assert.equal(h.document.activeElement,h.el('search-focus'));
+ assert(h.el('app').classList.contains('search-entry'));assert.equal(h.native.calls.filter(c=>c==='open').length,0);
+});
+
+test('Phase 5D results page in both directions without autoplay',async t=>{
+ const h=await app(t,synthetic(110));h.search('Fictional');await h.settle();
+ assert.match(h.el('search-status').textContent,/100 Treffer auf dieser Seite/);
+ api(h).lists.items.focus(99);press(h,40);await h.settle();
+ assert.equal(h.document.activeElement.streamxRecord.sequence,100);assert(!h.el('page-prev').disabled);
+ press(h,38);await h.settle();assert.equal(h.document.activeElement.streamxRecord.sequence,99);
+ api(h).lists.items.focus(0);press(h,38);assert.equal(h.document.activeElement,h.el('search-scope-live'));
+ assert.equal(h.native.calls.filter(c=>c==='open').length,0);
+});
+
+test('Phase 5D remote can explicitly retry a failed search result page',async t=>{
+ const h=await app(t,synthetic(110));h.search('Fictional');await h.settle();
+ const query=h.repo.query;let fail=true;
+ h.repo.query=(request,cb)=>fail&&request.search&&request.afterSequence>=99?cb({code:'REPO_READ_FAILED'}):query(request,cb);
+ api(h).lists.items.focus(99);press(h,40);await h.settle();
+ assert.equal(h.document.activeElement.streamxRecord.sequence,99);assert.match(h.el('list-hint').textContent,/erneut/);
+ press(h,39);assert.equal(h.document.activeElement,h.el('page-next'));
+ fail=false;h.advance(1300);press(h,13);await h.settle();
+ assert.equal(h.document.activeElement.streamxRecord.sequence,100);assert.equal(h.native.calls.filter(c=>c==='open').length,0);
+});
