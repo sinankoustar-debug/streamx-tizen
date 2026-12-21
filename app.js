@@ -11,7 +11,7 @@ var pendingFocus=null,pageBackward=false,pageBefore=null,groupsBackward=false,gr
 var reading=null,pendingLocal=null,groupMeasurement=null,sessionIndex=null,sessionEntries=null,sessionType=null,sessionRows=[],layoutTimer=null,layoutFrame=null;
 var dataSource,seriesView,seriesParents=[],toastTimer=null,searchTimer=null,searchYieldTimer=null,searchPrepTimer=null,searchPrep=null,auditRetryTimer=null,auditAttempts=0,episodeReturn=null,restoreEpisode=null,playIntent=0;
 var confirmedSearch='',searchResultsCache=null,searchWork=null,searchComposing=false,searchFocusGroupId=null;
-var publishedView=null,publishedGroups=null,viewFocus=null,viewReadFailed=false,seriesIndexRecovery=false;
+var publishedView=null,publishedGroups=null,viewFocus=null,viewReadFailed=false,seriesIndexRecovery=false,viewStatus=null,statusIssue=false;
 var movieDetail=null,detailReading=false;
 var selectionTimer=null,selectionPending=null,selectionKey=null,restoringSelection=false,selectionWriting=false,rememberOnRender=false,lastUserActivity=0,blockedCatalogId=null;
 var readBudget=window.StreamXListData.budget(),paging=null,pageError=null,pagingTimer=null;
@@ -57,7 +57,27 @@ function rememberSelection(row){
  Array.prototype.forEach.call($('items').children,function(b){if(b.streamxKind==='item')b.classList.toggle('selected',!!selectionKey&&b.streamxKey===selectionKey);});
  if(selectionTimer!==null)clearTimeout(selectionTimer);selectionTimer=setTimeout(flushSelection,80);
 }
-function status(message){$('settings-status').textContent=message;$('sync-status').textContent=message;}
+function status(message){
+ statusIssue=false;
+ if(viewStatus){viewStatus.settings=message;viewStatus.sync=message;viewStatus.issue=false;viewStatus.showBase=!!message;refreshViewStatus();}
+ else{$('settings-status').textContent=message;$('sync-status').textContent=message;}
+}
+function refreshViewStatus(){
+ var saved=viewStatus,old=saved.message,parts=saved.showBase?[saved.sync]:[];
+ saved.items.forEach(function(item){parts.push(item.message);});
+ saved.message=parts.join(' · ');
+ if($('settings-status').textContent===old)$('settings-status').textContent=saved.message;
+ if($('sync-status').textContent===old)$('sync-status').textContent=saved.message;
+}
+function clearRecoveredViewStatus(view){
+ if(!viewStatus)return;
+ var saved=viewStatus,found=-1; saved.items.some(function(item,i){if(sameView(item.view,view)){found=i;return true;}return false;});
+ if(found<0)return;saved.items.splice(found,1);
+ if(saved.items.length){refreshViewStatus();return;}
+ viewStatus=null;statusIssue=saved.issue;
+ if($('settings-status').textContent===saved.message)$('settings-status').textContent=saved.settings;
+ if($('sync-status').textContent===saved.message)$('sync-status').textContent=saved.sync;
+}
 function searchKey(){var term=confirmedSearch.trim();return term?(state.catalog?state.catalog.catalogId:'session')+'|'+term.toLowerCase():null;}
 function endSearchWork(outcome){if(!searchWork)return;Object.keys(searchWork.first).forEach(function(type){metrics.end(searchWork.first[type],outcome||'error',{aborted:1});});Object.keys(searchWork.complete).forEach(function(type){metrics.end(searchWork.complete[type],outcome||'error',{aborted:1});});searchWork=null;}
 function clearSearchResults(outcome){cancelGlobalSearchPreparation();endSearchWork(outcome);searchResultsCache=null;}
@@ -250,7 +270,7 @@ function errorDetail(error){
  if(/^[a-z][a-z-]{0,39}$/.test(error.subphase||''))parts.push(error.subphase);
  return ' ('+parts.join(' / ')+')';
 }
-function failure(error){
+function failure(error,view){
  var code=error&&error.code;
  if(error&&error.outcome==='uncertain')storageRecovery=true;
  // Uncertainty takes precedence over the first cause (for example an uncertain REPO_QUOTA).
@@ -261,7 +281,15 @@ function failure(error){
   code==='REPO_IDB_UNAVAILABLE'||code==='REPO_OPEN_FAILED'||code==='REPO_OPEN_BLOCKED'||code==='REPO_OPEN_TIMEOUT'||code==='REPO_OPEN_PENDING'?'Lokaler Speicher ist derzeit nicht verfügbar.':
   code==='REPO_DOWNLOAD_FAILED'||code==='REPO_DOWNLOAD_TIMEOUT'?'Download fehlgeschlagen. Netzwerk und Anbieterzugriff prüfen.':
   'Katalog konnte nicht vollständig geprüft oder gespeichert werden.';
- status(message+(recoveryPending()?' Der gespeicherte Zustand wird geprüft; die Anzeige kann bis dahin veraltet sein.':state.catalog?' Der bisherige Katalog bleibt verfügbar.':' Bitte über PLAYLIST ausdrücklich synchronisieren.')+errorDetail(error));
+ message+=(recoveryPending()?' Der gespeicherte Zustand wird geprüft; die Anzeige kann bis dahin veraltet sein.':state.catalog?' Der bisherige Katalog bleibt verfügbar.':' Bitte über PLAYLIST ausdrücklich synchronisieren.')+errorDetail(error);
+ if(view){
+  if(!viewStatus)viewStatus={settings:$('settings-status').textContent,sync:$('sync-status').textContent,issue:statusIssue,showBase:statusIssue,items:[],message:$('sync-status').textContent};
+  var found=false;viewStatus.items.forEach(function(item){if(sameView(item.view,view)){item.message=message;found=true;}});
+  if(!found)viewStatus.items.push({view:view,message:message});
+  refreshViewStatus();
+ }else status(message);
+ statusIssue=true;if(!view&&viewStatus)viewStatus.issue=true;
+ if(!state.catalog&&!state.entries.length&&!startupBusy)listState('Katalog konnte nicht geladen werden. Details in Einstellungen.','error');
 }
 // Late native outcomes: the repository re-reads and validates the persisted
 // state and reports it here. A late publication is adopted through the normal
@@ -435,7 +463,11 @@ function applySnapshot(snapshot,expectedFocus,fromCache){
  finishPaging(focus);viewFocus=null;if(!restoringSelection&&saveSelection)rememberSelection(document.activeElement&&document.activeElement.parentNode===$('items')?document.activeElement.streamxRecord:snapshot.rows[0]||null);updateLiveInfo();metrics.end(h,'ok',{rows:itemList.stats().nodes,groups:groupList.stats().nodes});measuredReady();if(confirmedSearch.trim()&&state.local)scheduleGlobalSearchPreparation(0);
 }
 function publishView(){publishedView=viewIdentity(pageAfter,groupAfter);publishedGroups={view:publishedView,rows:localSnapshot.groups};clearViewRetry();}
-function itemCount(snapshot){$('item-count').textContent=snapshot.rows.length+' geladen / '+state.catalog.counts[state.view]+' im Bereich'+(state.view!=='series'?'':snapshot.provisional&&seriesView.stats().building?' · vorläufig, Serienindex wird aufgebaut …':snapshot.indexFailed?' · Serienindex unvollständig':'');}
+function itemCount(snapshot){
+ var depth=state.view==='series'?seriesView.depth():0,total=depth?seriesView.hierarchyCount():null;
+ var text=total===null?snapshot.rows.length+' auf dieser Seite':total+' '+(depth===1?(total===1?'Staffel':'Staffeln'):(total===1?'Episode':'Episoden'))+(total>snapshot.rows.length?' · '+snapshot.rows.length+' auf dieser Seite':'');
+ $('item-count').textContent=text+(state.view!=='series'?'':snapshot.provisional&&seriesView.stats().building?' · vorläufig, Serienindex wird aufgebaut …':snapshot.indexFailed?' · Serienindex unvollständig':'');
+}
 // A provisional Series title page outlived its scan: either the index completed
 // (exact end known) or it failed (rows stay valid, end unknown, Weiter retries).
 function seriesSettle(snapshot){
@@ -483,7 +515,7 @@ function renderLocal(reconcile,done,staleRetried){
     else{pageAfter=-1;groupAfter=-1;pageBackward=false;groupsBackward=false;pageError=null;discardPublishedView(e.code==='REPO_STALE_PAGE');}}
    else if(e.code==='REPO_STALE_PAGE'){pageAfter=-1;groupAfter=-1;pageBackward=false;groupsBackward=false;discardPublishedView(true);}
    if(!hasPublishedView())showViewReadError();
-   if(e.code!=='REPO_STALE_PAGE')failure(e);if(done)done(e);return;}
+   if(e.code!=='REPO_STALE_PAGE')failure(e,owner.view);if(done)done(e);return;}
   if(confirmedSearch.trim()&&!paging&&!pageBackward&&!snapshot.rows.length&&!snapshot.done&&snapshot.nextAfter>pageAfter){
    pageAfter=snapshot.nextAfter;
    var searchRevision=navRevision;
@@ -494,7 +526,7 @@ function renderLocal(reconcile,done,staleRetried){
    if(!terminal&&anchor!==undefined&&anchor!==oldAnchor){if(pageBackward)pageBefore=anchor;else pageAfter=anchor;viewLoading=true;var revision=navRevision;pagingTimer=setTimeout(function(){pagingTimer=null;if(revision===navRevision)renderLocal(false,done);},0);return;}
    if(terminal&&localSnapshot&&localSnapshot.rows.length){if(pageBackward)localSnapshot.previousDone=true;else localSnapshot.done=true;snapshot=localSnapshot;pendingFocus=null;}
   }
-  try{snapshot.requestAfter=requestedAfter;applySnapshot(snapshot,owner.focus);if(done)done(null);}catch(ignore){status('Ansicht konnte nicht geladen werden. Katalog bleibt gespeichert.');if(done)done({code:'REPO_PREPARE_FAILED'});}
+  try{snapshot.requestAfter=requestedAfter;applySnapshot(snapshot,owner.focus);clearRecoveredViewStatus(owner.view);if(done)done(null);}catch(ignore){status('Ansicht konnte nicht geladen werden. Katalog bleibt gespeichert.');if(done)done({code:'REPO_PREPARE_FAILED'});}
  }
  window.StreamXCatalogBrowser.load(state.view==='series'?seriesView:dataSource,request,loaded);
 }
@@ -515,13 +547,13 @@ function renderMemory(){
  var shownGroups=groups.slice(groupAfter+1,groupAfter+51),active=document.activeElement;
  if(active&&(active.parentNode===$('items')&&!rows.length||active.parentNode===$('category-list')&&!shownGroups.length))handoffViewFocus();
  publishedView=null;syncArea();groupList.setWindow(shownGroups);itemList.setWindow(rows);confirmGeometry();
- showViewTitle();$('item-count').textContent=rows.length+' geladen';
+ showViewTitle();$('item-count').textContent=startupBusy&&!entries.length?'':rows.length+' auf dieser Seite';
  if(text)setSearchStatus(answer.done?(rows.length?'Suche abgeschlossen.':'Keine Suchergebnisse gefunden.'):'Treffer verfügbar; weitere Ergebnisse beim Navigieren.',answer.done?(rows.length?'complete':'empty'):'partial');else setSearchStatus('');
  if(pageBackward)pageAfter=rows.length?rows[0].sequence-1:-1;
  localSnapshot={rows:rows,previousDone:pageBackward?answer.done:pageAfter===-1,previousAnchor:pageBackward?answer.after:undefined,groups:shownGroups,nextAfter:pageBackward&&rows.length?rows[rows.length-1].sequence:answer.after,done:pageBackward?false:answer.done,nextGroupAfter:groupAfter+50,groupsDone:groupAfter+51>=groups.length};
  publishView();rebindMovieDetail();
  $('page-prev').disabled=localSnapshot.previousDone;$('page-next').disabled=localSnapshot.done;$('groups-prev').disabled=groupAfter===-1;$('groups-next').disabled=localSnapshot.groupsDone;
- $('catalog-pages').classList.remove('hidden');$('group-pages').classList.remove('hidden');$('series-back').classList.toggle('hidden',!state.episodeList);fitListRows();snapshotListState(localSnapshot);finishPaging(focus);viewFocus=null;updateLiveInfo();metrics.end(h,'ok',{rows:itemList.stats().nodes,groups:groupList.stats().nodes});measuredReady();
+ $('catalog-pages').classList.remove('hidden');$('group-pages').classList.remove('hidden');$('series-back').classList.toggle('hidden',!state.episodeList);fitListRows();if(startupBusy&&!entries.length)listState('Katalog wird geprüft …','pending');else snapshotListState(localSnapshot);finishPaging(focus);viewFocus=null;updateLiveInfo();metrics.end(h,'ok',{rows:itemList.stats().nodes,groups:groupList.stats().nodes});measuredReady();
 }
 function describe(entry){return {type:entry.type,groupId:entry.groupId||entry.group||state.groupId,catalogId:entry.catalogId||null,session:!entry.catalogId};}
 function openMovieDetail(button){
@@ -885,7 +917,7 @@ function initialize(){
      state.catalog=active.catalog;state.local=true;
      var preferenceTime=metrics.begin('app.preference');repository.getSelection(function(selectionError,saved){
       function ready(){startupBusy=false;syncControls(false);restoringSelection=false;metrics.end(preferenceTime,selectionError?'error':'ok');updatePrimaryNavigation();status('Lokaler Katalog bereit.'+(config.warning||active.warning?' Einstellungsspiegel später prüfen.':''));lastSync();
-       var started=false;
+       var started=false,auditStatus=null;
        function checkAfterRender(){
        if(started||resetInProgress)return;
        started=true;
@@ -898,7 +930,14 @@ function initialize(){
          metrics.end(auditTime,problem?'error':'ok');
          if(resetInProgress)return;
          outcome=outcome||{status:problem?'storage-error':'complete'};
-         if(outcome.status==='complete'){maintenance();return;}
+         if(outcome.status==='complete'){
+          if(auditStatus){
+           if(viewStatus&&viewStatus.sync===auditStatus.message){viewStatus.settings=auditStatus.settings;viewStatus.sync=auditStatus.sync;viewStatus.issue=auditStatus.issue;viewStatus.showBase=auditStatus.showBase;refreshViewStatus();}
+           else{if($('settings-status').textContent===auditStatus.message)$('settings-status').textContent=auditStatus.settings;if($('sync-status').textContent===auditStatus.message){$('sync-status').textContent=auditStatus.sync;statusIssue=auditStatus.issue;}}
+           auditStatus=null;
+          }
+          maintenance();return;
+         }
          if(outcome.status==='cancelled'||outcome.status==='stale')return;
          if(outcome.status==='corrupt'){
           if(state.catalog&&state.catalog.catalogId===active.catalog.catalogId)invalidateActiveCatalog(problem);
@@ -906,7 +945,15 @@ function initialize(){
          }
          if(!state.catalog||state.catalog.catalogId!==active.catalog.catalogId)return;
          var code=problem&&problem.code||'REPO_STORAGE_FAILED',retry=outcome.retryable&&auditAttempts<3;
-         status('Katalog vorläufig verfügbar; vollständige Prüfung '+(retry?'wird erneut versucht.':'konnte nicht abgeschlossen werden.')+' Einzelne gelesene Einträge werden weiterhin geprüft. ('+code+')');
+         if(!/^(REPO|CATALOG)_[A-Z_]+$/.test(code))code='REPO_STORAGE_FAILED';
+         if(!auditStatus||viewStatus&&viewStatus.sync===auditStatus.message||$('settings-status').textContent===auditStatus.message&&$('sync-status').textContent===auditStatus.message){
+          if(!auditStatus)auditStatus=viewStatus?{settings:viewStatus.settings,sync:viewStatus.sync,issue:viewStatus.issue,showBase:viewStatus.showBase}:{settings:$('settings-status').textContent,sync:$('sync-status').textContent,issue:statusIssue,showBase:statusIssue};
+          auditStatus.message='Katalog vorläufig verfügbar; vollständige Prüfung '+(retry?'wird erneut versucht.':'konnte nicht abgeschlossen werden.')+' Einzelne gelesene Einträge werden weiterhin geprüft. ('+code+')';
+          if(auditStatus.issue)auditStatus.message=auditStatus.sync+' · '+auditStatus.message;
+          if(viewStatus){viewStatus.settings=auditStatus.message;viewStatus.sync=auditStatus.message;viewStatus.issue=true;viewStatus.showBase=true;refreshViewStatus();}
+          else status(auditStatus.message);
+          statusIssue=true;
+         }
          if(retry){
           var delay=auditAttempts===1?500:2000;
           auditRetryTimer=setTimeout(function(){auditRetryTimer=null;runAudit();},delay);
@@ -933,10 +980,10 @@ function initialize(){
       repository.getLiveGroup(function(groupError,id){if(initialRevision===navRevision){liveGroup=!groupError?id:null;state.view='live';state.groupId=liveGroup;}ready();});
      });return;
     }
-    if(!info.fresh||!config.seedUrl){startupBusy=false;syncControls(false);status(config.source==='reset'?'Lokaler Katalog erfolgreich gelöscht. Deine Playlist-Adresse und Einstellungen wurden beibehalten. Du kannst jetzt manuell synchronisieren.':'Kein lokaler Katalog. Bitte über PLAYLIST synchronisieren.');openSettings();return;}
+    if(!info.fresh||!config.seedUrl){startupBusy=false;syncControls(false);listState('Kein lokaler Katalog.','empty');status(config.source==='reset'?'Lokaler Katalog erfolgreich gelöscht. Deine Playlist-Adresse und Einstellungen wurden beibehalten. Du kannst jetzt manuell synchronisieren.':'Kein lokaler Katalog. Bitte über PLAYLIST synchronisieren.');openSettings();return;}
     repository.claimBootstrap(function(claimError,claimed){
      startupBusy=false;syncControls(false);if(claimError){failure(claimError);openSettings();return;}
-     if(claimed)loadPlaylist();else{status(afterExplicitReset?'Lokaler Katalog erfolgreich gelöscht. Deine Playlist-Adresse und Einstellungen wurden beibehalten. Du kannst jetzt manuell synchronisieren.':'Kein lokaler Katalog. Bitte ausdrücklich synchronisieren.');openSettings();}
+     if(claimed)loadPlaylist();else{listState('Kein lokaler Katalog.','empty');status(afterExplicitReset?'Lokaler Katalog erfolgreich gelöscht. Deine Playlist-Adresse und Einstellungen wurden beibehalten. Du kannst jetzt manuell synchronisieren.':'Kein lokaler Katalog. Bitte ausdrücklich synchronisieren.');openSettings();}
     });
    });
   });

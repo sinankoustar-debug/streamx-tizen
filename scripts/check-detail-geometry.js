@@ -12,7 +12,8 @@ function artwork(width,height,colour){return 'data:image/svg+xml;base64,'+Buffer
 const portrait=artwork(120,180,'#54e0bd'),landscape=artwork(180,120,'#f6bf66');
 const live=Array.from({length:30},(_,i)=>'#EXTINF:-1 group-title="Synthetic Live",Fictional Channel '+i+(i===7?' with a deliberately long synthetic title for safe row clipping':'')+'\nhttps://streamx-test.invalid/live/'+i+'.ts');
 const movies=Array.from({length:30},(_,i)=>'#EXTINF:-1 group-title="Synthetic Movies"'+(i===0?' tvg-logo="'+landscape+'"':i===7?' tvg-logo="'+portrait+'"':'')+',Fictional Movie '+i+(i===7?' with a deliberately long title that must wrap safely '.repeat(5):'')+'.mp4\nhttps://streamx-test.invalid/movie/'+i+'.mp4');
-const playlist='#EXTM3U\n'+live.concat(movies).join('\n');
+const series=['Fictional Show S01E01','Fictional Show S01E02','Fictional Show S02E01'].map((name,i)=>'#EXTINF:-1 group-title="Synthetic Series",'+name+'\nhttps://streamx-test.invalid/series/'+i+'.mp4');
+const playlist='#EXTM3U\n'+live.concat(movies,series).join('\n');
 function stage(){
  const root=path.join(temp,'app');fs.mkdirSync(path.join(root,'js'),{recursive:true});
  for(const f of fs.readdirSync('js'))if(f.endsWith('.js'))fs.copyFileSync(path.join('js',f),path.join(root,'js',f));
@@ -139,6 +140,28 @@ async function main(){
     assert(restored.focusVisible&&restored.outline==='solid'&&restored.focusDisplay!=='none'&&restored.focusVisibility==='visible',route+' FOCUS '+JSON.stringify(restored));
     console.log('PASS production search exit '+w+'x'+h+' '+route+' '+JSON.stringify(restored));
    }
+   await evaluate(function(){window.__detailProbe.setView('series');});await until(settled,'series');
+   await evaluate(function(){window.__detailProbe.items.focus(0);});await key(13,'Enter');await until(function(){return document.getElementById('view-title').textContent==='Staffeln'&&!window.__detailProbe.busy();},'seasons');
+   assert.equal(await evaluate(function(){return document.getElementById('item-count').textContent;}),'2 Staffeln');
+   await evaluate(function(){window.__detailProbe.items.focus(0);});await key(13,'Enter');await until(function(){return document.getElementById('view-title').textContent==='Episoden'&&!window.__detailProbe.busy();},'episodes');
+   assert.equal(await evaluate(function(){return document.getElementById('item-count').textContent;}),'2 Episoden');
+   await evaluate(function(){document.getElementById('search-btn').focus();});await key(13,'Enter');await until(function(){return document.getElementById('app').classList.contains('search-screen');},'search after series');
+   await evaluate(function(){document.getElementById('search-scope-live').focus();});await key(13,'Enter');
+   await evaluate(function(){document.getElementById('search-focus').focus();});await key(13,'Enter');
+   await evaluate(function(){var input=document.getElementById('search');input.value='Fictional';input.dispatchEvent(new Event('input',{bubbles:true}));});
+   await key(13,'Enter');await until(settled,'live search');
+   const messages=await evaluate(function(){
+    function box(id){var el=document.getElementById(id),r=el.getBoundingClientRect(),s=getComputedStyle(el);return {text:el.textContent,visible:s.display!=='none'&&s.visibility!=='hidden'&&r.width>0&&r.height>0,inside:r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight,clipped:el.scrollWidth>el.clientWidth+1};}
+    return {hint:box('list-hint'),info:box('info-hint'),status:box('search-status')};
+   });
+   assert(messages.hint.visible&&!messages.info.visible,'ONE_LIVE_SEARCH_HINT '+JSON.stringify(messages));
+   assert(messages.status.visible&&messages.status.inside&&!messages.status.clipped,'GERMAN_SEARCH_STATUS '+JSON.stringify(messages));
+   await evaluate(function(){document.getElementById('settings-btn').focus();});await key(13,'Enter');
+   await evaluate(function(){document.getElementById('close-settings').focus();});await key(13,'Enter');
+   await evaluate(function(){document.querySelector('[data-view="live"]').focus();});await key(13,'Enter');
+   await until(settled,'live after quick switches');
+   assert.equal(await evaluate(function(){return document.getElementById('view-title').textContent;}),'Live TV');
+   console.log('PASS Phase 5F synthetic status and quick switches '+w+'x'+h+' '+JSON.stringify(messages));
   }
  }finally{child.kill();await wait(200);}
 }

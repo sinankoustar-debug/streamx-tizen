@@ -152,6 +152,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
    });},
    // Final title count of the completed index for this catalog; null while building, failed or limited.
    titleCount:function(request){if(!index||index.limited||index.key!==JSON.stringify([request.catalogId]))return null;var search=(request.search||'').trim().toLowerCase();return filtered(index,search,search?'':request.groupId||'').length;},
+   hierarchyCount:function(){if(!index||index.limited||!path)return null;for(var i=0;i<index.series.length;i++){var s=index.series[i];if(s.key!==path.key)continue;if(path.season===null)return s.seasons.length;for(var j=0;j<s.seasons.length;j++)if(s.seasons[j].number===path.season)return s.seasons[j].rows.length;}return null;},
    title:function(){return path?path.season===null?'Staffeln':'Episoden':'Serien';},
    snapshotPath:function(){return path?{key:path.key,season:path.season}:null;},
    restorePath:function(saved,search){requestSerial++;path=saved?{key:saved.key,season:saved.season}:null;lastSearch=(search||'').trim().toLowerCase();flush();},
