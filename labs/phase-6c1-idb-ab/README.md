@@ -19,11 +19,11 @@ Produktionsfehlers.
   den Eigentumsmarker, aktiven/inaktiven Zeiger, Neustartnachweis und begrenzte
   Messwerte. Beim App-Start wird keine Datenbank geöffnet.
 - Eine ausdrücklich gewählte Bestandsprüfung öffnet ausschließlich die drei
-  festen Katalognamen und liest die vollständige, kleine Testinventur; nicht
-  vorhandene Labordatenbanken können dabei mit leerem Laborschema angelegt
-  werden. Der kontrollierte Datenbestand wird vor jedem Versuch mit Zeigern,
-  Datensatz- und Metadateninventur abgeglichen. Fremde/verwaiste Daten sperren
-  den Lauf; es gibt keine automatische Reparatur.
+  festen Katalognamen und inventarisiert Datensätze sowie Metadaten in
+  höchstens 500-Datensatz-Lese-Transaktionen mit Timer-Yield; nicht vorhandene
+  Labordatenbanken können dabei mit leerem Laborschema angelegt werden. Der
+  kontrollierte Datenbestand wird vor jedem Versuch mit Zeigern, Datensatz-
+  und Metadateninventur abgeglichen. Fremde/verwaiste Daten sperren den Lauf.
 - Keine Netzwerkanfragen, externen Bibliotheken, Playlist-Konfiguration,
   Zugangsdaten, AVPlay-Verwendung oder produktiven StreamX-IDs. URLs in den
   Testzeilen sind ausschließlich `synthetic://`-Bezeichner.
@@ -46,18 +46,40 @@ Indexfeldern und stabilen Reihenfolgen. A und B verwenden dieselben Nutzdaten;
 Katalog-IDs unterscheiden sich notwendigerweise. Beim Wechsel ändert der
 synthetische Titel/Bezeichner deterministisch zwischen Bestand und Kandidat,
 damit vermischte Generationen erkennbar werden.
+Die Einträge verteilen sich zyklisch auf höchstens 80 Live-, 80 Film- und
+79 Seriengruppen: bei 50.000 Zeilen genau 239 echte Gruppen je Katalog. Kleinere
+Stufen enthalten nur tatsächlich belegte Gruppen. Zähler und erste Sequenz der
+Gruppenmetadaten entsprechen den erzeugten Einträgen.
 
-- Standard 30 Datensätze, Stufen 30/60/120/240; Maximum 240 je vollständigem
-  Katalog, Schreibtransaktionen mit höchstens 10 Datensätzen.
-- Höchstens 1 MiB **logische Schätzung** für beide gleichzeitig gehaltenen
-  Generationen plus 32 KiB reservierte Kontroll-/Messwertkosten. Geschätzt
-  werden serialisierte JavaScript-Zeichen als 2 Byte sowie Labormetadaten.
-  IndexedDB-Overhead, native Quote, RAM, Flash-Nutzung und physische Freigabe
-  sind unbekannt. Die Reserve ist eine Schutzgrenze, keine Messung.
-- Maximal 60 Sekunden je Engine-Aktion. Kein automatischer Retry. Fehler,
-  Abbruch, Timeout, blockiertes Öffnen oder unklarer Zustand stoppen die Aktion;
-  ein ausstehender Schreibmarker oder gesperrter Zustand blockiert weitere
-  Schreib-/Löschvorgänge.
+Diese Gruppenzuordnung ersetzt die frühere Laborerzeugung. Bereits damit
+erzeugte ältere Laborkataloge bestehen die Vollprüfung dieser Fassung nicht;
+es gibt keine automatische Migration oder Löschung. Falls solche Testdaten
+existieren, müssen sie vor dem Wechsel mit dem alten Laborstand nach dessen
+explizitem Neustart-/Bestätigungsverfahren bereinigt werden.
+
+- Standard und Maximum sind 50.000 Datensätze je vollständigem Katalog;
+  wählbar sind exakt 30, 60, 120, 240 und 50.000. Damit sind höchstens
+  100.000 Einträge über beide gleichzeitig gehaltenen Kataloge möglich.
+  Schreibtransaktionen
+  enthalten höchstens 100 Datensätze; Erzeugung, Schreiben, Inventur,
+  Vollprüfung aller Eintragsindizes, Metadatenprüfung und Löschung laufen in
+  gebundenen Batches und geben den UI-Thread dazwischen frei.
+- Feste Obergrenze von 384 MiB **logischer Daten-/Index-/Metadaten-Schätzung**
+  für beide gleichzeitig gehaltenen Generationen plus 32 KiB Kontrollreserve.
+  Die Schätzung verwendet serialisierte Datensätze und erwartete
+  Indexschlüssel/Metadaten; sie ist keine Messung des nativen IndexedDB-
+  Overheads, der Quote, des RAMs, der Flash-Nutzung oder physischer Freigabe.
+  Unbekannte native Grenzen werden nicht abgeleitet.
+- Höchstens 10 Minuten je Initialisierung, 15 Minuten je Wechsel,
+  Neustartprüfung oder Bereinigung und 3 Minuten je kurzer Steueraktion.
+  Jede IDB-Transaktion ist auf 10 Sekunden begrenzt. Kein automatischer Retry.
+  Fehler, Abbruch, Zeitlimit, blockiertes Öffnen oder unklarer Commit stoppen
+  die Aktion. Abbruchmarken sind aktionsübergreifend eindeutig und werden erst
+  nach Rückmeldung der laufenden Speicheroperation entfernt; eine neue Aktion
+  übernimmt keinen alten Abbruch. Unklare Commits bleiben gesperrt; bestätigter Teilfortschritt
+  wird nur anhand des im selben Katalog-DB-Batch gespeicherten
+  Eigentums-/Fortschrittsmarkers und erneuter Inventur als Kandidat eingestuft,
+  nie als aktiver Bestand.
 - Aufräumen löscht nur Datensätze in `catalogMeta` und `catalogEntries` der
   ausdrücklich bestätigten inaktiven Generation. Name-Allowlist, persistenter
   Eigentumsmarker, Restartnachweis und Kontrollzeiger werden vor dem Löschen
@@ -70,9 +92,10 @@ damit vermischte Generationen erkennbar werden.
   `sx6c1ab-mono-v1` unter getrennten `catalogId`s.
 - **B (Vergleich):** Jede vollständige Generation liegt in einem eigenen,
   gleich strukturierten Slot `sx6c1ab-slot-a-v1` oder `sx6c1ab-slot-b-v1`.
-- Kandidat schreiben → Transaktionen abschließen → Daten, Metadaten,
-  Vollständigkeit, Medienzählung, Gruppen-/Typ-/Identitätsindizes prüfen →
-  Katalogverbindungen schließen/neu öffnen → erst danach Kontrollzeiger
+- Kandidat fortlaufend generieren und in bounded Schreibtransaktionen speichern
+  → danach Einträge sequenziell gegen den Generator, Metadaten und
+  Typ-/Gruppen-/Identitäts-/Gruppenreihenfolge-Indizes in paged Cursorläufen
+  prüfen → Verbindungen schließen/neu öffnen → erst danach Kontrollzeiger
   veröffentlichen. Keine Atomarität zwischen Datenbanken wird vorausgesetzt.
 - Zum Beweis eines echten App-Neustarts den sichtbaren Prüfpunkt speichern,
   die App über Tizen Studio/Device Manager vollständig beenden und manuell neu
@@ -86,15 +109,34 @@ damit vermischte Generationen erkennbar werden.
   mit Daten zu füllen.
 - „Fehlersimulation“ löst nur im Labor kontrollierte Fehler aus. `Simulierte
   Quota` wird als `SIMULATED_QUOTA`, ein nativer `QuotaExceededError` als
-  `NATIVE_QUOTA` angezeigt. Beides stoppt ohne Wiederholung. Fehler nach
-  Veröffentlichung sperren weitere Mutationen; nach vollständigem App-Neustart
-  kann der aktuell gespeicherte Kontrollzeiger erneut vollständig geprüft
-  werden. Die Schreibsimulation stoppt nach einer committed 10er-Batch und
-  lässt die unvollständige Kandidatgeneration gesperrt zurück. Fehler während
-  Bereinigung können wahlweise vor oder nach der logischen Löschung ausgelöst
-  werden; nach Neustart wird geprüft, ob der inaktive Bestand vollständig
-  vorhanden oder logisch leer ist. Unvollständige/abweichende Bestände bleiben
-  gesperrt.
+  `NATIVE_QUOTA` angezeigt. Der Hauptstatus behält den ursprünglichen Fehler
+  auch bei Fehlern der Messwertspeicherung oder Bestandsprüfung sichtbar. Bei
+  Quota nennt er Variante, Stufe, letzte gemeldete Phase und den gelesenen,
+  noch nicht vollverifizierten Kandidatenmarker-Fortschritt oder dessen
+  fehlende Verfügbarkeit. Beides stoppt ohne Wiederholung. Fehler nach
+  Veröffentlichung sperren weitere Mutationen. Bei einem ausstehenden
+  Schreibmarker wird nach einem vollständigen App-Neustart zuerst der bisherige
+  aktive Katalog vollständig geprüft. Eine unvollständige Kandidatgeneration
+  wird nur nach Eigentums-/Zielprüfung, erneutem Inventar und erfolgreichem
+  Readback des atomar mit den Batches gespeicherten Fortschrittsmarkers als
+  separat bestätigbare Bereinigung angeboten; sie wird nie aktiviert. Fehlt
+  der Kandidatenmarker nach einem Fehler vor dem ersten Batch, kann nach
+  vollständigem Neustart und doppelter Bestätigung ausschließlich der leere
+  Kontrollzustand freigegeben werden: Eigentümer und Ziel werden geprüft,
+  Inventur und gegebenenfalls Vollprüfung des aktiven Katalogs wiederholt,
+  Marker und Leere erneut gelesen und der Kontrollzustand nur bei unverändertem
+  Vergleich gelöscht. Es werden dabei keine Katalogdaten gelöscht. Bei
+  abweichendem oder mehrdeutigem Inventar bleibt der Zustand gesperrt.
+  Fehler während Bereinigung können wahlweise vor oder nach der logischen
+  Löschung ausgelöst werden. Ein vollständig vorhandenes Ziel kann nach
+  Eigentums-/Ziel-/Inventarprüfung und Readback erneut explizit bestätigt
+  werden; ein vollständig leeres Ziel wird nach Inventar-/Aktivprüfung
+  bereinigt. **Ein nach einem abgebrochenen Lösch-Batch nur teilweise
+  vorhandenes Ziel bleibt dauerhaft gesperrt:** Es gibt keinen automatischen
+  Fortsetzungs- oder Wiederholungsversuch, weil bereits entfernte Datensätze
+  keinen vollständigen Readback mehr erlauben. Der aktive Bestand bleibt dabei
+  unangetastet. Dieser Laborstand enthält absichtlich keinen Resetpfad; eine
+  Auflösung braucht eine separat entwickelte und geprüfte Recovery-Änderung.
 - Zugriffsmessungen erfassen Öffnen, erste Liste, Gruppe, Seite, eindeutige
   Indexabfrage und Nachbarsender mit je drei Proben. Median, p95 und Werte über
   dem Doppelten des Medians werden nach Variante, Stufe und Phase getrennt angezeigt.
@@ -130,11 +172,16 @@ node scripts/prepare-release.js --check
 ```
 
 Hosttests verwenden einen synthetischen Adapter und prüfen die Ablaufsteuerung,
-Datensatzvalidierung, Isolation, Obergrenzen, Abbruch-/Fehlerzustände,
-Veröffentlichung, Neustartnachweis, inaktive Bereinigung und späte Antworten.
+Datensatzvalidierung, 50.000 + 50.000 Datensätze, Obergrenzen, 1.300er
+Teilfortschritt bei Quota, sichere Wiederherstellung/Bereinigung, späte Fehler
+und Commit-unsichere Zustände.
 UI-Tests führen die echte `app.js` in einer simulierten DOM-/Speicherumgebung aus.
-Sie simulieren weder natives IndexedDB noch TV-Quota, Crash-Verhalten,
-TV-Leistung oder physischen Speicher.
+Für echte Browser-IndexedDB die lokale `tests/browser.html` über HTTP auf
+`localhost` in Chromium öffnen. Der Test schreibt 50.000 + 50.000 Datensätze,
+prüft die Indizes und injiziert nach 1.300 erfolgreichen `put()`-Aufrufen einen
+synthetischen nativen `QuotaExceededError`; er misst keine reale Browser- oder
+TV-Quote. Host-/Browser-Tests beweisen weder Prozessabbruch noch TV-Leistung,
+native Quota-Grenzen oder physischen Speicher.
 
 ## TV-Protokoll / Sicherheitsstopp
 
@@ -143,7 +190,7 @@ und ein nicht-produktives Testgerät. Diese Arbeit hat nicht signiert,
 installiert oder am TV ausgeführt.
 
 1. Vor dem Start App-ID, Widget-ID, Paket-ID und angezeigte Variante prüfen.
-   Nur eine Variante und die 30er Standardstufe pro Versuch verwenden.
+   Nur eine Variante und die 50.000er Standardstufe pro Versuch verwenden.
 2. „Ersten Gesamtkatalog schreiben“, dann „Vollständigen Katalog wechseln“.
    Nach jeder Aktion Anzahl, sichtbaren Status, Lauf-ID und Zeit fotografieren.
    Keine Screenshots mit privaten Daten; das Labor zeigt keine.

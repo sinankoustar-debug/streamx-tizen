@@ -13,6 +13,7 @@
   var currentRun = 0;
   var runCount = 0;
   var lastState = null;
+  var lastInventory = null;
   var pendingState = false;
   var writeActive = false;
   var preferredFocus = '';
@@ -52,16 +53,31 @@
     }
     byId('cancel').disabled = !value;
     if (!value) {
+      var recoveryCandidate = lastState && lastState.recoveryCandidate;
+      var candidateCleanupRecovery = recoveryCandidate && lastState.locked &&
+        lastState.cleanupPending && lastState.cleanupPending.recoveryCandidate;
+      var emptyPending = lastInventory && lastInventory.pending && lastInventory.pendingCandidate &&
+        lastInventory.pendingCandidate.valid && lastInventory.pendingCandidate.markerMissing &&
+        lastInventory.pendingCandidate.empty;
+      var pendingRecovery = lastInventory && lastInventory.pending &&
+        lastInventory.pendingCandidate && lastInventory.pendingCandidate.valid && !emptyPending;
       byId('initialize').disabled = !!lastState || pendingState;
-      byId('exchange').disabled = !lastState || !lastState.active || !!lastState.inactive || !!lastState.locked || pendingState;
-      byId('checkpoint').disabled = !lastState || !lastState.active || !!lastState.locked || pendingState;
+      byId('exchange').disabled = !lastState || !lastState.active || !!lastState.inactive ||
+        !!recoveryCandidate || !!lastState.locked || pendingState;
+      byId('checkpoint').disabled = !lastState || !lastState.active ||
+        !!recoveryCandidate || !!lastState.locked || pendingState;
       var retiredRecovery = lastState && lastState.retired && !lastState.active &&
         lastState.inactive && lastState.cleanupPending && lastState.locked;
-      byId('restart').disabled = !lastState || (!lastState.active && !retiredRecovery) ||
-        (!lastState.restartProof && !lastState.locked) || pendingState;
+      byId('restart').disabled = !lastState ||
+        (!lastState.active && !retiredRecovery && !candidateCleanupRecovery) ||
+        (!lastState.restartProof && !lastState.locked) || (pendingState && !pendingRecovery);
+      if (pendingRecovery) byId('restart').disabled = false;
       byId('retire').disabled = !lastState || !lastState.active || !!lastState.inactive ||
-        !lastState.restartProof || !lastState.restartProof.confirmed || !!lastState.locked || pendingState;
-      byId('cleanup').disabled = !lastState || !lastState.inactive || !lastState.restartProof || !!lastState.locked || pendingState;
+        !!recoveryCandidate || !lastState.restartProof || !lastState.restartProof.confirmed ||
+        !!lastState.locked || pendingState;
+      byId('cleanup').disabled = !lastState || (!lastState.inactive && !recoveryCandidate) ||
+        !lastState.restartProof || !!lastState.locked || pendingState;
+      if (emptyPending) byId('cleanup').disabled = false;
       byId('measure').disabled = !lastState || !lastState.active || !!lastState.locked || pendingState;
     }
   }
@@ -78,12 +94,19 @@
         return;
       }
       pendingState = !!(inventory && inventory.pending);
+      lastInventory = inventory || null;
       lastState = inventory && inventory.state || null;
-      if (confirmCleanup && !sameTarget(cleanupTarget, lastState && lastState.inactive)) {
+      var emptyTarget = inventory && inventory.pending && inventory.pendingCandidate &&
+        inventory.pendingCandidate.valid && inventory.pendingCandidate.markerMissing &&
+        inventory.pendingCandidate.empty && inventory.pendingCandidate.target;
+      if (confirmCleanup && !sameTarget(cleanupTarget,
+          emptyTarget || lastState && (lastState.recoveryCandidate || lastState.inactive))) {
         clearCleanup();
       }
       if (inventory && inventory.pending) {
-        byId('result').textContent = 'Unklarer Schreib-/Löschzustand. Weitere Schreib- und Löschvorgänge bleiben gesperrt.';
+        byId('result').textContent = emptyTarget ?
+          'Kandidat ohne Marker und ohne Einträge gefunden. Nach vollständigem Neustart kann der leere Zustand nach doppelter Bestätigung geprüft und freigegeben werden.' :
+          'Unklarer Schreib-/Löschzustand. Weitere Schreib- und Löschvorgänge bleiben gesperrt.';
       } else if (!lastState) {
         byId('result').textContent = 'Keine registrierte Testgeneration. Es wurde nichts angelegt.';
       } else {
@@ -92,8 +115,12 @@
         ', aktiv ' + (lastState.active ? lastState.active.id : 'keine') + ', inaktiv ' +
           (lastState.inactive ? lastState.inactive.id : 'keine') +
           ', logische Schätzung ' + lastState.logicalBytes + ' Byte.' +
+          (lastState.recoveryCandidate ? ', verifizierter Kandidat ' + lastState.recoveryCandidate.id +
+            ' (' + lastState.recoveryCandidate.committedRows + '/' +
+            lastState.recoveryCandidate.rows + ' Einträge; Bereinigung nach Bestätigung)' : '') +
           (lastState.locked ? ' ZUSTAND GESPERRT.' : '');
       }
+      byId('result').className = '';
       byId('variant-label').textContent = byId('variant').value === 'A' ?
         'A · zwei Generationen / eine Datenbank' : 'B · zwei benannte Katalogdatenbanken';
       if (!running) setBusy(false);
@@ -101,13 +128,15 @@
     });
   }
 
-  function makeEngine(context) {
+  function makeEngine(context, progress) {
     return window.Phase6C1Core.create(storage, {
       fault: byId('fault').value || '',
       bootId: bootId,
       onProgress: function (phase, count, total) {
+        progress.phase = typeof phase === 'string' && /^[a-z-]+$/.test(phase) ? phase : '';
         writeActive = phase === 'write';
-        byId('progress').textContent = phase + ' · ' + count + '/' + total;
+        byId('progress').textContent = phase + ' · ' + count +
+          (total > 0 ? '/' + total : ' geprüft');
       },
       onMetric: function (name, milliseconds) {
         if (name === 'Aufbau · Schreiben' || name === 'Wechsel · Aufbau') writeActive = false;
@@ -120,7 +149,9 @@
     if (running) return;
     clearCleanup();
     var context = measurementContext();
-    engine = makeEngine(context);
+    var selected = settings();
+    var progress = { phase: '' };
+    engine = makeEngine(context, progress);
     preferredFocus = document.activeElement && document.activeElement.id || 'status-button';
     currentRun += 1;
     var thisRun = currentRun;
@@ -137,20 +168,41 @@
       byId('elapsed').textContent = duration + ' ms';
       byId('status').textContent = error ? 'GESTOPPT / FEHLER' : 'ABGESCHLOSSEN';
       var detail = error ? safeMessage(error) : (result && result.phase || 'OK');
+      var actionMessage = error ?
+        label + ' gestoppt: ' + detail + '. Keine automatische Wiederholung.' :
+        label + ' abgeschlossen: ' + detail + '.';
       if (error) {
         addMeasurement(measurementName('Aktion ' + label, context), duration,
           error.code === 'LAB_CANCELLED' ? 'abort' : 'error');
       }
       append(byId('run-id').textContent + ' · ' + label + ' · ' + detail + ' · ' + duration + ' ms');
-      byId('result').textContent = error ?
-        label + ' gestoppt: ' + detail + '. Keine automatische Wiederholung.' :
-        label + ' abgeschlossen: ' + detail + '.';
+      byId('result').textContent = actionMessage;
       byId('result').className = error ? 'error' : '';
       showMeasurements();
       saveMeasurements(function (saveError) {
-        refreshStatus(function () {
+        refreshStatus(function (inspectError) {
+          var inventoryMessage = byId('result').textContent;
+          var quotaMessage = '';
+          if (detail === 'SIMULATED_QUOTA' || detail === 'NATIVE_QUOTA') {
+            var candidate = !inspectError && lastInventory && lastInventory.pendingCandidate;
+            var target = candidate && candidate.target;
+            var committed = candidate && candidate.committedCount;
+            quotaMessage = ' Variante ' + selected.variant + ', Stufe ' + selected.rows +
+              ', letzte Phase ' + (progress.phase || 'unbekannt') + '.';
+            if (candidate && candidate.valid && target &&
+                target.variant === selected.variant && target.count === selected.rows &&
+                typeof committed === 'number' && isFinite(committed) &&
+                Math.floor(committed) === committed && committed >= 0 && committed <= selected.rows) {
+              quotaMessage += ' Schreibfortschritt laut Kandidatenmarker: ' + committed + '/' +
+                selected.rows + ' Einträge (nicht vollverifiziert).';
+            } else {
+              quotaMessage += ' Schreibfortschritt laut Kandidatenmarker nicht verfügbar.';
+            }
+          }
+          byId('result').textContent = actionMessage + quotaMessage + ' ' + inventoryMessage +
+            (saveError ? ' Messwerte nicht gesichert: ' + safeMessage(saveError) + '.' : '');
+          byId('result').className = error || inspectError || saveError ? 'error' : '';
           setBusy(false);
-          if (saveError) byId('result').textContent = 'Messwerte nicht gesichert: ' + safeMessage(saveError);
           var focusTarget = byId(preferredFocus);
           if (!focusTarget || focusTarget.disabled) focusTarget = byId('status-button');
           if (focusTarget) focusTarget.focus();
@@ -327,11 +379,17 @@
   };
   byId('cleanup').onclick = function () {
     if (!confirmCleanup) {
-      if (!lastState || !lastState.inactive) return;
+      var pendingCandidate = lastInventory && lastInventory.pending && lastInventory.pendingCandidate;
+      var pendingTarget = pendingCandidate && pendingCandidate.valid && pendingCandidate.markerMissing &&
+        pendingCandidate.empty && pendingCandidate.target;
+      if (!pendingTarget && (!lastState || (!lastState.inactive && !lastState.recoveryCandidate))) return;
       confirmCleanup = true;
-      cleanupTarget = { id: lastState.inactive.id, db: lastState.inactive.db, cycle: lastState.inactive.cycle };
-      byId('cleanup').textContent = 'Bestätigen · inaktiven Laborbestand löschen';
-      byId('result').textContent = 'Nur nach erfolgreichem Neustartnachweis: erneut OK bestätigt ausschließlich den inaktiven Laborbestand.';
+      var cleanupRef = pendingTarget || lastState.recoveryCandidate || lastState.inactive;
+      cleanupTarget = { id: cleanupRef.id, db: cleanupRef.db, cycle: cleanupRef.cycle };
+      byId('cleanup').textContent = 'Bestätigen · Laborbestand löschen';
+      byId('result').textContent = pendingTarget ?
+        'Nur nach vollständigem Neustart: erneut OK bestätigt die Prüfung und Freigabe des leeren Kandidaten. Kein Katalog wird gelöscht.' :
+        'Nur nach erfolgreichem Neustartnachweis: erneut OK bestätigt ausschließlich den zuvor erneut geprüften inaktiven Bestand/Kandidaten.';
       byId('cleanup').focus();
       return;
     }

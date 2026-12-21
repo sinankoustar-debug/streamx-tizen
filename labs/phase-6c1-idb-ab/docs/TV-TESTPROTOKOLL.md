@@ -1,13 +1,15 @@
 # Phase 6C.1 – TV-Testprotokoll (Vorlage)
 
-Dieses Protokoll ist leer und enthält keine TV-Ergebnisse. Die Lab-App wurde
-hostseitig geprüft; weder WGT-Signierung noch Installation oder physische
-Ausführung sind Teil dieser Änderung.
+Dieses Protokoll ist leer und enthält keine TV-Ergebnisse. Host- und
+Chromium-IndexedDB-Prüfungen sind keine TV-Ergebnisse. Weder WGT-Signierung,
+Installation noch physische Ausführung sind Teil dieser Änderung.
 
 ## Laufkopf
 
 - Datum / Bediener:
 - TV-Modell / Tizen-Version:
+- Datensätze je Katalog (UI-Standard und Maximum: 50.000; beide Kataloge
+  zusammen höchstens 100.000):
 - Paket-, App- und Widget-ID verifiziert:
 - Variante / Versuchsstufe / Reihenfolge:
 - Lauf-ID:

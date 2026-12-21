@@ -15,7 +15,8 @@ function harness(initialState, saved) {
   const nodes = {};
   const listeners = {};
   const timers = [];
-  const state = { value: initialState, pending: false, saved: saved || [], writes: 0, reads: 0, removes: 0 };
+  const state = { value: initialState, pending: false, pendingCandidate: null,
+    saved: saved || [], writes: 0, reads: 0, removes: 0 };
   const document = {
     activeElement: null,
     getElementById(id) { return nodes[id]; },
@@ -51,18 +52,30 @@ function harness(initialState, saved) {
       get() { return this.options[this.selectedIndex].value; },
       set(value) { this.selectedIndex = this.options.findIndex(item => item.value === value); }
     });
+
   }
   select('variant', ['A', 'B']);
-  select('rows', ['30', '60', '120', '240']);
+  select('rows', ['30', '60', '120', '240', '50000']);
+  nodes.rows.value = '50000';
   select('fault', ['', 'cleanup', 'cleanupAfterDelete']);
   const storage = {
-    inspect(callback) { callback(null, { state: state.value, pending: state.pending }); },
+    inspect(callback) {
+      if (state.inspectError) { callback(state.inspectError); return; }
+      callback(null, { state: state.value, pending: state.pending,
+        pendingCandidate: state.pendingCandidate });
+    },
     readMeasurements(callback) {
       state.reads++;
       if (state.holdRead) { state.finishRead = callback; return; }
       callback(state.readError || null, state.readError ? null : state.saved.slice());
     },
-    saveMeasurements(samples, callback) { state.writes++; state.saved = samples.slice(); callback(null); },
+    saveMeasurements(samples, callback) {
+      state.writes++;
+      if (state.holdSave) { state.finishSave = callback; return; }
+      if (state.saveError) { callback(state.saveError); return; }
+      state.saved = samples.slice();
+      callback(null);
+    },
     measureSuite(db, id, rows, callback) {
       if (state.measureCallback) state.measureCallback(callback);
       else callback(null, [{ name: 'Öffnen', ms: 1 }]);
@@ -84,6 +97,18 @@ function harness(initialState, saved) {
           callback(null, { phase: 'initialized' });
         },
         cleanup(confirmed, callback, expected) {
+          if (state.pending && state.pendingCandidate && state.pendingCandidate.markerMissing) {
+            const target = state.pendingCandidate.target;
+            if (!confirmed || target.id !== expected.id || target.db !== expected.db || target.cycle !== expected.cycle) {
+              callback({ code: 'LAB_DELETE_NOT_AUTHORIZED' });
+              return;
+            }
+            state.emptyClears = (state.emptyClears || 0) + 1;
+            state.pending = false;
+            state.pendingCandidate = null;
+            callback(null, { phase: 'empty-candidate-cleared' });
+            return;
+          }
           const target = state.value && state.value.inactive;
           if (!target || target.id !== expected.id || target.db !== expected.db || target.cycle !== expected.cycle) {
             callback(Object.assign(new Error('target'), { code: 'LAB_DELETE_TARGET_INVALID' }));
@@ -142,7 +167,7 @@ test('status reads without saving, preserves samples and never duplicates them',
   h.nodes.measure.click();
   assert.equal(h.state.saved.filter(sample => sample.name === saved[0].name).length, 1);
   assert(h.state.saved.some(sample => sample.name.includes('A · 30 · Leerlauf · Öffnen')));
-  assert(h.state.saved.some(sample => sample.name.includes('A · 30 · Eingabeverzögerung · Leerlauf')));
+  assert(h.state.saved.some(sample => sample.name.includes('A · 50000 · Eingabeverzögerung · Leerlauf')));
 });
 
 test('read errors never overwrite stored samples', () => {
@@ -277,4 +302,108 @@ test('remote can start A after retired B is confirmed and cleaned up', () => {
   assert.equal(h.nodes.variant.value, 'A');
   h.nodes.initialize.click();
   assert.equal(h.state.value.variant, 'A');
+});
+
+test('50,000 is the selectable UI default and pending candidates expose only restart recovery', () => {
+  const h = harness(null);
+  assert.equal(h.nodes.rows.value, '50000');
+  h.state.pending = true;
+  h.state.pendingCandidate = { valid: true, target: { id: 'candidate', db: 'A' } };
+  h.nodes['status-button'].click();
+  assert.equal(h.nodes.restart.disabled, false);
+  assert.equal(h.nodes.initialize.disabled, true);
+  assert.equal(h.nodes.exchange.disabled, true);
+  h.nodes.restart.click();
+  assert.equal(h.state.restartCalls, 1);
+});
+
+test('empty markerless pending candidate requires explicit double confirmation', () => {
+  for (const prior of [null, active()]) {
+    const h = harness(prior);
+    h.state.pending = true;
+    h.state.pendingCandidate = { valid: true, markerMissing: true, empty: true,
+      target: { id: 'candidate', db: 'A', cycle: 1 } };
+    h.nodes['status-button'].click();
+    assert.equal(h.nodes.cleanup.disabled, false);
+    assert.equal(h.nodes.initialize.disabled, true);
+    assert.equal(h.nodes.exchange.disabled, true);
+    h.nodes.cleanup.click();
+    assert.equal(h.state.emptyClears, undefined);
+    assert.match(h.nodes.result.textContent, /Kein Katalog wird gelöscht/);
+    h.nodes.cleanup.click();
+    assert.equal(h.state.emptyClears, 1);
+    assert.equal(h.state.pending, false);
+  }
+});
+
+test('quota details and primary failure survive inventory refresh with or without measurement save failure', () => {
+  for (const saveFailure of [false, true]) {
+    const h = harness(null);
+    h.nodes.variant.value = 'B';
+    h.nodes['status-button'].click();
+    h.state.holdInitialize = true;
+    h.nodes.initialize.click();
+    h.state.pending = true;
+    h.state.pendingCandidate = { valid: true, committedCount: 1300,
+      target: { variant: 'B', count: 50000 } };
+    if (saveFailure) h.state.saveError = { code: 'MEASUREMENT_SAVE_FAILED' };
+    h.state.finishInitialize({ code: 'NATIVE_QUOTA' });
+    const result = h.nodes.result.textContent;
+    assert.match(result, /NATIVE_QUOTA/);
+    assert.match(result, /Variante B, Stufe 50000, letzte Phase write/);
+    assert.match(result, /Kandidatenmarker: 1300\/50000/);
+    assert.match(result, /nicht vollverifiziert/);
+    assert.match(result, /Unklarer Schreib-\/Löschzustand/);
+    if (saveFailure) assert.match(result, /Messwerte nicht gesichert: MEASUREMENT_SAVE_FAILED/);
+    else assert.doesNotMatch(result, /Messwerte nicht gesichert/);
+    assert.equal(h.nodes.result.className, 'error');
+  }
+});
+
+test('primary failure remains visible when inventory and measurement storage both fail', () => {
+  const h = harness(null);
+  h.nodes['status-button'].click();
+  h.state.holdInitialize = true;
+  h.nodes.initialize.click();
+  h.state.inspectError = { code: 'INSPECT_FAILED' };
+  h.state.saveError = { code: 'SAVE_FAILED' };
+  h.state.finishInitialize({ code: 'SIMULATED_QUOTA' });
+  assert.match(h.nodes.result.textContent, /SIMULATED_QUOTA/);
+  assert.match(h.nodes.result.textContent, /Variante A, Stufe 50000, letzte Phase write/);
+  assert.match(h.nodes.result.textContent, /Kandidatenmarker nicht verfügbar/);
+  assert.match(h.nodes.result.textContent, /Bestandsprüfung fehlgeschlagen: INSPECT_FAILED/);
+  assert.match(h.nodes.result.textContent, /Messwerte nicht gesichert: SAVE_FAILED/);
+  assert.equal(h.nodes.initialize.disabled, true);
+});
+
+test('ordinary failures remain visible and later explicit status clears the error style', () => {
+  const h = harness(null);
+  h.nodes['status-button'].click();
+  h.state.holdInitialize = true;
+  h.nodes.initialize.click();
+  h.state.finishInitialize({ code: 'IDB_TRANSACTION_ABORTED' });
+  assert.match(h.nodes.result.textContent, /IDB_TRANSACTION_ABORTED/);
+  assert.equal(h.nodes.result.className, 'error');
+  h.nodes['status-button'].click();
+  assert.doesNotMatch(h.nodes.result.textContent, /IDB_TRANSACTION_ABORTED/);
+  assert.equal(h.nodes.result.className, '');
+});
+
+test('asynchronous measurement failure preserves the primary error and rejects unrelated quota evidence', () => {
+  const h = harness(null);
+  h.nodes.variant.value = 'B';
+  h.nodes['status-button'].click();
+  h.state.holdInitialize = true;
+  h.nodes.initialize.click();
+  h.state.pending = true;
+  h.state.pendingCandidate = { valid: true, committedCount: 1300,
+    target: { variant: 'A', count: 50000 } };
+  h.state.holdSave = true;
+  h.state.finishInitialize({ code: 'NATIVE_QUOTA' });
+  assert.match(h.nodes.result.textContent, /NATIVE_QUOTA/);
+  h.state.finishSave({ code: 'SAVE_FAILED' });
+  assert.match(h.nodes.result.textContent, /NATIVE_QUOTA/);
+  assert.match(h.nodes.result.textContent, /Kandidatenmarker nicht verfügbar/);
+  assert.doesNotMatch(h.nodes.result.textContent, /1300\/50000/);
+  assert.match(h.nodes.result.textContent, /Messwerte nicht gesichert: SAVE_FAILED/);
 });

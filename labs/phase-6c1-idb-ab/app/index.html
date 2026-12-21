@@ -14,7 +14,7 @@
       <p>Variante: <strong id="variant-label">A · zwei Generationen / eine Datenbank</strong></p>
       <p>Lauf-ID: <strong id="run-id">—</strong>　Status: <strong id="status">Bereit</strong></p>
       <p>Fortschritt: <strong id="progress">—</strong>　Laufzeit: <strong id="elapsed">0 ms</strong></p>
-      <p>Speichergrenze: <strong>1 MiB logische JSON-Schätzung gesamt</strong> · Laufzeitgrenze: <strong>60 s</strong></p>
+      <p>Speichergrenze: <strong>384 MiB logische Daten-/Index-/Metadaten-Schätzung</strong> · maximale Aktionszeit: <strong>15 min</strong></p>
     </section>
     <section class="settings" aria-label="Versuchseinstellungen">
       <label for="variant">Variante</label>
@@ -24,10 +24,11 @@
       </select>
       <label for="rows">Datensätze je Gesamtkatalog</label>
       <select id="rows">
-        <option value="30">30 · Standard</option>
+        <option value="30">30</option>
         <option value="60">60</option>
         <option value="120">120</option>
-        <option value="240">240 · Maximum</option>
+        <option value="240">240</option>
+        <option value="50000" selected>50.000 · Standard / Maximum je Katalog</option>
       </select>
       <label for="fault">Fehlersimulation</label>
       <select id="fault">

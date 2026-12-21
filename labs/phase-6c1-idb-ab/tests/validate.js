@@ -32,11 +32,21 @@ assert.match(storage, /byType/);
 assert.match(storage, /byGroup/);
 assert.match(storage, /byIdentity/);
 assert.match(storage, /byGroupOrder/);
-assert.match(core, /maxRows:\s*240/);
-assert.match(core, /batchRows:\s*10/);
-assert.match(core, /maxLogicalBytes:\s*1048576/);
+assert.match(core, /defaultRows:\s*50000/);
+assert.match(core, /maxRows:\s*50000/);
+assert.match(core, /batchRows:\s*100/);
+assert.match(core, /maxLogicalBytes:\s*402653184/);
 assert.match(core, /controlReserveBytes:\s*32768/);
-assert.match(core, /maxRunMs:\s*60000/);
+assert.match(core, /maxRunMs:\s*900000/);
+assert.match(storage, /function scanPages/);
+assert.match(storage, /pageSize = 500/);
+assert.match(storage, /function deletePages/);
+assert.match(storage, /RECOVERY_MARKER_CHANGED/);
+assert.match(html, /value="50000" selected/);
+assert.deepEqual(
+  [...html.matchAll(/<option value="(\d+)"/g)].map(match => Number(match[1])),
+  [30, 60, 120, 240, 50000]
+);
 assert.deepEqual(
   [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(match => match[1]).sort(),
   ['app.js', 'core.js', 'lab.css', 'storage.js']

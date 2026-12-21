@@ -182,7 +182,7 @@
   }
 
   function transaction(db, stores, mode, body, callback) {
-    var tx, finished = false, timer;
+    var tx, finished = false, timer, requestError = null, timedOut = false;
     function finish(err, result) {
       if (finished) return;
       finished = true;
@@ -195,21 +195,28 @@
       tx = db.transaction(stores, mode);
       activeTransactions.push(tx);
       timer = root.setTimeout(function () {
-        try { tx.abort(); } catch (ignore) {}
-        finish(error('IDB_TRANSACTION_TIMEOUT'));
+        timedOut = true;
+        try { tx.abort(); }
+        catch (ignore) { finish(error('IDB_COMMIT_UNCERTAIN')); }
       }, 10000);
       tx.oncomplete = function () { finish(null); };
       tx.onerror = function (event) {
         var targetError = event && event.target && event.target.error;
-        if (targetError && targetError.name === 'QuotaExceededError') finish(error('NATIVE_QUOTA'));
+        if (targetError) requestError = safe(targetError, 'IDB_TRANSACTION_FAILED');
       };
-      tx.onabort = function () { finish(safe(tx.error, 'IDB_TRANSACTION_ABORTED')); };
+      tx.onabort = function () {
+        finish(timedOut ? error('IDB_TRANSACTION_TIMEOUT') :
+          (requestError || safe(tx.error, 'IDB_TRANSACTION_ABORTED')));
+      };
       body(tx);
     } catch (transactionError) {
       if (tx) {
-        try { tx.abort(); } catch (ignoreAbort) {}
+        requestError = safe(transactionError, 'IDB_TRANSACTION_FAILED');
+        try { tx.abort(); }
+        catch (ignoreAbort) { finish(error('IDB_COMMIT_UNCERTAIN')); }
+      } else {
+        finish(safe(transactionError, 'IDB_TRANSACTION_FAILED'));
       }
-      finish(safe(transactionError, 'IDB_TRANSACTION_FAILED'));
     }
   }
 
@@ -326,50 +333,126 @@
     };
   }
 
-  function write(dbName, records, batchSize, onProgress, fault, operationId, callback) {
+  function write(dbName, source, batchSize, onProgress, fault, operationId, callback) {
     if (!Core.allowedCatalogName(dbName === Core.DATABASES.A.mono ? 'A' : 'B', dbName) ||
-        !Array.isArray(records) || !records.length) {
+        !source || !Core.isSize(source.rows) || typeof source.id !== 'string' ||
+        typeof source.cycle !== 'number' || batchSize < 1 || batchSize > 250) {
       callback(error('WRITE_INPUT_INVALID'));
       return;
     }
-    controlRead(function (controlError, state) {
+    controlRead(function (controlError, controlState) {
       if (controlError) { callback(controlError); return; }
-      if (state && (state.pending || state.locked)) { callback(error('LAB_STATE_LOCKED')); return; }
-      var id = records[0].catalogId;
-      var pending = { id: id, db: dbName, count: records.length, owner: OWNER };
-      controlWrite({ pending: pending, state: state }, function (pendingError) {
+      if (controlState && (controlState.pending || controlState.locked)) {
+        callback(error('LAB_STATE_LOCKED'));
+        return;
+      }
+      var pending = { id: source.id, db: dbName, count: source.rows,
+        cycle: source.cycle, variant: source.variant, mode: source.mode, bootId: source.bootId,
+        owner: OWNER, certainty: 'writing', committedRows: 0 };
+      controlWrite({ pending: pending, state: controlState }, function (pendingError) {
         if (pendingError) { callback(pendingError); return; }
         open(dbName, false, function (openError, db) {
           if (openError) { callback(openError); return; }
-          var offset = 0;
-          function batch() {
-            if (cancelled[operationId]) { close(db); delete cancelled[operationId]; callback(error('LAB_CANCELLED')); return; }
-            if (offset >= records.length) {
-              transaction(db, ['catalogMeta'], 'readwrite', function (tx) {
-                var store = tx.objectStore('catalogMeta'), groups = groupRows(records), i;
-                store.put(metadata(records));
-                for (i = 0; i < groups.length; i += 1) store.put(groups[i]);
+          var offset = 0, groupType = 0, groupNumber = 1, metadataBatch = [], metadataWritten = 0;
+          var metadataTotal = 1 + Core.groupCount(source.rows, 'live') +
+            Core.groupCount(source.rows, 'movies') + Core.groupCount(source.rows, 'series');
+          var types = ['live', 'movies', 'series'];
+          var counts = {
+            live: Math.floor((source.rows + 2) / 3),
+            movies: Math.floor((source.rows + 1) / 3),
+            series: Math.floor(source.rows / 3)
+          };
+          function finishWrite(writeError) {
+            close(db);
+            callback(writeError || null);
+          }
+          function checkCancelled() {
+            if (!cancelled[operationId]) return false;
+            finishWrite(error('LAB_CANCELLED'));
+            return true;
+          }
+          function writeMetadata() {
+            if (checkCancelled()) return;
+            while (groupType < types.length && metadataBatch.length < batchSize) {
+              if (groupNumber <= Core.groupCount(source.rows, types[groupType])) {
+                metadataBatch.push(Core.groupRecord(source.id, source.cycle, source.rows,
+                  types[groupType], groupNumber));
+                groupNumber += 1;
+              } else {
+                groupType += 1;
+                groupNumber = 1;
+              }
+            }
+            if (!metadataBatch.length) {
+              transaction(db, ['appState'], 'readwrite', function (tx) {
+                tx.objectStore('appState').put({
+                  key: 'candidate:' + source.id, id: source.id, db: dbName,
+                  cycle: source.cycle,
+                  owner: OWNER, expectedCount: source.rows, committedCount: source.rows,
+                  status: 'complete'
+                });
               }, function (metaError) {
-                close(db);
-                if (!metaError && onProgress) onProgress(records.length);
-                callback(metaError);
+                if (!metaError && onProgress) onProgress(source.rows + metadataTotal,
+                  source.rows + metadataTotal);
+                finishWrite(metaError);
               });
               return;
             }
-            var end = Math.min(records.length, offset + batchSize);
-            transaction(db, ['catalogEntries'], 'readwrite', function (tx) {
-              var store = tx.objectStore('catalogEntries'), i;
-              for (i = offset; i < end; i += 1) store.put(records[i]);
+            var current = metadataBatch;
+            metadataBatch = [];
+            transaction(db, ['catalogMeta'], 'readwrite', function (tx) {
+              var store = tx.objectStore('catalogMeta'), i;
+              for (i = 0; i < current.length; i += 1) store.put(current[i]);
+            }, function (metaError) {
+              if (metaError) { finishWrite(metaError); return; }
+              metadataWritten += current.length;
+              if (onProgress) onProgress(source.rows + metadataWritten, source.rows + metadataTotal);
+              root.setTimeout(writeMetadata, 0);
+            });
+          }
+          function writeCatalogMeta() {
+            var groupCounts = {
+              live: Core.groupCount(source.rows, 'live'),
+              movies: Core.groupCount(source.rows, 'movies'),
+              series: Core.groupCount(source.rows, 'series')
+            };
+            transaction(db, ['catalogMeta'], 'readwrite', function (tx) {
+              tx.objectStore('catalogMeta').put({
+                key: ['catalog', source.id], kind: 'catalog', catalogId: source.id,
+                formatVersion: Core.LIMITS.formatVersion, status: 'complete',
+                expectedCount: source.rows, committedCount: source.rows,
+                counts: counts, groupCounts: groupCounts, revision: 1
+              });
+            }, function (metaError) {
+              if (metaError) { finishWrite(metaError); return; }
+              writeMetadata();
+            });
+          }
+          function batch() {
+            if (checkCancelled()) return;
+            if (offset >= source.rows) { writeCatalogMeta(); return; }
+            var start = offset, end = Math.min(source.rows, offset + batchSize);
+            transaction(db, ['catalogEntries', 'appState'], 'readwrite', function (tx) {
+              var entries = tx.objectStore('catalogEntries'), appState = tx.objectStore('appState');
+              var i;
+              for (i = start; i < end; i += 1) {
+                entries.put(Core.catalogRecord(i, source.id, source.cycle));
+              }
+              appState.put({
+                key: 'candidate:' + source.id, id: source.id, db: dbName,
+                cycle: source.cycle,
+                owner: OWNER, expectedCount: source.rows, committedCount: end,
+                status: 'writing'
+              });
             }, function (batchError) {
-              if (batchError) { close(db); callback(batchError); return; }
+              if (batchError) { finishWrite(batchError); return; }
               offset = end;
-              if (onProgress) onProgress(offset);
-              if (fault && offset >= batchSize) {
-                close(db);
-                callback(error(fault === 'quota' ? 'SIMULATED_QUOTA' : 'SIMULATED_WRITE'));
+              if (onProgress) onProgress(offset, source.rows + metadataTotal);
+              if (fault && offset >= Math.min(source.rows, 1300)) {
+                finishWrite(error(fault === 'quota' ? 'SIMULATED_QUOTA' : 'SIMULATED_WRITE'));
                 return;
               }
-              batch();
+              root.setTimeout(batch, 0);
             });
           }
           batch();
@@ -378,180 +461,428 @@
     });
   }
 
-  function verify(dbName, id, rows, callback) {
+  function compareKey(a, b) {
+    var i;
+    if (Array.isArray(a) && Array.isArray(b)) {
+      for (i = 0; i < Math.min(a.length, b.length); i += 1) {
+        var part = compareKey(a[i], b[i]);
+        if (part) return part;
+      }
+      return a.length === b.length ? 0 : a.length < b.length ? -1 : 1;
+    }
+    return a === b ? 0 : a < b ? -1 : 1;
+  }
+
+  function scanPages(db, storeName, indexName, lower, upper, operationId, visit, callback, progress) {
+    var lastKey = null, pageSize = 500, stopped = false, fault = null, processed = 0;
+    function page() {
+      if (cancelled[operationId]) { callback(error('LAB_CANCELLED')); return; }
+      fault = null;
+      var seen = 0, more = false;
+      transaction(db, [storeName], 'readonly', function (tx) {
+        var source = tx.objectStore(storeName);
+        if (indexName) source = source.index(indexName);
+        var range = lastKey === null ? root.IDBKeyRange.bound(lower, upper) :
+          root.IDBKeyRange.lowerBound(lastKey, true);
+        var request = source.openCursor(range);
+        request.onsuccess = function () {
+          var cursor = request.result;
+          if (!cursor || compareKey(cursor.key, upper) > 0) return;
+          if (seen >= pageSize) { more = true; return; }
+          seen += 1;
+          lastKey = cursor.key;
+          try {
+            if (visit(cursor.value, cursor.key) === false) {
+              fault = error('CATALOG_CONTENT_INVALID');
+              tx.abort();
+              return;
+            }
+            processed += 1;
+            if (progress) progress(processed);
+          } catch (visitError) {
+            fault = visitError;
+            try { tx.abort(); } catch (ignoreVisit) {}
+            return;
+          }
+          if (cancelled[operationId]) return;
+          if (seen < pageSize) cursor.continue();
+          else more = true;
+        };
+        request.onerror = function () { try { tx.abort(); } catch (ignoreCursor) {} };
+      }, function (txError) {
+        if (fault) { callback(fault); return; }
+        if (txError) { callback(txError); return; }
+        if (more && !stopped) root.setTimeout(page, 0);
+        else callback(null);
+      });
+    }
+    page();
+  }
+
+  function catalogMetaValue(source) {
+    var counts = {
+      live: Math.floor((source.rows + 2) / 3),
+      movies: Math.floor((source.rows + 1) / 3),
+      series: Math.floor(source.rows / 3)
+    };
+    return {
+      key: ['catalog', source.id], kind: 'catalog', catalogId: source.id,
+      formatVersion: Core.LIMITS.formatVersion, status: 'complete',
+      expectedCount: source.rows, committedCount: source.rows, counts: counts,
+      groupCounts: {
+        live: Core.groupCount(source.rows, 'live'),
+        movies: Core.groupCount(source.rows, 'movies'),
+        series: Core.groupCount(source.rows, 'series')
+      }, revision: 1
+    };
+  }
+
+  function verify(dbName, id, rows, cycle, operationId, progress, callback) {
     if (!Core.allowedCatalogName(dbName === Core.DATABASES.A.mono ? 'A' : 'B', dbName)) {
       callback(error('DB_NAME_NOT_ALLOWED'));
       return;
     }
     open(dbName, false, function (openError, db) {
       if (openError) { callback(openError); return; }
-      var actual = [], meta = null, groups = [];
-      transaction(db, ['catalogMeta', 'catalogEntries'], 'readonly', function (tx) {
-        var entries = tx.objectStore('catalogEntries');
-        var metaRequest = tx.objectStore('catalogMeta').get(['catalog', id]);
-        var cursor = entries.openCursor();
-        metaRequest.onsuccess = function () { meta = metaRequest.result || null; };
-        metaRequest.onerror = function () { try { tx.abort(); } catch (ignore) {} };
-        cursor.onsuccess = function () {
-          var value = cursor.result;
-          if (!value) return;
-          if (value.value.catalogId === id) actual.push(value.value);
-          value.continue();
-        };
-        cursor.onerror = function () { try { tx.abort(); } catch (ignoreCursor) {} };
-        var groupCursor = tx.objectStore('catalogMeta').index('byCatalog').openCursor(id);
-        groupCursor.onsuccess = function () {
-          var value = groupCursor.result;
-          if (!value) return;
-          if (value.value.kind === 'group') groups.push(value.value);
-          value.continue();
-        };
-        groupCursor.onerror = function () { try { tx.abort(); } catch (ignoreGroup) {} };
-      }, function (txError) {
-        close(db);
-        if (txError) { callback(txError); return; }
-        if (!meta || meta.kind !== 'catalog' || meta.catalogId !== id ||
-            meta.status !== 'complete' || meta.committedCount !== rows ||
-            meta.expectedCount !== rows || actual.length !== rows) {
-          callback(error('CATALOG_METADATA_INVALID'));
-          return;
-        }
-        actual.sort(function (a, b) { return a.sequence - b.sequence; });
-        var expectedGroups = groupRows(actual), groupIndex, expectedGroup;
-        if (groups.length !== expectedGroups.length) {
-          callback(error('CATALOG_GROUP_INDEX_INVALID'));
-          return;
-        }
-        for (groupIndex = 0; groupIndex < expectedGroups.length; groupIndex += 1) {
-          expectedGroup = expectedGroups[groupIndex];
-          var foundGroup = null, groupAt;
-          for (groupAt = 0; groupAt < groups.length; groupAt += 1) {
-            if (JSON.stringify(groups[groupAt].key) === JSON.stringify(expectedGroup.key)) foundGroup = groups[groupAt];
-          }
-          if (!foundGroup || foundGroup.count !== expectedGroup.count ||
-              foundGroup.firstSequence !== expectedGroup.firstSequence ||
-              foundGroup.name !== expectedGroup.name) {
-            callback(error('CATALOG_GROUP_INDEX_INVALID'));
-            return;
-          }
-        }
-        verifyIndexes(dbName, id, rows, actual, expectedGroups, callback);
+      var count = 0, progressCount = 0;
+      var source = { id: id, rows: rows, cycle: cycle };
+      function reportProgress() {
+        progressCount += 1;
+        if (progress) progress(progressCount);
+      }
+      function finish(err) { close(db); callback(err || null); }
+      function checkEntries(done) {
+        scanPages(db, 'catalogEntries', null, [id, 0], [id, rows - 1], operationId,
+          function (value, key) {
+            var expected = Core.catalogRecord(count, id, cycle);
+            if (compareKey(key, [id, count]) !== 0 ||
+                JSON.stringify(value) !== JSON.stringify(expected)) return false;
+            count += 1;
+            return true;
+          }, function (scanError) {
+            if (scanError) { done(scanError); return; }
+            if (count !== rows) { done(error('CATALOG_ENTRY_COUNT_INVALID')); return; }
+            done(null);
+          }, reportProgress);
+      }
+      function checkMeta(done) {
+        var metaCount = 0, groupRowsSeen = 0;
+        scanPages(db, 'catalogMeta', null, [], ['\uffff'], operationId,
+          function (value) {
+            if (value.catalogId !== id) return true;
+            var expected;
+            if (value.kind === 'catalog') {
+              expected = catalogMetaValue(source);
+            } else if (value.kind === 'group' && typeof value.name === 'string') {
+              var groupNumber = Number(value.name.slice(value.name.lastIndexOf(' ') + 1));
+              if (!isFinite(groupNumber) || Math.floor(groupNumber) !== groupNumber ||
+                  groupNumber < 1 || groupNumber > Core.groupCount(rows, value.type)) return false;
+              expected = Core.groupRecord(id, cycle, rows, value.type, groupNumber);
+              groupRowsSeen += 1;
+            } else {
+              return false;
+            }
+            metaCount += 1;
+            return JSON.stringify(value) === JSON.stringify(expected);
+          }, function (metaError) {
+            var expectedCount = 1 + Core.groupCount(rows, 'live') +
+              Core.groupCount(rows, 'movies') + Core.groupCount(rows, 'series');
+            done(metaError || (metaCount === expectedCount &&
+              groupRowsSeen === expectedCount - 1 ? null : error('CATALOG_METADATA_INVALID')));
+          }, reportProgress);
+      }
+      function checkTypeIndex(done) {
+        var seen = 0;
+        scanPages(db, 'catalogEntries', 'byType',
+          [id, 'live', 0], [id, 'series', rows - 1], operationId,
+          function (value, key) {
+            var expected = Core.catalogRecord(value.sequence, id, cycle);
+            if (!expected ||
+                JSON.stringify(key) !== JSON.stringify([id, expected.type, value.sequence]) ||
+                JSON.stringify(value) !== JSON.stringify(expected)) return false;
+            seen += 1;
+            return true;
+          }, function (indexError) {
+            done(indexError || (seen === rows ? null : error('CATALOG_TYPE_INDEX_INVALID')));
+          }, reportProgress);
+      }
+      function checkIdentityIndex(done) {
+        var seen = 0;
+        scanPages(db, 'catalogEntries', 'byIdentity',
+          [id, ''], [id, '\uffff'], operationId, function (value, key) {
+            if (value.sequence < 0 || value.sequence >= rows ||
+                Math.floor(value.sequence) !== value.sequence) return false;
+            var expected = Core.catalogRecord(value.sequence, id, cycle);
+            if (!expected ||
+                JSON.stringify(key) !== JSON.stringify([id, expected.stableId]) ||
+                value.stableId !== expected.stableId) return false;
+            seen += 1;
+            return true;
+          }, function (indexError) {
+            done(indexError || (seen === rows ? null : error('CATALOG_IDENTITY_INDEX_INVALID')));
+          }, reportProgress);
+      }
+      function checkGroupIndex(done) {
+        var seen = 0;
+        scanPages(db, 'catalogEntries', 'byGroup',
+          [id, 'live', '', 0], [id, 'series', '\uffff', rows - 1],
+          operationId, function (value, key) {
+            var expected = Core.catalogRecord(value.sequence, id, cycle);
+            if (value.sequence < 0 || value.sequence >= rows ||
+                JSON.stringify(key) !== JSON.stringify([id, expected.type, expected.groupId, value.sequence]) ||
+                JSON.stringify(value) !== JSON.stringify(expected)) return false;
+            seen += 1;
+            return true;
+          }, function (indexError) {
+            done(indexError || (seen === rows ? null : error('CATALOG_GROUP_INDEX_INVALID')));
+          }, reportProgress);
+      }
+      function checkGroupOrder(done) {
+        var seen = 0, typeAt = 0, groupNumber = 1;
+        var types = ['live', 'movies', 'series'];
+        scanPages(db, 'catalogMeta', 'byGroupOrder',
+          [id, 'live', 0], [id, 'series', rows], operationId,
+          function (value, key) {
+            while (typeAt < types.length &&
+                groupNumber > Core.groupCount(rows, types[typeAt])) {
+              typeAt += 1;
+              groupNumber = 1;
+            }
+            if (typeAt >= types.length) return false;
+            var expected = Core.groupRecord(id, cycle, rows, types[typeAt], groupNumber);
+            groupNumber += 1;
+            seen += 1;
+            return JSON.stringify(value) === JSON.stringify(expected) &&
+              JSON.stringify(key) === JSON.stringify([id, expected.type, expected.firstSequence]);
+          }, function (indexError) {
+            var expectedCount = Core.groupCount(rows, 'live') +
+              Core.groupCount(rows, 'movies') + Core.groupCount(rows, 'series');
+            done(indexError || (seen === expectedCount ? null : error('CATALOG_GROUP_ORDER_INVALID')));
+          }, reportProgress);
+      }
+      checkEntries(function (entriesError) {
+        if (entriesError) { finish(entriesError); return; }
+        checkMeta(function (metaError) {
+          if (metaError) { finish(metaError); return; }
+          checkTypeIndex(function (typeError) {
+            if (typeError) { finish(typeError); return; }
+            checkIdentityIndex(function (identityError) {
+              if (identityError) { finish(identityError); return; }
+              checkGroupIndex(function (groupError) {
+                if (groupError) { finish(groupError); return; }
+                checkGroupOrder(finish);
+              });
+            });
+          });
+        });
       });
     });
   }
 
-  function verifyIndexes(dbName, id, rows, records, groups, callback) {
+  function verifyCandidate(target, operationId, progress, callback) {
+    if (!target || !target.target || !target.marker) {
+      callback(error('RECOVERY_EVIDENCE_INVALID'));
+      return;
+    }
+    readCandidate(target.target.db, target.target.id, function (readError, persisted) {
+      if (readError) { callback(readError); return; }
+      if (!persisted || persisted.owner !== target.marker.owner ||
+          persisted.id !== target.marker.id || persisted.db !== target.marker.db ||
+          persisted.cycle !== target.marker.cycle ||
+          persisted.expectedCount !== target.marker.expectedCount ||
+          persisted.committedCount !== target.marker.committedCount ||
+          persisted.status !== target.marker.status) {
+        callback(error('RECOVERY_MARKER_CHANGED'));
+        return;
+      }
+      verifyCandidateContents(target, operationId, progress, callback);
+    });
+  }
+
+  function verifyCandidateContents(target, operationId, progress, callback) {
+    if (!target || !target.valid || !target.marker || !target.target ||
+        target.marker.owner !== OWNER || target.marker.id !== target.target.id ||
+        target.marker.db !== target.target.db) {
+      callback(error('RECOVERY_EVIDENCE_INVALID'));
+      return;
+    }
+    var marker = target.marker, id = marker.id, dbName = marker.db;
+    var rows = marker.expectedCount, cycle = marker.cycle;
+    if (!Core.isSize(rows) || marker.committedCount < 0 ||
+        marker.committedCount > rows || typeof cycle !== 'number') {
+      callback(error('RECOVERY_EVIDENCE_INVALID'));
+      return;
+    }
     open(dbName, false, function (openError, db) {
       if (openError) { callback(openError); return; }
-      transaction(db, ['catalogEntries', 'catalogMeta'], 'readonly', function (tx) {
-        var store = tx.objectStore('catalogEntries');
-        var meta = tx.objectStore('catalogMeta');
-        var types = ['live', 'movies', 'series'];
-        var i, count;
-        for (i = 0; i < types.length; i += 1) {
-          count = records.filter(function (record) { return record.type === types[i]; }).length;
-          store.index('byType').count(root.IDBKeyRange.bound([id, types[i], 0], [id, types[i], rows])).onsuccess =
-            (function (expectedCount, expectedType) {
-              return function (event) {
-                if (event.target.result !== expectedCount) {
-                  try { tx.abort(); } catch (ignore) {}
-                }
-              };
-            }(count, types[i]));
-        }
-        var index = store.index('byIdentity');
-        for (i = 0; i < records.length; i += 1) {
-          index.get([id, records[i].stableId]).onsuccess = (function (expected) {
-            return function (event) {
-              if (!event.target.result ||
-                  event.target.result.sequence !== expected.sequence ||
-                  event.target.result.stableId !== expected.stableId) {
-                try { tx.abort(); } catch (ignoreIdentity) {}
-              }
-            };
-          }(records[i]));
-        }
-        var byGroup = store.index('byGroup');
-        var byGroupOrder = meta.index('byGroupOrder');
-        for (i = 0; i < groups.length; i += 1) {
-          var currentGroup = groups[i];
-          byGroup.count(root.IDBKeyRange.bound(
-            [id, currentGroup.type, currentGroup.groupId, 0],
-            [id, currentGroup.type, currentGroup.groupId, rows])).onsuccess =
-            (function (expectedCount) {
-              return function (event) {
-                if (event.target.result !== expectedCount) {
-                  try { tx.abort(); } catch (ignoreGroupCount) {}
-                }
-              };
-            }(currentGroup.count));
-          byGroupOrder.get([id, currentGroup.type, currentGroup.firstSequence]).onsuccess =
-            (function (expected) {
-              return function (event) {
-                if (!event.target.result ||
-                    JSON.stringify(event.target.result.key) !== JSON.stringify(expected.key)) {
-                  try { tx.abort(); } catch (ignoreGroupOrder) {}
-                }
-              };
-            }(currentGroup));
-        }
-      }, function (txError) {
-        close(db);
-        callback(txError, txError ? null : records);
-      });
+      var entriesSeen = 0, metadataSeen = 0;
+      var progressCount = 0;
+      function reportProgress() {
+        progressCount += 1;
+        if (progress) progress(progressCount);
+      }
+      var expectedMetaMax = 1 + Core.groupCount(rows, 'live') +
+        Core.groupCount(rows, 'movies') + Core.groupCount(rows, 'series');
+      function finish(err) { close(db); callback(err || null); }
+      function checkMetadata() {
+        scanPages(db, 'catalogMeta', null, [], ['\uffff'], operationId, function (value) {
+          if (value.catalogId !== id) return true;
+          var expected;
+          if (value.kind === 'catalog') {
+            expected = catalogMetaValue({ id: id, rows: rows, cycle: cycle });
+          } else if (value.kind === 'group' && typeof value.name === 'string') {
+            var groupNumber = Number(value.name.slice(value.name.lastIndexOf(' ') + 1));
+            if (!isFinite(groupNumber) || Math.floor(groupNumber) !== groupNumber ||
+                groupNumber < 1 || groupNumber > Core.groupCount(rows, value.type)) return false;
+            expected = Core.groupRecord(id, cycle, rows, value.type, groupNumber);
+          } else {
+            return false;
+          }
+          metadataSeen += 1;
+          return metadataSeen <= expectedMetaMax &&
+            JSON.stringify(value) === JSON.stringify(expected);
+        }, function (metaError) {
+          if (!metaError && marker.status === 'complete' &&
+              metadataSeen !== expectedMetaMax) metaError = error('RECOVERY_METADATA_INCOMPLETE');
+          finish(metaError);
+        }, reportProgress);
+      }
+      function checkEntries() {
+        scanPages(db, 'catalogEntries', null, [id, 0],
+        [id, marker.committedCount - 1], operationId, function (value, key) {
+          var expected = Core.catalogRecord(entriesSeen, id, cycle);
+          if (entriesSeen >= marker.committedCount ||
+              JSON.stringify(key) !== JSON.stringify([id, entriesSeen]) ||
+              JSON.stringify(value) !== JSON.stringify(expected)) return false;
+          entriesSeen += 1;
+          return true;
+        }, function (entryError) {
+          if (entryError || entriesSeen !== marker.committedCount) {
+            finish(entryError || error('RECOVERY_ENTRY_EVIDENCE_INVALID'));
+            return;
+          }
+          checkMetadata();
+        }, reportProgress);
+      }
+      if (marker.committedCount === 0) checkMetadata();
+      else checkEntries();
     });
   }
 
-  function remove(dbName, id, active, callback) {
+  function deletePages(db, storeName, indexName, lower, upper, operationId, callback, progress, filter) {
+    var lastKey = null, pageSize = 500, deleted = 0;
+    function page() {
+      if (cancelled[operationId]) { callback(error('LAB_CANCELLED')); return; }
+      var seen = 0, more = false;
+      transaction(db, [storeName], 'readwrite', function (tx) {
+        var source = tx.objectStore(storeName);
+        if (indexName) source = source.index(indexName);
+        var range = lastKey === null ? root.IDBKeyRange.bound(lower, upper) :
+          root.IDBKeyRange.lowerBound(lastKey, true);
+        var request = source.openCursor(range);
+        request.onsuccess = function () {
+          var cursor = request.result;
+          if (!cursor || compareKey(cursor.key, upper) > 0) return;
+          if (seen >= pageSize) { more = true; return; }
+          seen += 1;
+          lastKey = cursor.key;
+          if (!filter || filter(cursor.value)) {
+            deleted += 1;
+            cursor.delete();
+          }
+          cursor.continue();
+        };
+        request.onerror = function () { try { tx.abort(); } catch (ignore) {} };
+      }, function (txError) {
+        if (txError) { callback(txError); return; }
+        if (progress) progress(deleted);
+        if (more) root.setTimeout(page, 0);
+        else callback(null);
+      });
+    }
+    page();
+  }
+
+  function remove(dbName, id, active, operationId, progress, callback) {
     if (!Core.allowedCatalogName(dbName === Core.DATABASES.A.mono ? 'A' : 'B', dbName) ||
         !id || (active && id === active.id) ||
         (active && dbName === active.db && dbName !== Core.DATABASES.A.mono)) {
       callback(error('DELETE_TARGET_INVALID'));
       return;
     }
-    controlRead(function (controlError, state) {
-      if (controlError) { callback(controlError); return; }
+    storage.inspect(operationId, function (count) {
+      if (progress) progress(count, 0);
+    }, function (inspectError, inventory) {
+      if (inspectError) { callback(inspectError); return; }
+      var state = inventory && inventory.state;
       var activeMatches = state && state.active && active &&
         state.active.db === active.db && state.active.id === active.id;
+      var recoveryTarget = state && state.recoveryCandidate;
       var targetMatches = state && state.inactive &&
         state.inactive.db === dbName && state.inactive.id === id;
+      var recoveryMatches = recoveryTarget &&
+        recoveryTarget.db === dbName && recoveryTarget.id === id;
       var retiredMatches = state && state.retired && !state.active && !active;
       var restartMatches = state && state.restartProof && state.restartProof.confirmed === true &&
         (activeMatches ? state.restartProof.activeId === active.id :
           (retiredMatches && state.restartProof.inactiveId === id));
-      if (!state || !state.locked || !targetMatches ||
+      var summary = null, i, expectedEntries = recoveryMatches ? recoveryTarget.committedRows : state && state.rows;
+      var expectedMeta = 1 + (state ? Core.groupCount(state.rows, 'live') +
+        Core.groupCount(state.rows, 'movies') + Core.groupCount(state.rows, 'series') : 0);
+      for (i = 0; inventory && i < inventory.catalogs.length; i += 1) {
+        if (inventory.catalogs[i].id === id && inventory.catalogs[i].databases.length === 1 &&
+            inventory.catalogs[i].databases[0] === dbName) summary = inventory.catalogs[i];
+      }
+      if (!state || !state.locked || (!targetMatches && !recoveryMatches) ||
           !state.cleanupPending || state.cleanupPending.db !== dbName ||
           state.cleanupPending.id !== id ||
+          !!state.cleanupPending.recoveryCandidate !== !!recoveryMatches ||
           (!activeMatches && !retiredMatches) || !restartMatches ||
-          (activeMatches && state.active.id === state.inactive.id)) {
+          (activeMatches && state.active.id === id) || !summary ||
+          summary.entries !== expectedEntries ||
+          (!recoveryMatches && summary.metadata !== expectedMeta) ||
+          (recoveryMatches && summary.metadata !== recoveryTarget.metadataRows)) {
         callback(error('DELETE_STATE_NOT_INACTIVE'));
         return;
       }
-      open(dbName, false, function (openError, db) {
-        if (openError) { callback(openError); return; }
-        transaction(db, ['catalogMeta', 'catalogEntries'], 'readwrite', function (tx) {
-          var entries = tx.objectStore('catalogEntries');
-          var meta = tx.objectStore('catalogMeta');
-          var cursor = entries.openCursor();
-          cursor.onsuccess = function () {
-            var value = cursor.result;
-            if (!value) return;
-            if (value.value.catalogId === id) value.delete();
-            value.continue();
-          };
-          var metaCursor = meta.index('byCatalog').openCursor(id);
-          metaCursor.onsuccess = function () {
-            var value = metaCursor.result;
-            if (!value) return;
-            value.delete();
-            value.continue();
-          };
-        }, function (txError) {
-          close(db);
-          if (txError) { callback(txError); return; }
-          verifyRemoved(dbName, id, active, callback);
+      if (recoveryMatches) {
+        var candidateEvidence = {
+          valid: true,
+          target: { id: id, db: dbName, cycle: recoveryTarget.cycle,
+            count: recoveryTarget.rows, mode: state.mode, bootId: recoveryTarget.originBoot },
+          marker: { owner: recoveryTarget.owner, id: id, db: dbName,
+            cycle: recoveryTarget.cycle, expectedCount: recoveryTarget.expectedCount,
+            committedCount: recoveryTarget.committedRows, status: recoveryTarget.status }
+        };
+        verifyCandidate(candidateEvidence, operationId, null, function (proofError) {
+          if (proofError) { callback(proofError); return; }
+          deleteTarget();
         });
-      });
+      } else deleteTarget();
+
+      function deleteTarget() {
+        open(dbName, false, function (openError, db) {
+          if (openError) { callback(openError); return; }
+          deletePages(db, 'catalogEntries', null, [id, 0],
+            [id, 9007199254740991], operationId, function (entryError) {
+              if (entryError) { close(db); callback(entryError); return; }
+              deletePages(db, 'catalogMeta', null, [], ['\uffff'],
+                operationId, function (metaError) {
+                  if (metaError) { close(db); callback(metaError); return; }
+                  transaction(db, ['appState'], 'readwrite', function (tx) {
+                    tx.objectStore('appState').delete('candidate:' + id);
+                  }, function (markerError) {
+                    close(db);
+                    if (markerError) { callback(markerError); return; }
+                    verifyRemoved(dbName, id, active, callback);
+                  });
+                }, function (deleted) {
+                  if (progress) progress((summary.entries || 0) + deleted,
+                    (summary.entries || 0) + (summary.metadata || 0));
+                }, function (value) { return value.catalogId === id; });
+            });
+        });
+      }
     });
   }
 
@@ -610,74 +941,94 @@
     }
     open(dbName, false, function (openError, db) {
       if (openError) { callback(openError); return; }
-      var metadataRows = -1, entryRows = 0;
+      var metadataRows = -1, entryRows = 0, pendingCounts = 3;
       transaction(db, ['catalogMeta', 'catalogEntries'], 'readonly', function (tx) {
         var metadataRequest = tx.objectStore('catalogMeta').index('byCatalog').count(id);
-        var entryCursor = tx.objectStore('catalogEntries').openCursor();
+        var typeIndex = tx.objectStore('catalogEntries').index('byType');
+        var types = ['live', 'movies', 'series'], i;
         metadataRequest.onsuccess = function (event) { metadataRows = event.target.result; };
-        entryCursor.onsuccess = function () {
-          var value = entryCursor.result;
-          if (!value) return;
-          if (value.value.catalogId === id) entryRows += 1;
-          value.continue();
-        };
-        entryCursor.onerror = function () { try { tx.abort(); } catch (ignore) {} };
+        for (i = 0; i < types.length; i += 1) {
+          typeIndex.count(root.IDBKeyRange.bound([id, types[i], 0],
+            [id, types[i], 9007199254740991])).onsuccess = function (event) {
+            entryRows += event.target.result;
+            pendingCounts -= 1;
+          };
+        }
       }, function (txError) {
         close(db);
         if (txError) { callback(txError); return; }
-        callback(null, { empty: metadataRows === 0 && entryRows === 0, entries: entryRows, metadata: metadataRows });
+        if (metadataRows < 0 || pendingCounts !== 0) {
+          callback(error('CATALOG_PRESENCE_INVALID'));
+          return;
+        }
+        callback(null, { empty: metadataRows === 0 && entryRows === 0,
+          entries: entryRows, metadata: metadataRows });
       });
     });
   }
 
-  function scanCatalogDatabase(dbName, callback) {
+  function scanCatalogDatabase(dbName, operationId, progress, callback) {
     open(dbName, false, function (openError, db) {
       if (openError) { callback(openError); return; }
       var catalogs = Object.create(null), bytes = 0, entries = 0, metadataRows = 0, invalid = false;
       function ensure(id) {
+        if (!catalogs[id] && Object.keys(catalogs).length >= 4) {
+          invalid = true;
+          return null;
+        }
         if (!catalogs[id]) catalogs[id] = { id: id, entries: 0, metadata: 0 };
         return catalogs[id];
       }
-      transaction(db, ['catalogMeta', 'catalogEntries'], 'readonly', function (tx) {
-        var entryCursor = tx.objectStore('catalogEntries').openCursor();
-        var metaCursor = tx.objectStore('catalogMeta').openCursor();
-        entryCursor.onsuccess = function () {
-          var cursor = entryCursor.result, value;
-          if (!cursor) return;
-          value = cursor.value;
-          if (typeof value.catalogId === 'string') ensure(value.catalogId).entries += 1;
-          else invalid = true;
-          try { bytes += Core.serializedBytes(value); } catch (ignore) { invalid = true; }
-          entries += 1;
-          cursor.continue();
-        };
-        metaCursor.onsuccess = function () {
-          var cursor = metaCursor.result, value;
-          if (!cursor) return;
-          value = cursor.value;
+      function scanEntries() {
+        scanPages(db, 'catalogEntries', null, ['', 0], ['\uffff', 9007199254740991],
+          operationId, function (value) {
+            var summary = typeof value.catalogId === 'string' ? ensure(value.catalogId) : null;
+            if (!summary) { invalid = true; return false; }
+            summary.entries += 1;
+            try {
+              bytes += Core.serializedBytes(value) +
+                Core.serializedBytes([value.catalogId, value.type, value.sequence]) +
+                Core.serializedBytes([value.catalogId, value.type, value.groupId, value.sequence]) +
+                Core.serializedBytes([value.catalogId, value.stableId]);
+            } catch (ignore) { invalid = true; }
+            entries += 1;
+            if (progress) progress(entries + metadataRows);
+            return true;
+          }, function (entryError) {
+            if (entryError) { close(db); callback(entryError); return; }
+            scanMetadata();
+          });
+      }
+      function scanMetadata() {
+        scanPages(db, 'catalogMeta', null, [], ['\uffff'], operationId, function (value) {
           metadataRows += 1;
-          if (typeof value.catalogId === 'string') ensure(value.catalogId).metadata += 1;
-          else invalid = true;
-          try { bytes += Core.serializedBytes(value); } catch (ignore) { invalid = true; }
-          cursor.continue();
-        };
-        entryCursor.onerror = function () { try { tx.abort(); } catch (ignore) {} };
-        metaCursor.onerror = function () { try { tx.abort(); } catch (ignoreMeta) {} };
-      }, function (txError) {
-        close(db);
-        if (txError) { callback(txError); return; }
-        if (invalid) { callback(error('INVENTORY_RECORD_INVALID')); return; }
-        callback(null, { catalogs: Object.keys(catalogs).map(function (id) {
-          var summary = catalogs[id];
-          summary.databases = [dbName];
-          return summary;
-        }),
-          bytes: bytes, entries: entries, metadataRows: metadataRows });
-      });
+          var summary = typeof value.catalogId === 'string' ? ensure(value.catalogId) : null;
+          if (!summary) { invalid = true; return false; }
+          summary.metadata += 1;
+          try {
+            bytes += Core.serializedBytes(value) + Core.serializedBytes([value.catalogId]);
+            if (value.kind === 'group') {
+              bytes += Core.serializedBytes([value.catalogId, value.type, value.firstSequence]);
+            }
+          } catch (ignore) { invalid = true; }
+          if (progress) progress(entries + metadataRows);
+          return true;
+        }, function (metaError) {
+          close(db);
+          if (metaError) { callback(metaError); return; }
+          if (invalid) { callback(error('INVENTORY_RECORD_INVALID')); return; }
+          callback(null, { catalogs: Object.keys(catalogs).map(function (id) {
+            var summary = catalogs[id];
+            summary.databases = [dbName];
+            return summary;
+          }), bytes: bytes, entries: entries, metadataRows: metadataRows });
+        });
+      }
+      scanEntries();
     });
   }
 
-  function scanAllCatalogDatabases(callback) {
+  function scanAllCatalogDatabases(operationId, progress, callback) {
     var names = [Core.DATABASES.A.mono, Core.DATABASES.B.a, Core.DATABASES.B.b];
     var catalogs = Object.create(null), bytes = 0, entries = 0, metadataRows = 0, at = 0;
     function next(scanError, scan) {
@@ -704,9 +1055,83 @@
       }
       var name = names[at];
       at += 1;
-      scanCatalogDatabase(name, next);
+      scanCatalogDatabase(name, operationId, progress, next);
     }
     next(null, null);
+  }
+
+  function readCandidate(dbName, id, callback) {
+    if (!Core.allowedCatalogName(dbName === Core.DATABASES.A.mono ? 'A' : 'B', dbName)) {
+      callback(error('DB_NAME_NOT_ALLOWED'));
+      return;
+    }
+    open(dbName, false, function (openError, db) {
+      if (openError) { callback(openError); return; }
+      var value = null;
+      transaction(db, ['appState'], 'readonly', function (tx) {
+        var request = tx.objectStore('appState').get('candidate:' + id);
+        request.onsuccess = function () { value = request.result || null; };
+      }, function (readError) {
+        close(db);
+        callback(readError, readError ? null : value);
+      });
+    });
+  }
+
+  function clearEmptyCandidate(target, expectedState, operationId, callback) {
+    if (!target || !Core.allowedCatalogName(target.mode, target.db) ||
+        typeof target.id !== 'string' || target.owner !== OWNER) {
+      callback(error('RECOVERY_EVIDENCE_INVALID'));
+      return;
+    }
+    open(target.db, false, function (openError, db) {
+      if (openError) { callback(openError); return; }
+      var marker, entries = -1, metadata = -1;
+      transaction(db, ['appState', 'catalogEntries', 'catalogMeta'], 'readonly', function (tx) {
+        var markerRequest = tx.objectStore('appState').get('candidate:' + target.id);
+        var entryRequest = tx.objectStore('catalogEntries').count(
+          root.IDBKeyRange.bound([target.id], [target.id, []]));
+        var metaRequest = tx.objectStore('catalogMeta').index('byCatalog').count(target.id);
+        markerRequest.onsuccess = function () { marker = markerRequest.result; };
+        entryRequest.onsuccess = function () { entries = entryRequest.result; };
+        metaRequest.onsuccess = function () { metadata = metaRequest.result; };
+      }, function (readError) {
+        close(db);
+        if (readError) { callback(readError); return; }
+        if (cancelled[operationId]) { callback(error('LAB_CANCELLED')); return; }
+        if (marker !== undefined || entries !== 0 || metadata !== 0) {
+          callback(error('RECOVERY_EMPTY_CHANGED'));
+          return;
+        }
+        open(CONTROL, true, function (controlError, controlDb) {
+          if (controlError) { callback(controlError); return; }
+          if (cancelled[operationId]) {
+            close(controlDb);
+            callback(error('LAB_CANCELLED'));
+            return;
+          }
+          var mismatch = false;
+          transaction(controlDb, ['labControl'], 'readwrite', function (tx) {
+            var store = tx.objectStore('labControl');
+            var request = store.get('state');
+            request.onsuccess = function () {
+              var current = request.result && request.result.value;
+              if (!current || JSON.stringify(current.pending) !== JSON.stringify(target) ||
+                  JSON.stringify(current.state || null) !== JSON.stringify(expectedState || null) ||
+                  cancelled[operationId]) {
+                mismatch = true;
+                try { tx.abort(); } catch (ignore) {}
+                return;
+              }
+              store.put({ key: 'state', value: expectedState || null });
+            };
+          }, function (commitError) {
+            close(controlDb);
+            callback(mismatch ? error('RECOVERY_CONTROL_CHANGED') : commitError);
+          });
+        });
+      });
+    });
   }
 
   function measureSuite(dbName, id, rows, callback) {
@@ -787,16 +1212,27 @@
   }
 
   var storage = {
-    inspect: function (callback) {
+    inspect: function (operationId, progress, callback) {
+      if (typeof operationId === 'function') {
+        callback = operationId;
+        operationId = null;
+        progress = null;
+      }
       controlRead(function (errorValue, state) {
         if (errorValue) { callback(errorValue); return; }
-        var pending = !!(state && state.pending);
-        if (state && Object.prototype.hasOwnProperty.call(state, 'state')) state = state.state;
-        scanAllCatalogDatabases(function (scanError, scan) {
+        var controlValue = state;
+        var pending = !!(controlValue && controlValue.pending);
+        var pendingTarget = pending ? controlValue.pending : null;
+        if (controlValue && Object.prototype.hasOwnProperty.call(controlValue, 'state')) {
+          state = controlValue.state;
+        }
+        scanAllCatalogDatabases(operationId, progress, function (scanError, scan) {
           if (scanError) { callback(scanError); return; }
-          callback(null, {
+          function finish(candidate) {
+            callback(null, {
             state: state || null,
             pending: pending,
+            pendingCandidate: candidate || null,
             catalogs: scan.catalogs,
             catalogIds: scan.catalogs.map(function (catalog) { return catalog.id; }),
             logicalBytes: Math.max(state && state.logicalBytes || 0,
@@ -804,12 +1240,41 @@
             inactiveBytes: state && state.inactiveBytes || 0,
             entries: scan.entries,
             metadataRows: scan.metadataRows
+            });
+          }
+          if (!pendingTarget || !pendingTarget.db || !pendingTarget.id) {
+            finish(null);
+            return;
+          }
+          readCandidate(pendingTarget.db, pendingTarget.id, function (candidateError, candidate) {
+            if (candidateError) { callback(candidateError); return; }
+            if (!candidate) {
+              var empty = !scan.catalogs.some(function (catalog) { return catalog.id === pendingTarget.id; });
+              finish({ valid: empty && pendingTarget.owner === OWNER, markerMissing: true,
+                empty: empty, target: pendingTarget, marker: null });
+              return;
+            }
+            if (candidate.owner !== OWNER || candidate.id !== pendingTarget.id ||
+                candidate.db !== pendingTarget.db || candidate.expectedCount !== pendingTarget.count ||
+                candidate.committedCount < 0 || candidate.committedCount > candidate.expectedCount) {
+              finish({ valid: false, target: pendingTarget, marker: null });
+              return;
+            }
+            finish({
+              valid: true,
+              target: pendingTarget,
+              marker: candidate,
+              committedCount: candidate.committedCount,
+              status: candidate.status
+            });
           });
         });
       });
     },
     write: write,
     verify: verify,
+    verifyCandidate: verifyCandidate,
+    clearEmptyCandidate: clearEmptyCandidate,
     catalogPresence: catalogPresence,
     measureSuite: measureSuite,
     readMeasurements: readMeasurements,
@@ -825,6 +1290,9 @@
       for (i = activeTransactions.length - 1; i >= 0; i -= 1) {
         try { activeTransactions[i].abort(); } catch (ignore) {}
       }
+    },
+    releaseOperation: function (id) {
+      delete cancelled[id];
     },
     closeAll: function () {
       while (handles.length) close(handles[handles.length - 1]);
