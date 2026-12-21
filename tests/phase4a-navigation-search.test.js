@@ -227,13 +227,12 @@ test('Phase 5D remote editor Done, Cancel, Back and clear keep empty results rea
  assert(h.el('app').classList.contains('search-entry'));assert.equal(h.native.calls.filter(c=>c==='open').length,0);
 });
 
-test('Phase 5D result pager remains reachable in both directions without autoplay',async t=>{
+test('Phase 5D results page in both directions without autoplay',async t=>{
  const h=await app(t,synthetic(110));h.search('Fictional');await h.settle();
  assert.match(h.el('search-status').textContent,/100 Treffer auf dieser Seite/);
- api(h).lists.items.focus(99);press(h,40);assert.equal(h.document.activeElement,h.el('page-next'));
- h.advance(1300);press(h,13);await h.settle();
- assert.equal(api(h).view().rows[0].sequence,100);assert(!h.el('page-prev').disabled);
- api(h).lists.items.focus(9);press(h,40);assert.equal(h.document.activeElement,h.el('page-prev'));
- h.advance(1300);press(h,13);await h.settle();
- assert.equal(api(h).view().rows[0].sequence,0);assert.equal(h.native.calls.filter(c=>c==='open').length,0);
+ api(h).lists.items.focus(99);press(h,40);await h.settle();
+ assert.equal(h.document.activeElement.streamxRecord.sequence,100);assert(!h.el('page-prev').disabled);
+ press(h,38);await h.settle();assert.equal(h.document.activeElement.streamxRecord.sequence,99);
+ api(h).lists.items.focus(0);press(h,38);assert.equal(h.document.activeElement,h.el('search-scope-live'));
+ assert.equal(h.native.calls.filter(c=>c==='open').length,0);
 });
