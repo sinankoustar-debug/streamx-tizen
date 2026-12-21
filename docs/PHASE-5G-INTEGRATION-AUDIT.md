@@ -53,8 +53,14 @@ Linux x64, Node 24.22.1, Python 3.12.3 and Chrome 158.0.8127.88 were used.
   warning ownership and a genuine failure control, not the TV's actual
   callback sequence. The retry comparison asserts no additional writes,
   sync or playback in its synthetic scenario.
-* Full host suite and current integrated workflow: pending at this snapshot.
-  The earlier [5F workflow](https://github.com/sinankoustar-debug/streamx-tizen/actions/runs/50745983907)
+* `node --test --test-concurrency=1 tests/*.test.js`: 755/755 pass,
+  244535.537 ms; this includes native-only AVPlay lifecycle and integration
+  host models. The separate isolated AVPlay lab host suite passed 45/45 in
+  125.093 ms; its ES5/manifest validation also passed.
+* The [integrated workflow](https://github.com/sinankoustar-debug/streamx-tizen/actions/runs/50748226134)
+  on `f89f6cda957fc92d15c1a79513bdf8df920e0077` was still running at this
+  snapshot; main host and initial browser steps had passed. The earlier
+  [5F workflow](https://github.com/sinankoustar-debug/streamx-tizen/actions/runs/50745983907)
   succeeded at `eb542bee3b4ec58e63f25692e4dcf39b47fd4277` on attempt 2;
   that is not a CodeQL run. Earlier failed workflow runs inspected had no
   jobs/logs, so do not imply a diagnosed code failure.
@@ -99,6 +105,13 @@ and 1126.234–1611.457 ms; interleaved ranges were 1276.856–1457.987 and
 295.542 → 341.575 ms (ranges 289.485–314.928 and 319.740–372.578): a
 synthetic observation worth rechecking, not a proven TV regression. Results
 are noisy and do not establish an overall speedup or non-regression.
+
+`node scripts/benchmark-phase3c.js` also passed its three-run synthetic
+poster/navigation model. For 2,000, 10,000 and 50,000 entries respectively,
+complete title paging with covers required 1, 5 and 25 `getEntries` calls
+and 100, 500 and 2,500 sequence reads; without covers it required zero such
+calls. Each nonempty page read is bounded to at most 100 sequences. This
+zero-latency model does not measure native IndexedDB cost.
 
 The first-view consistency check is not a full-content proof; the subsequent
 startup audit uses bounded 50-record batches and quarantines an invalid active
