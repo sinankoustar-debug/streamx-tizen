@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const { spawnSync } = require('node:child_process');
 const { withoutScriptElements, parseEncodedEvidence, extractBetweenMarkers } = require('../scripts/html-fixtures');
 
 test('layout fixture removes executable scripts but preserves comments and surrounding markup', () => {
@@ -30,4 +31,30 @@ test('browser evidence extraction uses exact markers and rejects incomplete outp
     assert.equal(extractBetweenMarkers(output, '<pre id="layout-evidence">', '</pre>'), '%7B%22ok%22%3Atrue%7D');
     assert.throws(() => extractBetweenMarkers(output, '<pre id="missing">', '</pre>'), /LAYOUT_EVIDENCE_MISSING/);
     assert.throws(() => extractBetweenMarkers('<pre id="layout-evidence">partial', '<pre id="layout-evidence">', '</pre>'), /LAYOUT_EVIDENCE_MISSING/);
+});
+
+function checkInline(html) {
+    return spawnSync(process.execPath, ['--expose-internals', '-e',
+        "const check=require('./scripts/check-es5').checkInlineScripts; console.log(check(require('node:fs').readFileSync(0,'utf8')));"
+    ], { input: html, encoding: 'utf8' });
+}
+
+test('ES5 checker counts inline scripts and skips external scripts', () => {
+    const result = checkInline('<!-- <script>let ignored = 1;</script> --><script data-src="inline" data-note=">">var a = 1;</script><SCRIPT SRC="synthetic.js">let ignored = 1;</SCRIPT><script>var b = 2;</script><script></script>');
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), '3');
+});
+
+test('ES5 checker fails on malformed script markup', () => {
+    for (const html of ['<script>var a = 1;', '<script src="broken"', '<script />', '<script>var a = 1;</script']) {
+        const result = checkInline(html);
+        assert.notEqual(result.status, 0);
+        assert.match(result.stderr, /INLINE_SCRIPT_EXTRACTION_FAILED/);
+    }
+});
+
+test('ES5 checker rejects non-ES5 syntax in any inline script', () => {
+    const result = checkInline('<script>var a = 1;</script><script>let b = 2;</script>');
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /SyntaxError/);
 });
