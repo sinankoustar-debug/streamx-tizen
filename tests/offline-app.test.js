@@ -96,7 +96,8 @@ test('missing keyup recovers after a quiet gap, arrows repeat, genuine pointers 
  h.advance(1400);h.el('close-settings').focus();h.key(13);assert(h.el('settings').classList.contains('hidden'));h.up();
  h.advance(600);h.pointer(h.el('settings-btn'));assert(!h.el('settings').classList.contains('hidden'));
  // Left/Right now belong to native text/IME editing, not geometric focus routing.
- h.el('playlist-url-focus').click();assert.equal(h.key(39,{repeat:true}).defaultPrevented,false);assert.equal(h.document.activeElement.id,'playlist-url');h.key(10009);h.key(40,{repeat:true});assert.equal(h.document.activeElement.id,'load-playlist');
+ h.el('playlist-url-focus').rect={left:300,top:100,width:200,height:50};h.el('load-playlist').rect={left:520,top:100,width:100,height:50};
+ h.el('playlist-url-focus').click();assert.equal(h.key(39,{repeat:true}).defaultPrevented,false);assert.equal(h.document.activeElement.id,'playlist-url');h.key(10009);h.key(39,{repeat:true});assert.equal(h.document.activeElement.id,'load-playlist');
  h.key(10009);assert(h.el('settings').classList.contains('hidden'));
 });
 test('navigation, search, focus and natural playback survive a successful sync, using latest user intent',async t=>{
