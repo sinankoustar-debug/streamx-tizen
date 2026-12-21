@@ -150,19 +150,21 @@ button:focus,input:focus {
   line-height:56px;
   flex-shrink:0
 }
-.search-scope { flex-grow:1 }
+.search-scope { margin-top:12px }
 .search-scope button { margin-right:12px }
 .search-scope button:last-child { margin-right:0 }
 .search-scope button.active { color:#54e0bd;border-color:#54e0bd }
 .search-controls { margin-top:12px }
 .search-controls .field-proxy,.search-controls input {
-  width:640px;
+  flex:1 1 auto;
+  min-width:0;
   height:60px;
   padding:8px 16px;
   text-align:left
 }
 .search-controls #search-clear { margin-left:12px }
 .search-screen .library-head { display:none }
+.search-screen .sidebar { display:none }
 .search-screen.search-entry .tv-layout { display:none }
 .search-screen.search-entry #movie-detail { display:none }
 .search-screen #search-status.search-entry { padding-left:12px;border-left:4px solid #54e0bd }
@@ -590,7 +592,8 @@ button:focus,input:focus,#metrics-panel:focus {
 .search-heading h1 { font-size:32px;line-height:38px;margin-right:12px }
 .search-scope button { margin-right:6px;padding:6px 10px }
 .search-controls { margin-top:8px }
-.search-controls .field-proxy,.search-controls input { width:420px;height:44px;padding:6px 12px }
+.search-scope { margin-top:8px }
+.search-controls .field-proxy,.search-controls input { height:44px;padding:6px 12px }
 .search-controls #search-clear { margin-left:8px }
 #search {
   height:44px;

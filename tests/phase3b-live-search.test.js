@@ -123,7 +123,7 @@ test('3B: changed-term failure fences old rows and anchors; remote Retry and Cle
  assert(!h.el('view-retry').classList.contains('hidden'));assert.equal(text(h.el('info-name')),'Kein Sender ausgew\u00e4hlt');
  h.advance(1300);for(const b of [oldItem,oldGroup,h.el('page-next'),h.el('groups-next')]){b.focus();h.nativeClick(b);}
  assert.equal(h.document.activeElement,h.el('search-focus'));assert.equal(selectionWrites(h),writes);assert.equal(opens(h),0);assert.equal(held.length,1);
- h.key(40);assert.equal(h.document.activeElement,h.el('view-retry'));press(h);await until(()=>held.length===2);
+ h.key(40);assert.equal(h.document.activeElement,h.el('search-scope-live'));h.key(40);assert.equal(h.document.activeElement,h.el('view-retry'));press(h);await until(()=>held.length===2);
  assert.equal(held[1].o.afterSequence,-1);assert.equal(held[1].o.groupId,null);assert.equal(h.document.activeElement,h.el('search-focus'));noPublishedPage(h);
  hold=false;held[1].reply();await h.settle();assert(h.items().length>0);assert(h.items().every(b=>b.streamxRecord.name.includes('Fictional 12')));
  assert(h.el('view-retry').classList.contains('hidden'));assert(h.el('list-state').classList.contains('hidden'));assert.equal(opens(h),0);
@@ -146,7 +146,7 @@ for(const searching of [false,true])test('3B: a focused item hands off before a 
  noPublishedPage(h);assert(h.el('list-state').classList.contains('list-error'));assert.equal(h.document.activeElement,h.el(searching?'search-focus':'search-btn'));
  h.advance(1300);h.nativeClick(oldItem);h.nativeClick(oldGroup);h.nativeClick(h.el('groups-next'));
  assert.equal(selectionWrites(h),writes);assert.equal(opens(h),0);assert.equal(h.state.groupId,null);
- hold=false;h.key(40);press(h);await h.settle();assert(h.items().length>0);assert(h.items().every(b=>b.streamxRecord.type==='movies'));
+ hold=false;h.key(40);if(searching)h.key(40);press(h);await h.settle();assert(h.items().length>0);assert(h.items().every(b=>b.streamxRecord.type==='movies'));
  assert(h.el('view-retry').classList.contains('hidden'));assert.equal(opens(h),0);
 });
 test('3B: rapid A–B–C search transitions ignore late success and failure without moving native keyboard focus',async t=>{

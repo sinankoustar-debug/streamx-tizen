@@ -25,17 +25,16 @@
       <div id="library-head" class="library-head"><div><h1 id="view-title">Live TV</h1><span id="item-count">Lokaler Katalog</span></div>
       </div>
       <section id="search-head" class="search-head hidden" aria-label="Suche">
-        <div class="search-heading"><h1>Suche</h1>
-          <div id="search-scope" class="search-scope" role="group" aria-label="Suchbereich">
-            <button type="button" class="category" id="search-scope-live" data-search-scope="live" aria-pressed="false">Live TV</button>
-            <button type="button" class="category" id="search-scope-movies" data-search-scope="movies" aria-pressed="false">Filme</button>
-            <button type="button" class="category" id="search-scope-series" data-search-scope="series" aria-pressed="false">Serien</button>
-          </div>
-        </div>
+        <div class="search-heading"><h1>Suche</h1></div>
         <div class="search-controls">
           <button type="button" class="field-proxy" id="search-focus">Suchbegriff eingeben</button>
           <input tabindex="-1" class="hidden" id="search" type="search" autocomplete="off" placeholder="Sender oder Medien suchen">
           <button id="search-clear" class="category hidden" aria-label="Suchbegriff löschen">Suche löschen</button>
+        </div>
+        <div id="search-scope" class="search-scope" role="group" aria-label="Suchbereich">
+          <button type="button" class="category" id="search-scope-live" data-search-scope="live" aria-pressed="false">Live TV</button>
+          <button type="button" class="category" id="search-scope-movies" data-search-scope="movies" aria-pressed="false">Filme</button>
+          <button type="button" class="category" id="search-scope-series" data-search-scope="series" aria-pressed="false">Serien</button>
         </div>
       </section>
       <div id="search-line" class="search-line hidden"><span id="search-context" class="search-context hidden"></span><div id="search-status" class="status" role="status" aria-live="polite"></div></div>
