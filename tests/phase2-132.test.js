@@ -41,6 +41,15 @@ test('slow startup stays pending until the catalog check finishes',async t=>{
  h.context.__testAPI.setView('series');assert(h.el('list-state').classList.contains('list-pending'));
  release();await h.settle();assert(h.el('list-state').classList.contains('list-empty'));h.context.__testAPI.setView('live');await h.settle();assert(h.items().length>0);assert(h.el('list-state').classList.contains('hidden'));
 });
+test('a recovered audit warning cannot return after a concurrent view retry',async t=>{
+ const {db}=await setup(t);let attempts=0,complete;
+ const h=harness({db,beforeStart(context){const create=context.StreamXRepository.create;context.StreamXRepository.create=o=>{const r=create(o);r.auditStartup=cb=>{if(++attempts===1)setTimeout(()=>cb({code:'REPO_STORAGE_FAILED'},{status:'storage-error',retryable:true}),0);else complete=()=>cb(null,{status:'complete'});};return r;};}});t.after(()=>h.close());
+ await until(()=>complete&&h.el('sync-status').textContent.includes('vollständige Prüfung'),10000);
+ const series=h.context.__testAPI.seriesView,groups=series.getGroups;series.getGroups=(o,cb)=>cb({code:'REPO_READ_FAILED'});t.after(()=>{series.getGroups=groups;});
+ h.context.__testAPI.setView('series');await h.settleForeground();assert.match(h.el('sync-status').textContent,/REPO_READ_FAILED/);
+ complete();await h.settle();assert(!h.el('sync-status').textContent.includes('vollständige Prüfung'));assert.match(h.el('sync-status').textContent,/REPO_READ_FAILED/);
+ series.getGroups=groups;h.el('view-retry').click();await h.settle();assert(!/vollständige Prüfung|REPO_READ_FAILED/.test(h.el('sync-status').textContent));
+});
 test('repeated transient audit failures remain provisional without stopping playback or reloading',async t=>{
  const {db}=await setup(t);let failures=0;db.onRequest=i=>{if(i.method==='getAll'&&i.store==='catalogEntries'&&failures<3){failures++;return 'AbortError';}return null;};
  const h=harness({db});t.after(()=>h.close());

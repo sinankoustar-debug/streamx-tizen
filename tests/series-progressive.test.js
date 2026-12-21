@@ -308,6 +308,16 @@ test('DOM: a view failure and its recovery retain an earlier unresolved sync err
  view.getGroups=groups;h.el('view-retry').click();await h.settle();assert.equal(h.el('sync-status').textContent,warning);
 });
 
+test('DOM: distinct failed views retain their diagnostics until each view recovers',async t=>{
+ const h=await seedApp(t,['Alpha S01E01']),series=api(h).seriesView,source=api(h).source(),sg=series.getGroups,lg=source.getGroups;
+ series.getGroups=(o,cb)=>cb({code:'REPO_READ_FAILED'});source.getGroups=(o,cb)=>cb({code:'REPO_OPEN_FAILED'});
+ t.after(()=>{series.getGroups=sg;source.getGroups=lg;});
+ api(h).setView('series');await h.settle();api(h).setView('live');await h.settle();
+ assert.match(h.el('sync-status').textContent,/REPO_READ_FAILED/);assert.match(h.el('sync-status').textContent,/REPO_OPEN_FAILED/);
+ source.getGroups=lg;h.el('view-retry').click();await h.settle();assert.match(h.el('sync-status').textContent,/REPO_READ_FAILED/);assert(!h.el('sync-status').textContent.includes('REPO_OPEN_FAILED'));
+ series.getGroups=sg;api(h).setView('series');await h.settle();assert(!h.el('sync-status').textContent.includes('REPO_READ_FAILED'));
+});
+
 test('DOM: late first title read cannot replace second title hierarchy or its Back focus',async t=>{
  const h=await seedApp(t,['Alpha S01E01','Beta S01E01','Beta S02E01']),view=api(h).seriesView,original=view.getGroups;
  api(h).setView('series');await h.settle();
