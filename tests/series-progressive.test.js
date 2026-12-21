@@ -158,10 +158,10 @@ async function seedApp(t,names){const db=model(),repo=Repo.create({indexedDB:db,
 test('DOM shows an explicit provisional state, clears it on completion, and opens a provisional title with its complete hierarchy',async t=>{
  const names=[];for(let e=1;e<=40;e++)for(let s=0;s<150;s++)names.push('Fiction '+s+' S0'+(e>20?2:1)+'E'+String(e).padStart(2,'0'));
  const h=await seedApp(t,names);h.context.__testAPI.setView('series');
- await until(()=>h.el('item-count').textContent.includes('vorläufig'),20000);assert(h.items().length>0);assert(h.context.__testAPI.seriesView.stats().building);
+ await until(()=>h.el('item-count').textContent.includes('vorläufig'),20000);assert(h.items().length>0);assert(h.context.__testAPI.seriesView.stats().building);assert(!h.el('item-count').textContent.includes('6000'));
  const target=h.items()[2];assert.equal(target.streamxRecord.name,'Fiction 2');target.focus();h.key(13);h.up(13);
- await h.settle();assert.equal(h.el('view-title').textContent,'Staffeln');assert.deepEqual(h.items().map(b=>b.streamxRecord.name),['Staffel 1','Staffel 2']);
- h.items()[1].focus();h.key(13);h.up(13);await h.settle();assert.equal(h.items()[0].streamxRecord.name,'Fiction 2 S02E21');assert.equal(h.context.__testAPI.lists.items.stats().nodes<=40,true);
+ await h.settle();assert.equal(h.el('view-title').textContent,'Staffeln');assert.equal(h.el('item-count').textContent,'2 Staffeln');assert.deepEqual(h.items().map(b=>b.streamxRecord.name),['Staffel 1','Staffel 2']);
+ h.items()[1].focus();h.key(13);h.up(13);await h.settle();assert.equal(h.el('item-count').textContent,'20 Episoden');assert.equal(h.items()[0].streamxRecord.name,'Fiction 2 S02E21');assert.equal(h.context.__testAPI.lists.items.stats().nodes<=40,true);
  h.key(10009);h.up(10009);await h.settle();h.key(10009);h.up(10009);await h.settle();
  assert.equal(h.el('view-title').textContent,'Serien');assert.equal(h.document.activeElement.streamxRecord.name,'Fiction 2');assert(!h.el('item-count').textContent.includes('vorläufig'));assert.equal(h.native.calls.filter(x=>x==='open').length,0);
 });
@@ -284,7 +284,19 @@ test('DOM: real read failure remains visible and does not retry automatically',a
  assert.equal(attempts,1);assert(!h.el('view-retry').classList.contains('hidden'));
  assert(h.el('settings-status').textContent.includes('REPO_READ_FAILED'));
  ds.getGroups=original;h.el('view-retry').click();await h.settle();
- assert.deepEqual(Array.from(rows(h),x=>x.name),['Alpha']);
+ assert.deepEqual(Array.from(rows(h),x=>x.name),['Alpha']);assert(!h.el('settings-status').textContent.includes('REPO_READ_FAILED'));assert(!h.el('sync-status').textContent.includes('REPO_READ_FAILED'));
+});
+
+test('DOM: unresolved read diagnostics survive view switches and newer storage warnings survive retry',async t=>{
+ const h=await seedApp(t,['Alpha S01E01']),view=api(h).seriesView,groups=view.getGroups;
+ view.getGroups=(o,cb)=>cb({code:'REPO_READ_FAILED'});t.after(()=>{view.getGroups=groups;});
+ api(h).setView('series');await h.settle();assert.match(h.el('sync-status').textContent,/REPO_READ_FAILED/);
+ api(h).setView('live');await h.settle();assert.match(h.el('sync-status').textContent,/REPO_READ_FAILED/);
+ api(h).enterSearch();h.el('settings-btn').click();h.el('close-settings').click();api(h).leaveSearch('series');await h.settle();
+ assert.match(h.el('sync-status').textContent,/REPO_READ_FAILED/);
+ h.el('sync-status').textContent='Unresolved storage warning';h.el('settings-status').textContent='Unresolved storage warning';
+ view.getGroups=groups;h.el('view-retry').click();await h.settle();
+ assert.equal(h.el('sync-status').textContent,'Unresolved storage warning');assert.equal(h.el('settings-status').textContent,'Unresolved storage warning');
 });
 
 test('DOM: late first title read cannot replace second title hierarchy or its Back focus',async t=>{

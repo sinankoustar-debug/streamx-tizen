@@ -380,6 +380,7 @@ button:focus,input:focus {
 #series-back { margin-left:12px;margin-right:0 }
 #catalog-pages { margin-top:auto }
 .live-hint-redundant:not(.search-screen) #list-hint { display:none }
+.search-screen.area-live #info-hint { display:none }
 .empty {
   padding:32px 24px;
   font-size:26px;
