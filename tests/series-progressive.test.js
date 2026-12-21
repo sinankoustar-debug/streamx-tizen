@@ -318,6 +318,16 @@ test('DOM: distinct failed views retain their diagnostics until each view recove
  series.getGroups=sg;api(h).setView('series');await h.settle();assert(!h.el('sync-status').textContent.includes('REPO_READ_FAILED'));
 });
 
+test('DOM: unrelated sync progress and failure do not discard an unresolved view diagnostic',async t=>{
+ const h=await seedApp(t,['Alpha S01E01']),view=api(h).seriesView,groups=view.getGroups;let reject;
+ view.getGroups=(o,cb)=>cb({code:'REPO_READ_FAILED'});t.after(()=>{view.getGroups=groups;});
+ api(h).setView('series');await h.settle();
+ h.respond(()=>new Promise((resolve,bad)=>{reject=bad;}));h.start('https://streamx-test.invalid/synthetic-source');await until(()=>reject);
+ assert.match(h.el('sync-status').textContent,/REPO_READ_FAILED/);
+ reject(Error('synthetic-sensitive-error'));await h.settle();assert.match(h.el('sync-status').textContent,/REPO_DOWNLOAD_FAILED/);assert.match(h.el('sync-status').textContent,/REPO_READ_FAILED/);
+ view.getGroups=groups;h.el('view-retry').click();await h.settle();assert.match(h.el('sync-status').textContent,/REPO_DOWNLOAD_FAILED/);assert(!h.el('sync-status').textContent.includes('REPO_READ_FAILED'));
+});
+
 test('DOM: late first title read cannot replace second title hierarchy or its Back focus',async t=>{
  const h=await seedApp(t,['Alpha S01E01','Beta S01E01','Beta S02E01']),view=api(h).seriesView,original=view.getGroups;
  api(h).setView('series');await h.settle();
