@@ -41,6 +41,18 @@ Grundlage sind die Prüfprotokolle und Fotos des Betreibers. Der Paket-Hash wurd
 
 Alle drei Anzeigen melden ein Zeitlimit, eine Generation und 239 Gruppen. Die Abweichung der ersten Handmessung vom konfigurierten 20-s-Limit bleibt ungeklärt. Aus den Teilwerten lassen sich weder der Gesamtbestand noch Datenverlust, native Quote, freie Kapazität oder physische Belegung ableiten.
 
+**Betreiber-Nachtrag vom 21.12.2026:** Die Samsung-App-Verwaltung zeigte
+nach dem Test **2,60 GB belegt und 1,83 GB verfügbar (41 %)**. Diese
+geräteweite Anzeige misst weder die verbleibende IndexedDB-Quote von StreamX
+noch deren Höhe zum Fehlerzeitpunkt. Die bei H1 angezeigten 1 300 Einträge
+sind ein Fortschrittsstand, keine feste Kapazitätsgrenze. Die nachgelagerte
+Wartung ersetzt den Sync-Bericht (F10); H2 bestätigt deshalb keine vollständige
+Bereinigung. H3 bestätigt die beobachtete Nutzbarkeit, nicht die Vollständigkeit
+aller Katalogdaten. Größen aus den abgebrochenen Teilzählungen werden nicht
+hochgerechnet. Die wiederaufgenommene Untersuchung bleibt auf
+[Analyse und synthetische Hostmessungen in Phase 6B](PHASE-6-IMPLEMENTATION-PLAN.md#6b--analyseergebnis-und-entscheidungsvorlage)
+beschränkt; die Freigabe bleibt blockiert.
+
 G2 zeigt überlappende Messintervalle und jeweils letzte Einzelwerte in ms. Keine Summenbildung über Messphasen.
 
 | Messbereich | Werte in ms |
