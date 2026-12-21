@@ -97,9 +97,14 @@ damit vermischte Generationen erkennbar werden.
   gesperrt.
 - Zugriffsmessungen erfassen Öffnen, erste Liste, Gruppe, Seite, eindeutige
   Indexabfrage und Nachbarsender mit je drei Proben. Median, p95 und Werte über
-  dem Doppelten des Medians werden pro Variante angezeigt. Eingabeverzögerungen
-  werden im Leerlauf und während Schreibaktionen erfasst. Ergebnisse sind
+  dem Doppelten des Medians werden nach Variante, Stufe und Phase getrennt angezeigt.
+  Eingabeverzögerungen werden im Leerlauf und während Schreibaktionen getrennt
+  erfasst; fehlende Proben stehen als offen. Ergebnisse sind
   begrenzt und bleiben in der Kontroll-DB, nicht in den Katalogdaten.
+  Zugriffspfade während des Schreibens werden nicht gemessen und bleiben offen.
+- Pfeile hoch/runter wechseln den Fokus; links/rechts wechseln bei fokussierter
+  Auswahl die Einstellung. Eine Löschbestätigung verfällt bei Fokusverlust.
+  Bestandsprüfung liest gespeicherte Messwerte, ohne sie zu überschreiben.
 
 ## Build und Hosttests
 
@@ -118,6 +123,7 @@ Vom Repository-Hauptverzeichnis aus:
 
 ```sh
 node --test labs/phase-6c1-idb-ab/tests/host.test.js
+node --test labs/phase-6c1-idb-ab/tests/ui.test.js
 node --expose-internals labs/phase-6c1-idb-ab/tests/validate.js
 python -c "import xml.etree.ElementTree as ET; ET.parse('labs/phase-6c1-idb-ab/app/config.xml')"
 node scripts/prepare-release.js --check
@@ -126,6 +132,7 @@ node scripts/prepare-release.js --check
 Hosttests verwenden einen synthetischen Adapter und prüfen die Ablaufsteuerung,
 Datensatzvalidierung, Isolation, Obergrenzen, Abbruch-/Fehlerzustände,
 Veröffentlichung, Neustartnachweis, inaktive Bereinigung und späte Antworten.
+UI-Tests führen die echte `app.js` in einer simulierten DOM-/Speicherumgebung aus.
 Sie simulieren weder natives IndexedDB noch TV-Quota, Crash-Verhalten,
 TV-Leistung oder physischen Speicher.
 

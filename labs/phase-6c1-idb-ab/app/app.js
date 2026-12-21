@@ -5,7 +5,11 @@
   var engine = null;
   var running = false;
   var confirmCleanup = false;
+  var cleanupTarget = null;
   var samples = [];
+  var measurementsLoaded = false;
+  var measurementLoading = false;
+  var measurementWaiters = [];
   var currentRun = 0;
   var runCount = 0;
   var lastState = null;
@@ -51,18 +55,23 @@
       byId('initialize').disabled = !!lastState || pendingState;
       byId('exchange').disabled = !lastState || !lastState.active || !!lastState.inactive || !!lastState.locked || pendingState;
       byId('checkpoint').disabled = !lastState || !lastState.active || !!lastState.locked || pendingState;
-      byId('restart').disabled = !lastState || !lastState.active ||
+      var retiredRecovery = lastState && lastState.retired && !lastState.active &&
+        lastState.inactive && lastState.cleanupPending && lastState.locked;
+      byId('restart').disabled = !lastState || (!lastState.active && !retiredRecovery) ||
         (!lastState.restartProof && !lastState.locked) || pendingState;
       byId('retire').disabled = !lastState || !lastState.active || !!lastState.inactive ||
         !lastState.restartProof || !lastState.restartProof.confirmed || !!lastState.locked || pendingState;
       byId('cleanup').disabled = !lastState || !lastState.inactive || !lastState.restartProof || !!lastState.locked || pendingState;
-      byId('measure').disabled = !lastState || !!lastState.locked || pendingState;
+      byId('measure').disabled = !lastState || !lastState.active || !!lastState.locked || pendingState;
     }
   }
 
   function refreshStatus(callback) {
     storage.inspect(function (error, inventory) {
       if (error) {
+        pendingState = true;
+        lastState = null;
+        if (!running) setBusy(false);
         byId('result').textContent = 'Bestandsprüfung fehlgeschlagen: ' + safeMessage(error);
         byId('result').className = 'error';
         if (callback) callback(error);
@@ -70,6 +79,9 @@
       }
       pendingState = !!(inventory && inventory.pending);
       lastState = inventory && inventory.state || null;
+      if (confirmCleanup && !sameTarget(cleanupTarget, lastState && lastState.inactive)) {
+        clearCleanup();
+      }
       if (inventory && inventory.pending) {
         byId('result').textContent = 'Unklarer Schreib-/Löschzustand. Weitere Schreib- und Löschvorgänge bleiben gesperrt.';
       } else if (!lastState) {
@@ -89,7 +101,7 @@
     });
   }
 
-  function makeEngine() {
+  function makeEngine(context) {
     return window.Phase6C1Core.create(storage, {
       fault: byId('fault').value || '',
       bootId: bootId,
@@ -99,14 +111,16 @@
       },
       onMetric: function (name, milliseconds) {
         if (name === 'Aufbau · Schreiben' || name === 'Wechsel · Aufbau') writeActive = false;
-        addMeasurement(byId('variant').value + ' · ' + name, milliseconds);
+        addMeasurement(measurementName(name, context), milliseconds);
       }
     });
   }
 
   function execute(label, action) {
     if (running) return;
-    engine = makeEngine();
+    clearCleanup();
+    var context = measurementContext();
+    engine = makeEngine(context);
     preferredFocus = document.activeElement && document.activeElement.id || 'status-button';
     currentRun += 1;
     var thisRun = currentRun;
@@ -119,13 +133,12 @@
     action(engine, function (error, result, elapsed) {
       if (thisRun !== currentRun) return;
       writeActive = false;
-      setBusy(false);
       var duration = typeof elapsed === 'number' ? elapsed : new Date().getTime() - started;
       byId('elapsed').textContent = duration + ' ms';
       byId('status').textContent = error ? 'GESTOPPT / FEHLER' : 'ABGESCHLOSSEN';
       var detail = error ? safeMessage(error) : (result && result.phase || 'OK');
       if (error) {
-        addMeasurement(byId('variant').value + ' · Aktion ' + label, duration,
+        addMeasurement(measurementName('Aktion ' + label, context), duration,
           error.code === 'LAB_CANCELLED' ? 'abort' : 'error');
       }
       append(byId('run-id').textContent + ' · ' + label + ' · ' + detail + ' · ' + duration + ' ms');
@@ -134,8 +147,10 @@
         label + ' abgeschlossen: ' + detail + '.';
       byId('result').className = error ? 'error' : '';
       showMeasurements();
-      saveMeasurements(function () {
+      saveMeasurements(function (saveError) {
         refreshStatus(function () {
+          setBusy(false);
+          if (saveError) byId('result').textContent = 'Messwerte nicht gesichert: ' + safeMessage(saveError);
           var focusTarget = byId(preferredFocus);
           if (!focusTarget || focusTarget.disabled) focusTarget = byId('status-button');
           if (focusTarget) focusTarget.focus();
@@ -149,6 +164,25 @@
       variant: byId('variant').value,
       rows: Number(byId('rows').value)
     };
+  }
+
+  function measurementContext() {
+    return lastState ? { variant: lastState.variant, rows: lastState.rows } : settings();
+  }
+
+  function measurementName(name, context) {
+    context = context || measurementContext();
+    return context.variant + ' · ' + context.rows + ' · ' + name;
+  }
+
+  function sameTarget(a, b) {
+    return !!a && !!b && a.id === b.id && a.db === b.db && a.cycle === b.cycle;
+  }
+
+  function clearCleanup() {
+    confirmCleanup = false;
+    cleanupTarget = null;
+    byId('cleanup').textContent = '6 · Inaktiven Bestand bereinigen';
   }
 
   function addMeasurement(name, value) {
@@ -181,13 +215,17 @@
     for (i = 0; i < samples.length; i += 1) {
       if (names.indexOf(samples[i].name) < 0) names.push(samples[i].name);
     }
+    var idle = measurementName('Eingabeverzögerung · Leerlauf');
+    var writing = measurementName('Eingabeverzögerung · während Schreiben');
+    if (names.indexOf(idle) < 0) names.push(idle);
+    if (names.indexOf(writing) < 0) names.push(writing);
     for (i = 0; i < names.length; i += 1) {
       summary = summarize(names[i]);
       row = document.createElement('tr');
       var failures = samples.filter(function (sample) {
         return sample.name === names[i] && (sample.outcome === 'abort' || sample.outcome === 'error');
       }).length;
-      var values = [names[i], summary.count, summary.median, summary.p95, summary.outliers, failures];
+      var values = [names[i], summary.count || '0 · offen', summary.median, summary.p95, summary.outliers, failures];
       for (var valueAt = 0; valueAt < values.length; valueAt += 1) {
         cell = document.createElement('td');
         cell.textContent = String(values[valueAt]);
@@ -200,32 +238,45 @@
     target.appendChild(table);
   }
 
-  function loadMeasurements() {
-    if (!storage.readMeasurements) return;
+  function loadMeasurements(callback) {
+    if (measurementsLoaded) { if (callback) callback(null); return; }
+    if (!storage.readMeasurements) { if (callback) callback(new Error('LAB_MEASUREMENT_UNAVAILABLE')); return; }
+    if (callback) measurementWaiters.push(callback);
+    if (measurementLoading) return;
+    measurementLoading = true;
     storage.readMeasurements(function (error, saved) {
+      measurementLoading = false;
       if (error) {
         byId('result').textContent = 'Messwerte konnten nicht gelesen werden: ' + safeMessage(error);
-        return;
+      } else {
+        samples = (Array.isArray(saved) ? saved : []).concat(samples).slice(-100);
+        measurementsLoaded = true;
+        showMeasurements();
       }
-      samples = Array.isArray(saved) ? saved.slice(0, 100) : [];
-      showMeasurements();
+      var waiters = measurementWaiters;
+      measurementWaiters = [];
+      waiters.forEach(function (waiter) { waiter(error); });
     });
   }
 
   function saveMeasurements(callback) {
     if (!storage.saveMeasurements) { if (callback) callback(null); return; }
-    storage.saveMeasurements(samples.slice(-100), callback || function () {});
+    loadMeasurements(function (error) {
+      if (error) { if (callback) callback(error); return; }
+      storage.saveMeasurements(samples.slice(-100), callback || function () {});
+    });
   }
 
   function measureCurrent(callback) {
-    if (!storage.measureSuite || !lastState) {
+    if (!storage.measureSuite || !lastState || !lastState.active || lastState.locked || pendingState) {
       callback(new Error('LAB_MEASUREMENT_UNAVAILABLE'));
       return;
     }
-    storage.measureSuite(lastState.active.db, lastState.active.id, lastState.rows, function (error, result) {
+    var state = lastState;
+    storage.measureSuite(state.active.db, state.active.id, state.rows, function (error, result) {
       if (error) { callback(error); return; }
       var i;
-      for (i = 0; i < result.length; i += 1) addMeasurement(lastState.variant + ' · ' + result[i].name, result[i].ms);
+      for (i = 0; i < result.length; i += 1) addMeasurement(state.variant + ' · ' + state.rows + ' · Leerlauf · ' + result[i].name, result[i].ms);
       showMeasurements();
       callback(null, { phase: 'measurements', count: result.length });
     });
@@ -239,19 +290,13 @@
   }
 
   byId('status-button').onclick = function () {
-    saveMeasurements(function (saveError) {
-      if (saveError) {
-        byId('result').textContent = 'Messwerte konnten nicht gesichert werden: ' + safeMessage(saveError);
-        return;
-      }
-      refreshStatus(function (error) {
-        if (!error) loadMeasurements();
-      });
+    clearCleanup();
+    refreshStatus(function (error) {
+      if (!error) loadMeasurements();
     });
   };
   byId('variant').onchange = function () {
-    confirmCleanup = false;
-    byId('cleanup').textContent = '6 · Inaktiven Bestand bereinigen';
+    clearCleanup();
     byId('variant-label').textContent = this.value === 'A' ?
       'A · zwei Generationen / eine Datenbank' : 'B · zwei benannte Katalogdatenbanken';
   };
@@ -282,18 +327,23 @@
   };
   byId('cleanup').onclick = function () {
     if (!confirmCleanup) {
+      if (!lastState || !lastState.inactive) return;
       confirmCleanup = true;
+      cleanupTarget = { id: lastState.inactive.id, db: lastState.inactive.db, cycle: lastState.inactive.cycle };
       byId('cleanup').textContent = 'Bestätigen · inaktiven Laborbestand löschen';
       byId('result').textContent = 'Nur nach erfolgreichem Neustartnachweis: erneut OK bestätigt ausschließlich den inaktiven Laborbestand.';
       byId('cleanup').focus();
       return;
     }
-    confirmCleanup = false;
-    byId('cleanup').textContent = '6 · Inaktiven Bestand bereinigen';
+    var target = cleanupTarget;
+    clearCleanup();
     resetEngineAction('Bestätigte Bereinigung', function (activeEngine, value, callback) {
-      activeEngine.cleanup(true, callback);
+      activeEngine.cleanup(true, callback, target);
     });
   };
+  byId('cleanup').onblur = clearCleanup;
+  byId('rows').onchange = clearCleanup;
+  byId('fault').onchange = clearCleanup;
   byId('measure').onclick = function () {
     execute('Gepaarte Zugriffspfade', function (activeEngine, callback) {
       refreshStatus(function (error) {
@@ -323,14 +373,22 @@
     }
     if (event.keyCode === 10009 || event.key === 'Escape' || event.key === 'Backspace') {
       if (confirmCleanup) {
-        confirmCleanup = false;
-        byId('cleanup').textContent = '6 · Inaktiven Bestand bereinigen';
+        clearCleanup();
         byId('result').textContent = 'Bereinigung nicht bestätigt.';
         event.preventDefault();
         event.stopPropagation();
       }
     }
     if (event.keyCode >= 37 && event.keyCode <= 40) {
+      if ((event.keyCode === 37 || event.keyCode === 39) &&
+          document.activeElement && document.activeElement.tagName === 'SELECT') {
+        var select = document.activeElement;
+        var step = event.keyCode === 37 ? -1 : 1;
+        select.selectedIndex = (select.selectedIndex + step + select.options.length) % select.options.length;
+        if (select.onchange) select.onchange();
+        event.preventDefault();
+        return;
+      }
       var controls = document.querySelectorAll('#variant, #rows, #fault, #actions button');
       var enabled = [], i, current = -1, direction = (event.keyCode === 37 || event.keyCode === 38) ? -1 : 1;
       for (i = 0; i < controls.length; i += 1) if (!controls[i].disabled) enabled.push(controls[i]);
@@ -342,10 +400,11 @@
     }
     if (event.keyCode === 10009) return;
     var began = new Date().getTime();
+    var phase = writeActive ? 'während Schreiben' : running ? 'während Prüfung/Wechsel' : 'Leerlauf';
+    var sampleName = measurementName('Eingabeverzögerung · ' + phase);
     window.setTimeout(function () {
       var delay = new Date().getTime() - began;
-      var phase = writeActive ? 'während Schreiben' : running ? 'während Prüfung/Wechsel' : 'Leerlauf';
-      addMeasurement('Eingabeverzögerung · ' + phase, delay);
+      addMeasurement(sampleName, delay);
       showMeasurements();
     }, 0);
   }, true);

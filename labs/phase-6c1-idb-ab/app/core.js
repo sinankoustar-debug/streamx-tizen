@@ -487,7 +487,7 @@
       });
     }
 
-    function cleanup(confirmed, callback) {
+    function cleanup(confirmed, callback, expectedTarget) {
       var op = begin('cleanup', callback);
       if (!op) return;
       storage.inspect(function (error, inventory) {
@@ -503,7 +503,8 @@
           return;
         }
         var target = state.inactive;
-        if (!allowedCatalogName(state.mode, target.db) ||
+        if ((expectedTarget && (target.db !== expectedTarget.db || target.id !== expectedTarget.id ||
+            target.cycle !== expectedTarget.cycle)) || !allowedCatalogName(state.mode, target.db) ||
             (state.active && target.id === state.active.id) ||
             (state.mode === 'B' && state.active && target.db === state.active.db)) {
           finish(op, fail('LAB_DELETE_TARGET_INVALID'));

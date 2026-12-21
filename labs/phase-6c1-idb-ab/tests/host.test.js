@@ -262,6 +262,44 @@ test('unclear cleanup is locked and resolved only by a fresh full restart inspec
   assert.equal(state.active.id, 'phase6c1-A-g1');
 });
 
+test('retired cleanup failures before and after deletion preserve safe recovery', async () => {
+  for (const fault of ['cleanup', 'cleanupAfterDelete']) {
+    const storage = memoryStorage();
+    await run(callback => engine(storage, 'before').initialize('B', 'B', 30, callback));
+    await run(callback => engine(storage, 'before').checkpoint(callback));
+    await run(callback => engine(storage, 'after').verifyRestart(callback));
+    await run(callback => engine(storage, 'after').retire(callback));
+    await assert.rejects(run(callback => engine(storage, 'after', fault).cleanup(true, callback)),
+      error => error.code === (fault === 'cleanup' ? 'SIMULATED_CLEANUP' : 'SIMULATED_CLEANUP_AFTER_DELETE'));
+    let state = (await new Promise(resolve => storage.inspect((error, value) => resolve(value)))).state;
+    if (fault === 'cleanup') {
+      assert.equal(state.locked, false);
+      assert.equal(storage.catalogs.has(state.inactive.id), true);
+      await run(callback => engine(storage, 'after').cleanup(true, callback));
+    } else {
+      assert.equal(state.locked, true);
+      assert.equal(storage.catalogs.has(state.inactive.id), false);
+      await assert.rejects(run(callback => engine(storage, 'after').verifyRestart(callback)),
+        error => error.code === 'LAB_RESTART_NOT_PROVEN');
+      await run(callback => engine(storage, 'new-boot').verifyRestart(callback));
+    }
+    state = (await new Promise(resolve => storage.inspect((error, value) => resolve(value)))).state;
+    assert.equal(state, null);
+  }
+});
+
+test('cleanup checks the confirmed inactive identity again inside the engine', async () => {
+  const storage = memoryStorage();
+  await run(callback => engine(storage, 'before').initialize('A', 'A', 30, callback));
+  await run(callback => engine(storage, 'before').exchange('A', 'A', 30, callback));
+  await run(callback => engine(storage, 'before').checkpoint(callback));
+  await run(callback => engine(storage, 'after').verifyRestart(callback));
+  await assert.rejects(run(callback => engine(storage, 'after').cleanup(true, callback,
+    { db: Core.DATABASES.A.mono, id: 'different', cycle: 0 })),
+  error => error.code === 'LAB_DELETE_TARGET_INVALID');
+  assert.equal(storage.calls.removes, 0);
+});
+
 test('a late write callback after cancellation cannot publish a stale catalog', async () => {
   const storage = memoryStorage();
   let delayed;

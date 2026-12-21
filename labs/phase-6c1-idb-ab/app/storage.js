@@ -504,8 +504,8 @@
 
   function remove(dbName, id, active, callback) {
     if (!Core.allowedCatalogName(dbName === Core.DATABASES.A.mono ? 'A' : 'B', dbName) ||
-        !id || !active || id === active.id ||
-        (dbName === active.db && dbName !== Core.DATABASES.A.mono)) {
+        !id || (active && id === active.id) ||
+        (active && dbName === active.db && dbName !== Core.DATABASES.A.mono)) {
       callback(error('DELETE_TARGET_INVALID'));
       return;
     }
