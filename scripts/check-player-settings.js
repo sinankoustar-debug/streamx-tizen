@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 'use strict';
-// Phase 3D installed-browser regression: the production app (fictional playlist, stubbed fetch, in-page
+// Phase 3D/5C installed-browser regression: the production app (fictional playlist, stubbed fetch, in-page
 // AVPlay call recorder, no network) drives Live fullscreen, group/channel overlays, VOD controls,
-// settings, credential masking and dialogs at 1920x1080 and 1280x720 through Remote key events.
+// settings, credential masking, dialogs and exclusive category panels at 1920x1080 and 1280x720 through Remote key events.
 // Host Chrome evidence only; not Tizen/TV/AVPlay evidence. Optional argv[3]: screenshot directory.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),cp=require('node:child_process'),assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
@@ -58,7 +58,8 @@ async function run(w,h){
   async function until(fn,label,ms=20000){const end=Date.now()+ms;while(Date.now()<end){if(await evaluate(fn))return;await wait(50);}throw Error('TIMEOUT '+label+' '+w);}
   async function frame(){await evaluate(function(){return new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(r,50))));});}
   async function key(code,name){for(const type of ['rawKeyDown','keyUp'])await s('Input.dispatchKeyEvent',{type,windowsVirtualKeyCode:code,nativeVirtualKeyCode:code,key:name,code:name});await wait(40);}
-  async function settingsCategory(name){await evaluate(function(n){document.querySelector('[data-settings-category="'+n+'"]').focus();},name);await key(13,'Enter');await frame();}
+  async function holdKey(code,name,repeats){await s('Input.dispatchKeyEvent',{type:'rawKeyDown',windowsVirtualKeyCode:code,nativeVirtualKeyCode:code,key:name,code:name});for(let i=0;i<repeats;i++)await s('Input.dispatchKeyEvent',{type:'rawKeyDown',windowsVirtualKeyCode:code,nativeVirtualKeyCode:code,key:name,code:name,autoRepeat:true});await s('Input.dispatchKeyEvent',{type:'keyUp',windowsVirtualKeyCode:code,nativeVirtualKeyCode:code,key:name,code:name});await wait(40);}
+  async function settingsCategory(name){await evaluate(function(n){document.querySelector('[data-settings-category="'+n+'"]').focus();},name);await frame();}
   async function shot(name){if(!shots)return;await frame();const r=await s('Page.captureScreenshot',{format:'png'});const file=path.join(shots,'phase3d-'+name+'-'+w+'x'+h+'.png');fs.writeFileSync(file,Buffer.from(r.data,'base64'));console.log('HOST_SCREENSHOT '+file);}
   const opens=()=>evaluate(function(){return __av.calls.filter(function(c){return c==='open';}).length;});
   const active=()=>evaluate(function(){return document.activeElement&&(document.activeElement.id||document.activeElement.streamxKey||document.activeElement.className);});
@@ -180,6 +181,17 @@ async function run(w,h){
   await until(function(){return !document.getElementById('settings').classList.contains('hidden');},'settings');await frame();
   const screenFits=await evaluate(function(){var d=document.getElementById('settings'),r=d.getBoundingClientRect();return {fits:r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight,overflowX:d.scrollWidth>d.clientWidth,library:getComputedStyle(document.querySelector('.library')).display,overlay:getComputedStyle(document.getElementById('playback-overlay')).display,header:getComputedStyle(document.querySelector('.topbar')).visibility};});
   assert(screenFits.fits&&!screenFits.overflowX&&screenFits.library==='none'&&screenFits.overlay==='none'&&screenFits.header==='visible','SETTINGS_SCREEN '+JSON.stringify(screenFits));
+  await evaluate(function(){window.__settingsActionClicks=0;document.querySelectorAll('#settings [data-settings-panel] button').forEach(function(b){b.addEventListener('click',function(){window.__settingsActionClicks++;});});document.querySelector('[data-settings-category="playlist"]').focus();});
+  const panelState=async()=>evaluate(function(){var active=document.activeElement,panels=Array.prototype.filter.call(document.querySelectorAll('[data-settings-panel]'),function(p){return p.offsetWidth>0;}).map(function(p){return p.getAttribute('data-settings-panel');});
+   return {category:active.getAttribute('data-settings-category'),pressed:Array.prototype.filter.call(document.querySelectorAll('[data-settings-category][aria-pressed="true"]'),function(b){return b.offsetWidth>0;}).map(function(b){return b.getAttribute('data-settings-category');}),panels:panels,actions:window.__settingsActionClicks,documentOverflow:document.documentElement.scrollHeight>innerHeight||document.body.scrollHeight>innerHeight,backgroundOverflow:getComputedStyle(document.body).overflow};});
+  let railState=await panelState();assert.deepEqual(railState,{category:'playlist',pressed:['playlist'],panels:['playlist'],actions:0,documentOverflow:false,backgroundOverflow:'hidden'},'FOCUSED_RAIL_SELECTS_ONE_PANEL');
+  await holdKey(40,'ArrowDown',2);railState=await panelState();assert.equal(railState.category,'about');assert.deepEqual(railState.pressed,['about']);assert.deepEqual(railState.panels,['about']);assert.equal(railState.actions,0,'HELD_CATEGORY_ARROWS_NEVER_ACTIVATE');
+  await key(39,'ArrowRight');assert.equal(await active(),'close-settings','ABOUT_RIGHT_RETURN');
+  await key(37,'ArrowLeft');assert.equal(await evaluate(function(){return document.activeElement.getAttribute('data-settings-category');}),'about','ABOUT_LEFT_RETURN');
+  await settingsCategory('xtream');await key(39,'ArrowRight');assert.equal(await active(),'xtream-host-focus','CATEGORY_RIGHT_ENTERS_SELECTED_PANEL');
+  await key(37,'ArrowLeft');assert.equal(await evaluate(function(){return document.activeElement.getAttribute('data-settings-category');}),'xtream','FIRST_COLUMN_LEFT_RETURNS_TO_RAIL');
+  railState=await panelState();assert.deepEqual(railState.panels,['xtream']);assert.equal(railState.actions,0,'FOCUS_CHANGES_NEVER_ACTIVATE_PANEL_ACTIONS');
+  assert.equal(railState.documentOverflow,false,'SETTINGS_NO_BACKGROUND_SCROLLBAR');assert.equal(railState.backgroundOverflow,'hidden','BACKGROUND_SCROLL_LOCKED');
   const categoryIds=['playlist','xtream','storage','about'];for(const category of categoryIds){await settingsCategory(category);
     const state=await evaluate(function(name){var button=document.querySelector('[data-settings-category="'+name+'"]'),panel=document.querySelector('[data-settings-panel="'+name+'"]'),r=panel.getBoundingClientRect(),scroll=document.querySelector('.settings-scroll').getBoundingClientRect(),b=button.getBoundingClientRect(),screen=document.getElementById('settings').getBoundingClientRect();
       return {pressed:button.getAttribute('aria-pressed'),active:button.classList.contains('active'),panel:!panel.classList.contains('hidden'),inside:r.width>0&&r.left>=scroll.left-1&&r.right<=scroll.right+1,visible:b.width>0&&b.left>=screen.left-1&&b.right<=screen.right+1,outline:getComputedStyle(button).outlineStyle+' '+getComputedStyle(button).outlineWidth};},category);
@@ -223,7 +235,7 @@ async function run(w,h){
   await key(39,'ArrowRight');assert.equal(await active(),'xtream-pass-focus','SETTINGS_SKIP_HIDDEN');await evaluate(function(){document.getElementById('xtream-user-focus').style.visibility='';});
   await evaluate(function(){document.getElementById('close-settings').focus();});await key(40,'ArrowDown');assert(['xtream-host-focus','xtream-user-focus','xtream-pass-focus'].includes(await active()),'SETTINGS_FIRST_ROW');
   await evaluate(function(){document.getElementById('xtream-host-focus').focus();});await key(37,'ArrowLeft');assert.equal(await evaluate(function(){return document.activeElement.getAttribute('data-settings-category');}),'xtream','SETTINGS_LEFT_EDGE');
-  await evaluate(function(){document.querySelector('[data-settings-category="storage"]').focus();});await key(39,'ArrowRight');assert.equal(await active(),'xtream-host-focus','UNSELECTED_CATEGORY_ENTERS_ACTIVE_PANEL');
+  await evaluate(function(){document.querySelector('[data-settings-category="storage"]').focus();});await key(39,'ArrowRight');assert.equal(await active(),'storage-info','FOCUSED_CATEGORY_ENTERS_ITS_PANEL');
   await shot('settings');
   await settingsCategory('storage');
   const storageRows=await evaluate(function(){var rows=[];Array.prototype.forEach.call(document.querySelectorAll('.settings-actions button'),function(b){var r=b.getBoundingClientRect(),row=rows.filter(function(x){return Math.abs(x.top-r.top)<2;})[0];if(!row){row={top:r.top,buttons:[]};rows.push(row);}row.buttons.push({id:b.id,left:r.left});b.addEventListener('click',function(){window.__arrowClicks++;});});return rows.sort(function(a,b){return a.top-b.top;}).map(function(row){return row.buttons.sort(function(a,b){return a.left-b.left;}).map(function(b){return b.id;});});});
@@ -257,6 +269,16 @@ async function run(w,h){
   await evaluate(function(){document.getElementById('metrics-btn').focus();});await key(13,'Enter');await frame();
   evidence.metrics=await evaluate(function(inside){inside=eval('('+inside+')');var m=document.getElementById('metrics-panel');m.focus();return {shown:m.offsetHeight>0,visible:inside('metrics-panel','settings'),height:m.getBoundingClientRect().height};},inside.toString());
   assert(evidence.metrics.shown&&evidence.metrics.visible,'METRICS_VISIBLE');await key(10009,'Escape');
+  await settingsCategory('storage');await evaluate(function(){var r=window.__p3d.repository;window.__lateStorageOriginal=r.storageInfo;r.storageInfo=function(callback){window.__lateStorageCallback=callback;return{cancel:function(){}};};document.getElementById('storage-info').focus();});await key(13,'Enter');
+  await until(function(){return typeof window.__lateStorageCallback==='function';},'held storage diagnostic');
+  await key(37,'ArrowLeft');assert.equal(await evaluate(function(){return document.activeElement.getAttribute('data-settings-category');}),'storage','LATE_DIAGNOSTIC_RETURN_TO_RAIL');
+  await key(40,'ArrowDown');assert.equal(await evaluate(function(){return document.activeElement.getAttribute('data-settings-category');}),'about','LATE_DIAGNOSTIC_SWITCH_PANEL');
+  await evaluate(function(){window.__lateStorageCallback(null,{complete:false,status:'deadline',generations:1,entries:987654,groups:3,bytes:2048});});
+  await frame();
+  evidence.lateDiagnostic=await evaluate(function(){return {active:document.activeElement.getAttribute('data-settings-category'),visiblePanel:Array.prototype.filter.call(document.querySelectorAll('[data-settings-panel]'),function(p){return p.offsetWidth>0;}).map(function(p){return p.getAttribute('data-settings-panel');}),staleText:document.body.innerText.indexOf('Gezählte Einträge: 987654')>=0,status:document.getElementById('storage-status').textContent};});
+  assert.equal(evidence.lateDiagnostic.active,'about');assert.deepEqual(evidence.lateDiagnostic.visiblePanel,['about']);assert.equal(evidence.lateDiagnostic.staleText,false,'HIDDEN_DIAGNOSTIC_TEXT_NOT_RENDERED');
+  await key(38,'ArrowUp');assert.equal(await evaluate(function(){return document.activeElement.getAttribute('data-settings-category');}),'storage','LATE_DIAGNOSTIC_REOPEN');assert(/Gezählte Einträge: 987654/.test(await evaluate(function(){return document.getElementById('storage-status').textContent;})),'LATE_DIAGNOSTIC_REMAINS_CURRENT');
+  await evaluate(function(){window.__p3d.repository.storageInfo=window.__lateStorageOriginal;});
 
   // 5. Credential masking: reveal only the edited field; Enter/Done commit, Cancel/Back restore, blur commits, close/pagehide interrupt.
   await settingsCategory('xtream');
