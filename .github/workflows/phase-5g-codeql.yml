@@ -40,6 +40,20 @@ jobs:
           count = sum(len(r["results"]) for r in runs)
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
               print(f"CodeQL JavaScript results: {count}", file=out)
+          import re, collections
+          totals = collections.Counter()
+          for run in runs:
+              for item in run["results"]:
+                  rule = item.get("ruleId", "unknown")
+                  if not re.fullmatch(r"[a-zA-Z0-9/_.-]+", rule):
+                      rule = "unknown"
+                  loc = (item.get("locations") or [{}])[0].get("physicalLocation", {})
+                  uri = loc.get("artifactLocation", {}).get("uri", "")
+                  scope = next((s for s in ("tests/", "scripts/", "js/", "app.js", "lab/") if uri.startswith(s)), "other")
+                  totals[rule, scope] += 1
+          print("Audit total", count)
+          for (rule, scope), n in sorted(totals.items()):
+              print("Audit category", rule, scope, n)
           if count:
               sys.exit("CodeQL results require review")
           PY
