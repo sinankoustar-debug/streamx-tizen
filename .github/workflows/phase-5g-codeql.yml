@@ -51,6 +51,10 @@ jobs:
                   uri = loc.get("artifactLocation", {}).get("uri", "")
                   scope = next((s for s in ("tests/", "scripts/", "js/", "app.js", "lab/") if uri.startswith(s)), "other")
                   totals[rule, scope] += 1
+                  if rule == "js/bad-tag-filter" and re.fullmatch(r"scripts/[a-zA-Z0-9_./-]+[.]js", uri):
+                      line = loc.get("region", {}).get("startLine")
+                      if isinstance(line, int):
+                          print("Fixture review", uri, line)
           print("Audit total", count)
           for (rule, scope), n in sorted(totals.items()):
               print("Audit category", rule, scope, n)
