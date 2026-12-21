@@ -10,7 +10,18 @@ The JavaScript CodeQL default-suite audit of integration commit
 | `js/bad-tag-filter` | `tests/tizen4-avplay-probe/scripts/check-layout.js:10` | Keep app scripts out of the isolated player-lab geometry fixture. | Uses the same scanner and synthetic regression coverage as the app-layout fixture. |
 | `js/incomplete-multi-character-sanitization` | `tests/tizen4-avplay-probe/scripts/check-layout.js:22` | Recover JSON evidence from the browser's serialized DOM output. | Browser evidence is URI-component encoded before serialization and decoded once before JSON parsing; the HTML-entity replacement chain is removed. |
 
+The follow-up audit (workflow run `50761956292`, job `156643282766`) checked
+corrected commit `32081c8e1e34a3f6a9f1b9a24859e5542fec10fc` and reported
+`js/bad-tag-filter`: one result in `scripts/`, zero in `tests/`. Its aggregate
+output did not identify a file or line. The JavaScript fixture scanner has now
+been replaced with Python's standard-library `HTMLParser` in
+`scripts/strip-script-elements.py`; the Node helper delegates parsing to that
+parser and fails closed on parser errors. The app layout helper also now
+extracts its encoded evidence using exact markers rather than a tag-matching
+regular expression. The affected workflow's next run is needed to verify the
+result count and exact location on the new commit.
+
 These are host-test helpers only. The fixes do not alter production behavior,
 weaken the geometry assertions, load private configuration, or contact a
-playlist. Focused regression tests cover script removal, fail-closed handling,
-and entity-like/Unicode evidence round-tripping.
+playlist. Focused regression tests cover script removal, inert script-like text,
+fail-closed handling, and entity-like/Unicode evidence round-tripping.

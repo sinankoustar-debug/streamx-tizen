@@ -3,7 +3,7 @@
 // Optional installed Chromium/Edge host check. Synthetic DOM; never runs app/config or contacts a playlist.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),cp=require('node:child_process'),assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
-const {withoutScriptElements,parseEncodedEvidence}=require('./html-fixtures');
+const {withoutScriptElements,parseEncodedEvidence,extractBetweenMarkers}=require('./html-fixtures');
 const browser=process.argv[2],screenshots=process.argv[3];if(!browser||!path.isAbsolute(browser)||!fs.existsSync(browser))throw Error('EXPLICIT_INSTALLED_BROWSER_REQUIRED');
 if(screenshots)fs.mkdirSync(screenshots,{recursive:true});
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),'streamx-layout-'));
@@ -70,7 +70,7 @@ var pre=document.createElement('pre');pre.id='layout-evidence';pre.textContent=e
   let result,outerW=w,outerH=h;
   for(let attempt=0;attempt<3;attempt++){
    const output=cp.execFileSync(browser,['--headless=new','--disable-gpu','--no-first-run','--disable-background-networking','--disable-extensions','--no-default-browser-check','--force-device-scale-factor=1','--window-size='+outerW+','+outerH,'--user-data-dir='+path.join(temp,'profile-'+w+'-'+attempt),'--virtual-time-budget=1500','--dump-dom',pathToFileURL(file).href],{encoding:'utf8',windowsHide:true,timeout:60000,stdio:['ignore','pipe','pipe'],maxBuffer:2*1024*1024});
-   const match=output.match(/<pre id="layout-evidence">([^<]+)<\/pre>/);assert(match,'NATIVE_LAYOUT_RESULT_MISSING');result=parseEncodedEvidence(match[1]);
+   result=parseEncodedEvidence(extractBetweenMarkers(output,'<pre id="layout-evidence">','</pre>'));
    if(result.width===w&&result.height===h)break;outerW+=w-result.width;outerH+=h-result.height;
   }
   assert.equal(result.width,w);assert.equal(result.height,h);
