@@ -17,6 +17,14 @@ for (const name of appFiles) {
   process.stdout.write('ES5 PASS app/' + name + '\n');
 }
 
+const fencedOwner = fs.readFileSync(path.join(root, 'owner/fenced-idb.js'), 'utf8');
+acorn.parse(fencedOwner, { ecmaVersion: 5 });
+process.stdout.write('ES5 PASS owner/fenced-idb.js\n');
+assert.match(fencedOwner, /StreamX-Phase6C2-Fenced-IDB-Lab-v1/);
+assert.match(fencedOwner, /getRandomValues/);
+assert.doesNotMatch(fencedOwner, /indexedDB\.databases\s*\(|deleteDatabase|XMLHttpRequest|fetch\s*\(/);
+assert.doesNotMatch(fencedOwner, /Owner\.prototype\._(?:db|mutate|finishOpen|requireOpen)/);
+
 const config = fs.readFileSync(path.join(root, 'app/config.xml'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'app/index.html'), 'utf8');
 const storage = fs.readFileSync(path.join(root, 'app/storage.js'), 'utf8');

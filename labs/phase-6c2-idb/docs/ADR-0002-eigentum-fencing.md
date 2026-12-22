@@ -1,7 +1,10 @@
 # ADR-0002 – Eigentum und Fencing im 6C.2-Labor
 
-**Status:** Entwurf, nicht implementiert oder freigegeben. Nur synthetisches
-Labor, keine Produktmigration. Das Modell ist kein IndexedDB- oder TV-Test.
+**Status:** Entwurf für den damaligen Protokollvorschlag. Ein separater
+synthetischer Component-Prototyp ist inzwischen in
+[ADR-0003](ADR-0003-fenced-idb-component.md) implementiert und auf Chromium-IDB
+geprüft. Keine Produktintegration, Migration oder Freigabe. Dieses Modell ist
+weiterhin kein IndexedDB- oder TV-Test.
 
 ## Problem und Entscheidungsvorschlag
 

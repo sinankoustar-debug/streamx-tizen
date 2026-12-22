@@ -49,7 +49,7 @@ Produktivcode, Produktivschema, Workflows, Signierung oder Release.
 - Der Quickcheck/Quarantäne-Prototyp wurde entfernt, weil Pointerprüfung und
   Sperre nicht atomar ohne TOCTOU waren. Kein schneller Start- oder
   Quarantäneversprechen bleibt bestehen.
-- Teilstand für den zukünftigen Schnellstart: Neue Kontroll-DBs erhalten bei
+- Teilstand des bisherigen `app/storage.js`-Schnellstartansatzes: Neue Kontroll-DBs erhalten bei
   verfügbarer `crypto.getRandomValues`-API eine zufällige 128-Bit-Instanzkennung
   und einen Zähler. Zustandswechsel einschließlich Leerung und leerer
   Kandidatenwiederherstellung lesen Zustand und Revision und schreiben beides
@@ -58,13 +58,121 @@ Produktivcode, Produktivschema, Workflows, Signierung oder Release.
   ausgeschöpft, gibt es keine verwendbare Revision. Altbestände erhalten keine
   nachträgliche Kennung. Zufällige Instanzkennungen haben ein sehr kleines,
   aber nicht mathematisch ausgeschlossenes Kollisionsrisiko.
-  **Noch keine Schnellstartaktion:** Ein Vergleich erwarteter Revisionen bei
+  **Im bisherigen getrennten Kontroll-/Katalogpfad keine Schnellstartaktion:**
+  Ein Vergleich erwarteter Revisionen bei
   konkurrierenden Zustandswechseln und der lesende Vorher-/Nachher-Nachweis
   fehlen. Auch Katalogdaten und Kontroll-DB sind nicht gemeinsam atomar.
   Die Revision allein ist kein Integritäts- oder Neustartnachweis.
-- Kein echter Tizen-TV-, native-Quota-, Dauerlauf-, A/B/A-Reihenfolgen- oder
-  Abschluss-/Wiederanlauf-Nachweis.
+- Kein echter Tizen-TV-, native-Quota-, Dauerlauf- oder
+  Abschluss-/Wiederanlauf-Nachweis. A/B/A wird jetzt nur im separaten
+  synthetischen Fencing-Modul auf Chromium-IDB geprüft, nicht für den
+  bestehenden `app/storage.js`-Pfad oder auf Tizen.
 - Der Tizen-CLI-Build ist nicht verfügbar.
+
+## Separate Fencing-IDB-Komponente (nur Labor)
+
+`owner/fenced-idb.js` implementiert zusätzlich einen eigenständigen,
+wiederverwendbaren ES5-Prototyp mit der festen Datenbank
+`StreamX-Phase6C2-Fenced-IDB-Lab-v1`. Nur `control`, `generationA` und
+`generationB` liegen darin; es gibt keine Kopplung an `app/storage.js`, keine
+Änderung der Produktdatenbank und keine Einbindung in die Labor-App.
+Instanzkennung, Revision, Owner, Phase, Ziel, Zeiger und die jeweilige
+synthetische Generation werden in denselben IDB-Transaktionen geprüft bzw.
+geändert. Reservierung, Batch, Recovery, Release, Cleanup und Zeigerwechsel
+geben einen Token erst nach `transaction.oncomplete` zurück. Veraltete
+Revisionen werden verworfen. Das Modul stellt keine offenen IDB-Handles oder
+Transaktions-Hooks bereit; Abbrüche betreffen ausschließlich die intern
+besessene Transaktion.
+
+`open()` bricht ein nötiges `upgradeneeded` ab und validiert anschließend die
+exakte Datenbankversion, die drei Stores und deren Keypaths. `create()` ist
+explizit, erzeugt nur eine neue Datenbank und lehnt eine vorhandene nach
+Schema-/Zustandsvalidierung ab. Zufällige 128-Bit-Instanzkennungen benötigen
+`crypto.getRandomValues`; fehlt die Quelle, wird die Erzeugung abgebrochen.
+Fehlende, ungültige oder ausgeschöpfte Revisionen und unbekannte Schemata
+bleiben gesperrt. Cleanup im Labor verlangt `confirmed === true` plus einen
+privaten, an Instanz/Revision/aktive Generation gebundenen
+`verifyRestart()`-Fixture-Nachweis. Die Komponente erzwingt dabei nur, dass
+dieser Owner das bereits vorhandene DB per `open()` geöffnet und die aktive
+synthetische Generation vollständig geprüft hat. Sie erzwingt **weder** einen
+neuen Dokument-/Prozesskontext noch einen neuen Boot relativ zur
+Veröffentlichung. Nur der Browser-Test-Harness öffnet vor dem Nachweis ein
+neues iframe-Dokument. Das ist kein tatsächlicher Restart-Proof und keine
+Produktions-Cleanup-Autorisierung. Öffentliche Proof-Objekte werden gegen eine
+getrennte private Kopie validiert; mutierte oder stale Proofs werden abgelehnt.
+
+Der Code bleibt ES5 und verwendet keine Promise-/Fetch-/Worker-Abhängigkeit.
+Samsungs [Web-Engine-Kompatibilitätsmatrix](https://developer.samsung.com/smarttv/develop/specifications/web-engine-specifications.html)
+führt IndexedDB und Web Cryptography für den Tizen-4.0-Web-Engine-Zweig auf;
+das ist eine Dokumentationsprüfung, kein Lauf auf dem 2018-TV. Fehlt
+`crypto.getRandomValues`, stoppt die Erzeugung fail-closed.
+
+`readFirstPage()` liest ausschließlich Control-Metadaten, Generation-Metadaten
+und höchstens die angeforderte Seite plus einen Lookahead-Eintrag (maximal 51
+Datensätze). Es verlangt einen unveränderten Idle-Snapshot und prüft
+Fixture-Version, Verified-Marker, Count-/Seitenkonsistenz, fortlaufende Keys
+und jeden zurückgegebenen Datensatz; fehlerhafte Ergebnisse werden verworfen.
+Es führt keinen Vollscan aus. Ein Aufruf von `open()` auf einer nicht
+vorhandenen Datenbank bricht die Initialisierungs-Transaktion ab; der native
+Chromium-Test bestätigt, dass danach keine Datenbank angelegt ist.
+
+Diese Begrenzung ist absichtlich **kein vollständiger Integritätsbeweis**:
+Bei Seitengröße 50 prüft der Pfad höchstens Keys 1–51. Wenn Metadaten `count:
+100` melden und Key 80 beschädigt oder ein zusätzlicher Key 101 vorhanden ist,
+bleibt dieser Fehler außerhalb der gelesenen Seite/des Lookaheads unsichtbar.
+Die lokale Count-/`hasMore`-Konsistenz prüft nicht die gesamte Store-Anzahl
+oder den Restbestand. Nur die getrennten synthetischen
+`verifyCandidate()`-/`verifyRestart()`-Vollscans untersuchen diesen Fixture-
+Bestand vollständig; auch sie beweisen keine realen Kataloge.
+
+Das Modul hat keine öffentliche Cancel-API und reicht keine
+Transaktionshandles weiter. Ein interner Abort verwirft nur die eigene
+Transaktion der jeweiligen Operation; er ist kein Mechanismus, fremde oder
+parallel laufende Transaktionen abzubrechen. Der native Browserregressionstest
+abortiert einen absichtlich kollidierenden Batch und bestätigt danach über
+eine zweite IndexedDB-Verbindung einen erfolgreichen, unveränderten Snapshot.
+Damit ist diese eine Isolationseigenschaft getestet, nicht ein allgemeines
+Cancel-/Shutdown-Protokoll.
+
+Die komplette Inhaltsprüfung für Candidate/Restart und der Eintragvertrag
+gelten ausschließlich für die synthetischen Records `{key, value:
+"fixture-<key>"}` bis 50.000 Einträge. Das ist keine Prüfung realer
+Katalogformate, kein Beweis gegen externe/manuelle IDB-Manipulation, keine
+Tizen-Mehrprozessgarantie und kein echter Geräte-Neustart. Nur der
+Browser-Test-Harness erzwingt ein Reopen in einem neuen gleich-originigen
+iframe-Dokument vor jedem Fixture-Scan; die Komponente selbst erzwingt diese
+Grenze nicht. Ein Browser-/TV-Prozessneustart ist damit nicht bewiesen.
+Details: [ADR-0003](docs/ADR-0003-fenced-idb-component.md).
+
+### Verifikation dieses Komponentenstands – 2026-12-22
+
+- `node --expose-internals --test labs/phase-6c2-idb/tests/*.test.js`:
+  **90/90 bestanden**; dies sind bestehende Host-/Modelltests, keine nativen
+  IndexedDB-Tests.
+- `node --expose-internals labs/phase-6c2-idb/tests/validate.js`: **bestanden**;
+  ES5-Parser für `owner/fenced-idb.js` sowie bestehende Isolation,
+  Tizen-Manifest und Release-Allowlist.
+- `node scripts/prepare-release.js --check`: **bestanden** (22 öffentliche
+  Dateien plus lokaler Config-Slot; lokale private Config nicht gelesen).
+- XML-Parse von `app/config.xml`: **bestanden**.
+- `tests/browser-owner.html`, Playwright Chromium auf frischer Origin
+  `127.0.0.1:18780`, ohne Virtual Time: **PASS**. Ergebnistext:
+  `PASS native IDB: reservation race; recovery/reuse and delete ABA; abort
+  rollback/isolation; verified switch; active protection; private-snapshot restart
+  proof; bounded/corrupt-page rejection; no-create reopen; invalid
+  revision/schema fail closed`. Getestet wurden
+  konkurrierende Reservation (genau ein Gewinner), Recovery/Reopen/Reuse mit
+  verspätetem Writer, Cleanup-ABA mit verspätetem Delete, Rollback eines
+  nativen IDB-Aborts, Candidate-Verifikation und späterer Zeigerwechsel,
+  aktiver Cleanup-Schutz, Confirmation-/Restart-Proofs einschließlich
+  mutierter stale Proofs, begrenzte First-Page-Lesezahl, fehlerhafte
+  Metadaten/Records, No-Create-Open, fehlende/überlaufene Revision und
+  Ablehnung eines vorhandenen bzw. zusätzlichen Schemas.
+
+Der Browserbefund ist ausschließlich natives Chromium-IDB-Verhalten mit
+synthetischen Fixture-Daten. Er ersetzt weder die ausstehenden vollständigen
+Host-/Browser-/Neustarttests für die App noch Tizen-4.0-/TV-Abnahme. Kein
+WGT-Build, keine Signierung und kein physischer Fernseher wurden verwendet.
 
 ## Messwertisolierung
 
