@@ -8,13 +8,14 @@ const Metrics = require('../app/metrics');
 
 const source = fs.readFileSync(path.join(__dirname, '../app/app.js'), 'utf8');
 
-function harness(initialState, saved, metricData) {
+function harness(initialState, saved, metricData, ownerControls) {
   const ids = ['status-button', 'initialize', 'exchange', 'checkpoint', 'restart', 'retire',
     'cleanup', 'measure', 'cancel', 'variant', 'rows', 'fault', 'batch', 'status', 'result',
     'results', 'measurements', 'measurements-prev', 'measurements-next', 'measurements-page',
     'measurement-capacity', 'measurement-run', 'measurement-remove', 'measurement-confirm',
     'variant-label', 'run-id', 'progress', 'elapsed'];
   const actions = ids.slice(0, 9);
+  if (ownerControls) ids.push('owner-prepare', 'owner-quick', 'owner-rows');
   const nodes = {};
   const listeners = {};
   const timers = [];
@@ -36,6 +37,9 @@ function harness(initialState, saved, metricData) {
       if (selector.indexOf('#measurement-pages button') >= 0) {
         result.push(nodes['measurements-prev'], nodes['measurements-next'],
           nodes['measurement-run'], nodes['measurement-remove']);
+      }
+      if (ownerControls && selector.indexOf('#owner-experiment') >= 0) {
+        result.push(nodes['owner-prepare'], nodes['owner-quick'], nodes['owner-rows']);
       }
       return result;
     },
@@ -199,6 +203,7 @@ function harness(initialState, saved, metricData) {
   vm.runInNewContext(source, { window, document, Date, Math, Error, Number, Array, String });
   return {
     nodes, state,
+    focused() { return document.activeElement && document.activeElement.id; },
     text(id) {
       function flatten(node) {
         return String(node.textContent || '') + (node.children || []).map(flatten).join(' ');
@@ -224,6 +229,24 @@ function active() {
   return { variant: 'A', rows: 30, cycle: 0, active: { db: 'A', id: 'a', cycle: 0 },
     inactive: null, locked: false, logicalBytes: 1 };
 }
+
+test('owner Enter, Back and arrows use shared navigation without adding A/B input metrics', () => {
+  const h = harness(null, null, null, true);
+  h.flushTimers();
+  const before = h.state.metricWrites;
+  for (const id of ['owner-prepare', 'owner-quick']) {
+    h.nodes[id].focus();
+    h.key(13);
+    h.key(10009);
+    h.key(40);
+    h.key(38);
+  }
+  assert.equal(h.state.metricWrites, before, 'owner-focused keys do not create A/B idle samples');
+  h.nodes['owner-prepare'].focus();
+  h.key(40);
+  assert.equal(h.focused(), 'owner-quick');
+  assert.equal(h.state.metricWrites, before);
+});
 
 function metricBuckets(h) {
   return h.state.metricData && h.state.metricData.runs ?

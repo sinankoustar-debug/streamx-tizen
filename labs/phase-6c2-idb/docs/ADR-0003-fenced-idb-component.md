@@ -3,6 +3,14 @@
 **Status:** Implementiert als isoliertes, synthetisches Labormodul; keine
 Produktintegration, keine Freigabe und kein TV-Nachweis.
 
+Nachtrag: Die separate Laboroberfläche `app/owner-ui.js` nutzt jetzt eine
+byte-identisch geprüfte Paketkopie `app/fenced-idb.js`. Keine Änderung des
+Komponentenvertrags; Vorbereitung, begrenzter Reopen und Vollprüfung sind
+getrennte manuelle Aktionen. Die UI bietet keine Cleanup-Autorisierung.
+Aktuelle Abläufe, Grenzen und Hostprüfungen stehen im
+[README](../README.md#neu-separates-owner-schnellstart-experiment).
+Die Verifikation unten beschreibt den historischen Stand vor der UI.
+
 ## Entscheidung
 
 `owner/fenced-idb.js` verwaltet eine eigene feste Datenbank mit genau drei

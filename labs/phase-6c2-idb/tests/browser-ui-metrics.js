@@ -72,6 +72,7 @@
         var doc = frame.contentDocument;
         var i;
         for (i = 0; i < injections; i += 1) {
+          doc.getElementById('status-button').focus();
           doc.dispatchEvent(new frame.contentWindow.KeyboardEvent('keydown', {
             key: 'ArrowDown', keyCode: 40, which: 40, bubbles: true
           }));

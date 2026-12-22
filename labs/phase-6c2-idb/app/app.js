@@ -764,6 +764,7 @@
   document.addEventListener('keydown', function (event) {
     var beganMonotone = activeProbe && !activeProbe.closed ? monotoneNow() : null;
     var inputFocus = document.activeElement && document.activeElement.id;
+    var ownerInput = inputFocus && inputFocus.indexOf('owner-') === 0;
     if (event.keyCode === 13 || event.key === 'Enter') {
       if (okHeld || event.repeat === true) {
         event.preventDefault();
@@ -778,6 +779,7 @@
       }, 700);
       if (event.repeat === true) return;
     }
+    if (ownerInput && !(event.keyCode >= 37 && event.keyCode <= 40)) return;
     if (event.keyCode === 10009 || event.key === 'Escape' || event.key === 'Backspace') {
       if (metricConfirm) {
         clearMetricConfirmation();
@@ -800,10 +802,10 @@
         select.selectedIndex = (select.selectedIndex + step + select.options.length) % select.options.length;
         if (select.onchange) select.onchange();
         event.preventDefault();
-        if (activeProbe && inputFocus !== 'measurement-run') recordExchangeInput(activeProbe, beganMonotone);
+        if (activeProbe && !ownerInput && inputFocus !== 'measurement-run') recordExchangeInput(activeProbe, beganMonotone);
         return;
       }
-      var controls = document.querySelectorAll('#variant, #rows, #fault, #batch, #actions button, #measurement-pages button, #measurement-run');
+      var controls = document.querySelectorAll('#variant, #rows, #fault, #batch, #actions button, #measurement-pages button, #measurement-run, #owner-experiment button, #owner-rows');
       var enabled = [], i, current = -1, direction = (event.keyCode === 37 || event.keyCode === 38) ? -1 : 1;
       for (i = 0; i < controls.length; i += 1) if (!controls[i].disabled) enabled.push(controls[i]);
       for (i = 0; i < enabled.length; i += 1) if (enabled[i] === document.activeElement) current = i;
@@ -811,6 +813,7 @@
         event.preventDefault();
         enabled[(current + direction + enabled.length) % enabled.length].focus();
       }
+      if (ownerInput || (document.activeElement && document.activeElement.id.indexOf('owner-') === 0)) return;
     }
     if (event.keyCode === 10009) return;
     if (inputFocus === 'measurement-run' || inputFocus === 'measurement-remove' ||

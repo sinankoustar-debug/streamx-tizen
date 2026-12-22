@@ -19,6 +19,100 @@ Produktivcode, Produktivschema, Workflows, Signierung oder Release.
 - Kein Startlauf, kein Netzwerkzugriff, keine Provider-URL und keine AVPlay-
   Nutzung.
 
+## Neu: separates Owner-Schnellstart-Experiment
+
+`app/owner-ui.js` bindet die bestehende Fencing-Komponente als **separate**
+Fernbedienungsaktionen ein. `app/fenced-idb.js` ist eine byte-identische
+Paketkopie von `owner/fenced-idb.js`; der Validator erzwingt Gleichheit,
+Ladereihenfolge und ausschließlich paketinterne Assets. A/B-Controlflow und
+Messwertformat bleiben erhalten; nur die gemeinsame Navigation kennt die
+neuen Controls. Owner-Tasten erzeugen keine A/B-Leerlauf-/Schreibproben.
+Keine Fenced-Datenbank wird beim Laden geöffnet oder geprüft.
+
+1. Explizit Größe 30/60/120/240/50.000 wählen und **Testkatalog vorbereiten**:
+   vorhandene DB öffnen oder ausschließlich bei Nichtvorhandensein erzeugen,
+   inaktives leeres Ziel reservieren, in 50er-Batches schreiben, vollständig
+   prüfen und per `switchPointer` mit erneutem Vollscan atomar publizieren.
+   Der minimale initiale aktive Fixture-Bestand bleibt erhalten.
+2. **Neues Dokument laden**, danach **Schnellstart**: ausschließlich vorhandene
+   DB öffnen, Kontrollsnapshot und `readFirstPage(snapshot, 49)` lesen. Drei
+   readonly-Katalogtransaktionen, maximal 49 angezeigte Records plus ein
+   validierter Lookahead, also **höchstens 50 Records**, zusätzlich
+   Kontroll-/Generationsmetadaten. Kein `inspect`, Vollscan, Schreiben,
+   automatisches Erzeugen oder Cleanup-Proof. Nach Vorbereitung im selben
+   Dokument bleibt die Schnelltaste bis zum Reload gesperrt.
+3. Fehler verwerfen die gesamte Seite; keine automatische Reparatur oder
+   Löschung. **Separater Vollscan** prüft alle aktiven Fixtures.
+   **Separate Recovery** braucht zwei Bestätigungen; Zurück oder Fokusverlust
+   hebt die Bestätigung auf. Sie fencet/übernimmt eine unterbrochene
+   Reservierung, gibt sie frei und prüft dann den aktiven Bestand vollständig.
+   Kandidatendaten bleiben liegen. Es gibt keine Cleanup-Taste und keinen
+   gespeicherten/verwendbaren Cleanup-Proof in dieser UI.
+
+**Grenzen:** Der bounded read ist kein vollständiger Inhaltsbeweis; ein Fehler
+bei Key 80 bleibt außerhalb der Seite unentdeckt und wird erst im separaten
+Vollscan gefunden. Bestehende Kandidaten/Altgenerationen werden nie
+automatisch geleert. Erneutes Vorbereiten kann deshalb `TARGET_NOT_EMPTY`
+melden; die UI bietet bewusst keine Löschung an. Recovery gibt nur die
+Reservierung frei, nicht die belegten Records. Ein Reopen ist ein neuer
+Dokument-/Connection-Kontext, **kein Browserprozess-, Betriebssystem- oder
+TV-Neustart**.
+
+Die Aktionsfolge ist manuell und auf maximal 1.000 Schreibbatches begrenzt,
+mit Timer-Yield zwischen den Batches. Die vorhandenen vollständigen
+Komponenten-Scans laufen jeweils in einer Transaktion bis 50.000 Records.
+Es gibt **keinen automatischen App-Timeout und kein öffentliches Cancel**.
+Die 15-min-Grenze der A/B-Engine gilt hier nicht. Unload verwirft spätere
+UI-Callbacks per Aktionsepoche; `close()` garantiert keinen Abbruch bereits
+laufender IDB-Transaktionen. Ein unterbrochener Messlauf bleibt offen.
+
+`owner-metrics.js` besitzt eine weitere feste Datenbank
+`StreamX-Phase6C2-Owner-Metrics-v1`, getrennt von Katalog und bisherigen
+A/B-Messläufen. Maximal **64 validierte, feldbegrenzte Laufrecords**,
+atomare Platzprüfung/Reservierung auch über Kontexte hinweg. Voll bedeutet
+**Aktion nicht starten**, auch bei Vollprüfung/Recovery; es gibt keine
+automatische Verdrängung, Leerlaufsamples oder Freigabeoberfläche. Jeder
+Record enthält Lauf-ID, Variante, Phase, Pfad, Öffnungszeit, erste DOM-Liste,
+Zeit bis wieder bedienbarer UI, Fehler und fehlende Werte. Der Abschluss
+gilt erst nach IDB-Commit; bei Fehler bleibt der gespeicherte Pending-Record
+maßgeblich. Öffnungsfehler behalten `openMs: null`; ohne `performance.now`
+bleiben alle Zeiten offen. Fehlerläufe haben keine nutzbare Liste, auch wenn
+die Fehler-UI wieder bedienbar ist. Keine Paint-, TV- oder native-Quota-Messung.
+Alle bisherigen A/B-Messwerte bleiben unangetastet.
+
+### Reproduzierbare Hostprüfung
+
+```sh
+node --expose-internals --test labs/phase-6c2-idb/tests/*.test.js
+node --expose-internals labs/phase-6c2-idb/tests/validate.js
+node labs/phase-6c2-idb/tests/run-browser.js
+node scripts/prepare-release.js --check
+```
+
+Der neue dependency-freie Browserrunner benötigt Node 22+ (`WebSocket`) und
+installiertes Chromium (`CHROMIUM` optional). Er startet einen lokalen
+HTTP-Server und je Browserseite einen frischen Browserkontext, wartet auf
+echtes IDB ohne Virtual-Time-Budget und entfernt sein ausschließlich unter
+dem Testverzeichnis erzeugtes Profil. Alle sieben bisherigen/neuen
+Browserseiten bleiben enthalten. `browser-owner-ui.html` startet auf einer
+Origin ohne Datenbank, bereitet 50.000 Fixtures **über die echte App-UI**
+vor, lädt das iframe neu, prüft 50 beobachtete Records / null
+Katalog-Schreibtransaktionen, persistente Messwerte, fehlerhafte Seiten/
+Metadaten/Tail, getrennte Vollprüfung und konkurrierende Zustandsänderung
+über einen zweiten Kontext. Die konkurrierende Cleanup-Reservierung
+verwendet im Test einen vollständigen Fixture-Proof und ausdrückliche
+Bestätigung; sie löscht **keinen** Record. Die UI selbst erhält dabei nie
+Cleanup-Autorität. Prototyp-Instrumentierung bleibt ausschließlich im Harness.
+Der Runner sendet zusätzlich vertrauenswürdige native Enter-Ereignisse und
+prüft genau eine Owner-Aktion ohne A/B-Messwertänderung.
+
+Physische Fernbedienung, tatsächliches Tizen-4.0-IDB-/Lifecycle-Scheduling,
+Quota/Power-Loss und Prozessneustart sind weiterhin **nicht geprüft**.
+Keine TV-/Installations-/Mergefreigabe. Rücknahme: ausschließlich diesen
+Labordiff auf Basis `e8365e9` zurücknehmen; persistierte Labordaten werden
+dabei nicht automatisch gelöscht. Der folgende Komponentenbericht bleibt
+als historischer Vor-UI-Stand erkennbar.
+
 ## Noch nicht abgeschlossen
 
 - Die Messlaufverwaltung ist hostseitig getestet, aber noch nicht auf dem
@@ -46,9 +140,10 @@ Produktivcode, Produktivschema, Workflows, Signierung oder Release.
   fehlende Uhr, ausstehende Timer und ein voller Puffer werden als fehlende
   Werte ausgewiesen. Abbruch und späte Timer liefern keinen neuen Laufwert.
   Separater Messaufwand bleibt offen.
-- Der Quickcheck/Quarantäne-Prototyp wurde entfernt, weil Pointerprüfung und
+- Der frühere A/B-Quickcheck/Quarantäne-Prototyp wurde entfernt, weil Pointerprüfung und
   Sperre nicht atomar ohne TOCTOU waren. Kein schneller Start- oder
-  Quarantäneversprechen bleibt bestehen.
+  Quarantäneversprechen bleibt für diesen A/B-Pfad bestehen. Das separate
+  Fenced-IDB-Seitenexperiment oben ersetzt diesen Pfad nicht.
 - Teilstand des bisherigen `app/storage.js`-Schnellstartansatzes: Neue Kontroll-DBs erhalten bei
   verfügbarer `crypto.getRandomValues`-API eine zufällige 128-Bit-Instanzkennung
   und einen Zähler. Zustandswechsel einschließlich Leerung und leerer
@@ -75,7 +170,8 @@ Produktivcode, Produktivschema, Workflows, Signierung oder Release.
 wiederverwendbaren ES5-Prototyp mit der festen Datenbank
 `StreamX-Phase6C2-Fenced-IDB-Lab-v1`. Nur `control`, `generationA` und
 `generationB` liegen darin; es gibt keine Kopplung an `app/storage.js`, keine
-Änderung der Produktdatenbank und keine Einbindung in die Labor-App.
+Änderung der Produktdatenbank. Die oben beschriebene separate Labor-UI
+ergänzt jetzt den zuvor ausschließlich komponentenseitigen Stand.
 Instanzkennung, Revision, Owner, Phase, Ziel, Zeiger und die jeweilige
 synthetische Generation werden in denselben IDB-Transaktionen geprüft bzw.
 geändert. Reservierung, Batch, Recovery, Release, Cleanup und Zeigerwechsel

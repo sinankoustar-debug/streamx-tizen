@@ -15,7 +15,7 @@
       <p>Variante: <strong id="variant-label">A · zwei Generationen / eine Datenbank</strong></p>
       <p>Lauf-ID: <strong id="run-id">—</strong>　Status: <strong id="status">Bereit</strong></p>
       <p>Fortschritt: <strong id="progress">—</strong>　Laufzeit: <strong id="elapsed">0 ms</strong></p>
-      <p>Speichergrenze: <strong>384 MiB logische Daten-/Index-/Metadaten-Schätzung</strong> · maximale Aktionszeit: <strong>15 min</strong></p>
+      <p>A/B-Speichergrenze: <strong>384 MiB logische Daten-/Index-/Metadaten-Schätzung</strong> · maximale A/B-Aktionszeit: <strong>15 min</strong></p>
     </section>
     <section class="settings" aria-label="Versuchseinstellungen">
       <label for="variant">Variante</label>
@@ -81,10 +81,39 @@
         <span id="measurement-confirm" role="status"></span>
       </nav>
     </section>
+    <section id="owner-experiment" aria-label="Separater Fenced-IDB-Schnellstart">
+      <h2>Separates Fenced-IDB-Schnellstart-Experiment</h2>
+      <p>Eigene Datenbank; A/B bleibt unverändert. Nur synthetische Fixtures. Kein TV-/Prozessneustartnachweis.
+        Jede Aktion manuell, maximal 50.000 Fixtures, 50 pro Schreibbatch; Vollprüfungen scannen bis 50.000.
+        Kein automatischer Timeout, kein Cancel. Schließen bricht keine zugesagte Transaktion ab.</p>
+      <label for="owner-rows">Vorbereitung: Kataloggröße</label>
+      <select id="owner-rows">
+        <option value="30" selected>30</option><option value="60">60</option>
+        <option value="120">120</option><option value="240">240</option>
+        <option value="50000">50.000</option>
+      </select>
+      <button id="owner-prepare" type="button">Testkatalog vorbereiten / voll prüfen / publizieren</button>
+      <button id="owner-reload" type="button">Neues Dokument laden (kein Prozessneustart)</button>
+      <button id="owner-quick" type="button">Schnellstart: vorhandenen Bestand öffnen / erste Seite</button>
+      <button id="owner-verify" type="button">Separater Vollscan des aktiven Bestands</button>
+      <button id="owner-recover" type="button">Unterbrochene Reservierung freigeben (ohne Löschen)</button>
+      <p id="owner-status" role="status" aria-live="polite">Nicht gestartet. Schnellstart erzeugt keinen Katalog, prüft höchstens 50 Records inklusive Lookahead plus Metadaten, keinen Restbestand. Keine Cleanup-Autorität.</p>
+      <ol id="owner-list" aria-label="Begrenzt geprüfte Fixture-Seite"></ol>
+      <h2>Separate persistente Owner-Messläufe</h2>
+      <p>Zeiten ab Aktionswahl bis DOM-Liste bzw. wieder bedienbarer UI (Timer), keine Paint-/TV-Latenz.
+        Öffnen misst nur den Komponenten-Open. Ohne monotone Uhr bleiben Zeiten offen.
+        Bei voller Kapazität kein neuer Lauf; vorhandene A/B- und Owner-Läufe bleiben erhalten.</p>
+      <button id="owner-metrics-refresh" type="button">Owner-Messläufe lesen</button>
+      <p id="owner-capacity">64 Laufplätze, separat von A/B; explizit lesen.</p>
+      <ol id="owner-metrics" aria-label="Persistente Owner-Läufe"></ol>
+    </section>
   </main>
   <script src="core.js"></script>
   <script src="storage.js"></script>
   <script src="metrics.js"></script>
   <script src="app.js"></script>
+  <script src="fenced-idb.js"></script>
+  <script src="owner-metrics.js"></script>
+  <script src="owner-ui.js"></script>
 </body>
 </html>

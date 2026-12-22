@@ -10,7 +10,7 @@ try {
   throw new Error('Node internal ES5 parser unavailable; run with --expose-internals.');
 }
 
-const appFiles = ['app.js', 'core.js', 'metrics.js', 'storage.js'];
+const appFiles = ['app.js', 'core.js', 'metrics.js', 'storage.js', 'fenced-idb.js', 'owner-ui.js', 'owner-metrics.js'];
 for (const name of appFiles) {
   const source = fs.readFileSync(path.join(root, 'app', name), 'utf8');
   acorn.parse(source, { ecmaVersion: 5 });
@@ -65,15 +65,29 @@ assert.deepEqual(
 );
 assert.deepEqual(
   [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(match => match[1]).sort(),
-  ['app.js', 'core.js', 'lab.css', 'metrics.js', 'storage.js']
+  ['app.js', 'core.js', 'fenced-idb.js', 'lab.css', 'metrics.js', 'owner-metrics.js', 'owner-ui.js', 'storage.js']
 );
+assert.equal(fs.readFileSync(path.join(root, 'app/fenced-idb.js'), 'utf8'), fencedOwner,
+  'packaged owner component must remain byte-identical to canonical owner/fenced-idb.js');
+assert(html.indexOf('src="fenced-idb.js"') < html.indexOf('src="owner-ui.js"'));
+for (const match of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
+  assert(!match[1].includes('/') && fs.existsSync(path.join(root, 'app', match[1])),
+    'every app asset stays inside the offline package root');
+}
+assert(html.indexOf('src="owner-metrics.js"') < html.indexOf('src="owner-ui.js"'));
+const ownerUI = fs.readFileSync(path.join(root, 'app/owner-ui.js'), 'utf8');
+assert.doesNotMatch(ownerUI, /indexedDB|reserveCleanup|cleanupBatch|finishCleanup|Phase6C2Storage/);
+assert.match(ownerUI, /'readFirstPage', \[snapshot, 49\]/);
+const ownerMetrics = fs.readFileSync(path.join(root, 'app/owner-metrics.js'), 'utf8');
+assert.match(ownerMetrics, /StreamX-Phase6C2-Owner-Metrics-v1/);
+assert.doesNotMatch(ownerUI + ownerMetrics, /deleteDatabase|localStorage|XMLHttpRequest|fetch\s*\(/);
 assert.match(html, /id="measurements-prev"/);
 assert.match(html, /id="measurements-next"/);
 assert.match(fs.readFileSync(path.join(root, 'app/app.js'), 'utf8'),
   /Phase6C2Metrics\.createAsyncMetrics/);
 assert.doesNotMatch(fs.readFileSync(path.join(root, 'app/app.js'), 'utf8'), /slice\(-100\)/);
 const packaged = fs.readdirSync(path.join(root, 'app')).sort();
-assert.deepEqual(packaged, ['app.js', 'config.xml', 'core.js', 'index.html', 'lab.css', 'metrics.js', 'storage.js']);
+assert.deepEqual(packaged, ['app.js', 'config.xml', 'core.js', 'fenced-idb.js', 'index.html', 'lab.css', 'metrics.js', 'owner-metrics.js', 'owner-ui.js', 'storage.js']);
 assert.equal(fs.existsSync(path.join(root, 'app/tests')), false);
 assert.equal(fs.existsSync(path.join(root, 'app/README.md')), false);
 const release = require('../../../scripts/prepare-release');
