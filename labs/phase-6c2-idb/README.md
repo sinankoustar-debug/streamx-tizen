@@ -21,10 +21,8 @@ Produktivcode, Produktivschema, Workflows, Signierung oder Release.
 
 ## Noch nicht abgeschlossen
 
-- Die Messlaufverwaltung ist noch nicht in der TV-Oberfläche integriert:
-  Acht belegte Laufplätze verhindern weitere neue Läufe. Es gibt noch keine
-  Anzeige freier Plätze, keine Fernbedienungsbestätigung für die Freigabe und
-  keine Reservierung gegen Leerlaufmessungen. Nicht für TV-Versuche verwenden.
+- Die Messlaufverwaltung ist hostseitig getestet, aber noch nicht auf dem
+  physischen TV geprüft. Keine Freigabe für TV-Versuche.
 - Keine belastbare gemeinsame Überlappungs-Messung: vorhandene Eingabezeiten
   kennzeichnen nur Kandidatenfenster; echte Überschneidung ist nicht behauptet.
   Frühere 6C.1-Werte werden nicht wiederholt oder als 6C.2-Ergebnisse ausgegeben.
@@ -53,17 +51,23 @@ Zeilen gekürzt.
 Die asynchrone Messwert-API stellt zusätzlich `getCapacity` bereit und
 serialisiert Kapazitäts- und Zusammenfassungsabfragen hinter laufenden
 Schreibvorgängen. Ein `clearRun` bestätigt die Freigabe erst nach dem
-Transaktionsabschluss. Dies ist nur die Grundlage für die noch fehlende
-bestätigte Bedienung; es gibt keine automatische Verdrängung. Die Abfrage ist
+Transaktionsabschluss. Die UI zeigt freie Plätze und erlaubt die Auswahl eines
+abgeschlossenen Laufs und dessen Freigabe nach zwei getrennten OK-Eingaben;
+Zurück oder Auswahlwechsel bricht ab. Bei voller Kapazität werden Messaktionen
+nicht gestartet, und die UI führt zur Lauf-Auswahl. Notwendige
+Wiederherstellungsaktionen bleiben ohne Messwertspeicherung ausführbar und
+weisen darauf hin. Leerlauf beansprucht nicht den letzten Platz, und nach einer
+Freigabe anstehende ältere Eingabetimer werden verworfen. Es gibt keine
+automatische Verdrängung. Die Abfrage ist
 ein Snapshot dieser API-Instanz, keine Platzreservierung und keine Sperre gegen
 parallele Browserkontexte.
 Nach einem Schreibfehler bleibt die API gesperrt; `reload` liest den
 gespeicherten Zustand erneut, bevor eine Wiederholung möglich ist. Bei unklarem
 Commit kann die Freigabe bereits erfolgt sein; der neu gelesene Bestand ist
 maßgeblich. Der zweite Callback-Wert meldet den vorherigen Fehler explizit,
-bevor er für spätere `flush`-Aufrufe zurückgesetzt wird. Eine Bedienung und
-Bestätigung dieser Wiederherstellung in der
-Oberfläche fehlen weiterhin.
+bevor er für spätere `flush`-Aufrufe zurückgesetzt wird. Nach einem unklaren
+Fehler zeigt die UI den Hinweis und liest den Bestand erneut; die Freigabe wird
+nicht automatisch wiederholt.
 
 Der Node-UI-Test führt die echte `app.js` mit dem Metrikmodul aus und prüft
 110 Leerlaufwerte sowie erneutes Öffnen über einen persistenten Speicheradapter.
@@ -80,7 +84,7 @@ node scripts/prepare-release.js --check
 python3 -c "import xml.etree.ElementTree as ET; ET.parse('labs/phase-6c2-idb/app/config.xml')"
 ```
 
-Ergebnisse dieses Stands: **59/59 Node-Tests bestanden**; ES5- und
+Ergebnisse dieses Stands: **64/64 Node-Tests bestanden**; ES5- und
 Isolationsvalidator bestanden; Release-Allowlist-Check bestanden;
 Labor-Manifest erfolgreich geparst.
 
@@ -120,6 +124,10 @@ sichtbar. Die neue Kapazitäts-/Freigabe-API wurde dabei nicht in der UI geteste
 Nach dem API-Reload-Zusatz erneut **PASS** auf frischer Origin
 `127.0.0.1:18769`; dieser Lauf testet nur die bestehende
 110-Werte-Persistenz, nicht die noch fehlende Freigabeoberfläche.
+Nach Integration der Freigabeoberfläche erneut **PASS** auf frischer Origin
+`127.0.0.1:18770` für die 110-Werte-Persistenz und Reload. Die
+Freigabe-Tastenfolge wurde in den Node-UI-Tests mit simuliertem Speicheradapter,
+nicht in diesem Browserlauf geprüft.
 
 ### Chromium-Befund
 
