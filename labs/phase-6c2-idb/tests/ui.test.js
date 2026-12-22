@@ -12,6 +12,7 @@ function harness(initialState, saved, metricData) {
   const ids = ['status-button', 'initialize', 'exchange', 'checkpoint', 'restart', 'retire',
     'cleanup', 'measure', 'cancel', 'variant', 'rows', 'fault', 'batch', 'status', 'result',
     'results', 'measurements', 'measurements-prev', 'measurements-next', 'measurements-page',
+    'measurement-capacity', 'measurement-run', 'measurement-remove', 'measurement-confirm',
     'variant-label', 'run-id', 'progress', 'elapsed'];
   const actions = ids.slice(0, 9);
   const nodes = {};
@@ -33,7 +34,8 @@ function harness(initialState, saved, metricData) {
         ['variant', 'rows', 'fault', 'batch'].concat(actions);
       const result = selected.map(id => nodes[id]);
       if (selector.indexOf('#measurement-pages button') >= 0) {
-        result.push(nodes['measurements-prev'], nodes['measurements-next']);
+        result.push(nodes['measurements-prev'], nodes['measurements-next'],
+          nodes['measurement-run'], nodes['measurement-remove']);
       }
       return result;
     },
@@ -42,7 +44,11 @@ function harness(initialState, saved, metricData) {
   function element(id, tag) {
     return {
       id, tagName: tag || 'BUTTON', children: [], disabled: false, textContent: '', className: '',
-      appendChild(child) { this.children.push(child); return child; },
+      appendChild(child) {
+        this.children.push(child);
+        if (this.tagName === 'SELECT' && this.selectedIndex < 0) this.selectedIndex = 0;
+        return child;
+      },
       insertBefore(child) { this.children.unshift(child); },
       removeChild(child) { this.children.splice(this.children.indexOf(child), 1); },
       get firstChild() { return this.children[0]; },
@@ -55,7 +61,7 @@ function harness(initialState, saved, metricData) {
       click() { if (!this.disabled && this.onclick) { this.focus(); this.onclick(); } }
     };
   }
-  ids.forEach(id => { nodes[id] = element(id, ['variant', 'rows', 'fault', 'batch'].includes(id) ? 'SELECT' : 'BUTTON'); });
+  ids.forEach(id => { nodes[id] = element(id, ['variant', 'rows', 'fault', 'batch', 'measurement-run'].includes(id) ? 'SELECT' : 'BUTTON'); });
   function select(id, choices) {
     const node = nodes[id];
     node.options = choices.map(value => ({ value }));
@@ -72,6 +78,17 @@ function harness(initialState, saved, metricData) {
   select('fault', ['', 'cleanup', 'cleanupAfterDelete']);
   select('batch', ['50', '100', '250']);
   nodes.batch.value = '100';
+  Object.defineProperty(nodes['measurement-run'], 'options', {
+    get() { return this.children; }
+  });
+  nodes['measurement-run'].selectedIndex = -1;
+  Object.defineProperty(nodes['measurement-run'], 'value', {
+    get() {
+      const option = this.options[this.selectedIndex];
+      return option ? option.value : '';
+    },
+    set(value) { this.selectedIndex = this.options.findIndex(item => item.value === value); }
+  });
   const storage = {
     inspect(callback) {
       if (state.inspectError) { callback(state.inspectError); return; }
@@ -183,6 +200,13 @@ function harness(initialState, saved, metricData) {
       listeners.keydown({ keyCode: code, preventDefault() {}, stopPropagation() {} });
       while (timers.length) timers.shift()();
       if (listeners.keyup) listeners.keyup({ keyCode: code });
+    },
+    deferKey(code) {
+      listeners.keydown({ keyCode: code, preventDefault() {}, stopPropagation() {} });
+      if (listeners.keyup) listeners.keyup({ keyCode: code });
+    },
+    flushTimers() {
+      while (timers.length) timers.shift()();
     }
   };
 }
@@ -196,6 +220,124 @@ function metricBuckets(h) {
   return h.state.metricData && h.state.metricData.runs ?
     h.state.metricData.runs.reduce((all, run) => all.concat(run.buckets), []) : [];
 }
+
+test('remote confirmation frees one of eight runs and allows a ninth without changing the others', () => {
+  const data = {};
+  const seeded = Metrics.createMetrics({
+    getItem(key) { return data[key] || null; },
+    setItem(key, value) { data[key] = value; }
+  });
+  for (let i = 1; i <= 8; i++) seeded.record({
+    runId: 'old-' + i, variant: 'A', phase: 'write', path: 'input', durationMs: i
+  });
+  const original = JSON.parse(data['phase-6c2-metrics-v1']);
+  const h = harness(active(), null, original);
+  h.nodes['status-button'].click();
+  assert.match(h.nodes['measurement-capacity'].textContent, /0 \/ 8/);
+  h.nodes.measure.click();
+  assert.match(h.nodes.result.textContent, /Messspeicher voll/);
+  h.nodes['measurement-run'].value = 'old-3';
+  h.nodes['measurement-run'].onchange();
+  h.key(13);
+  h.nodes['measurement-remove'].click();
+  assert.match(h.nodes['measurement-confirm'].textContent, /old-3/);
+  h.key(10009);
+  assert.equal(h.state.metricData.runs.length, 8);
+  h.key(13);
+  h.nodes['measurement-remove'].click();
+  h.key(13);
+  h.nodes['measurement-remove'].click();
+  assert.match(h.nodes['measurement-capacity'].textContent, /1 \/ 8/);
+  assert(!h.state.metricData.runs.some(run => run.runId === 'old-3'));
+  h.key(40);
+  h.nodes.measure.click();
+  assert.equal(h.state.metricData.runs.length, 8);
+  for (const run of original.runs.filter(run => run.runId !== 'old-3')) {
+    assert.deepEqual(h.state.metricData.runs.find(item => item.runId === run.runId), run);
+  }
+  const reopened = harness(active(), null, h.state.metricData);
+  reopened.nodes['status-button'].click();
+  assert.match(reopened.nodes['measurement-capacity'].textContent, /0 \/ 8/);
+  assert.equal(reopened.state.metricData.runs.length, 8);
+});
+
+test('a pending idle input cannot recreate a removed idle run', () => {
+  const h = harness(active());
+  h.nodes['status-button'].click();
+  h.key(65);
+  const idleId = h.state.metricData.runs[0].runId;
+  h.nodes['status-button'].focus();
+  h.deferKey(65);
+  h.nodes['measurement-run'].value = idleId;
+  h.nodes['measurement-remove'].click();
+  h.nodes['measurement-remove'].click();
+  assert.equal(h.state.metricData.runs.length, 0, h.nodes['measurement-confirm'].textContent);
+  h.flushTimers();
+  h.nodes['status-button'].focus();
+  h.key(65);
+  assert(!h.state.metricData.runs.some(run => run.runId === idleId));
+});
+
+test('metric removal commit failure reloads and preserves the selected run for retry', () => {
+  const data = {};
+  const seeded = Metrics.createMetrics({
+    getItem(key) { return data[key] || null; },
+    setItem(key, value) { data[key] = value; }
+  });
+  seeded.record({ runId: 'old-1', variant: 'A', phase: 'write', path: 'input', durationMs: 1 });
+  const h = harness(active(), null, JSON.parse(data['phase-6c2-metrics-v1']));
+  h.nodes['status-button'].click();
+  h.state.saveError = Object.assign(new Error('abort'), { code: 'IDB_TRANSACTION_ABORTED' });
+  h.nodes['measurement-remove'].click();
+  h.nodes['measurement-remove'].click();
+  assert.match(h.nodes['measurement-confirm'].textContent, /fehlgeschlagen oder unklar/);
+  assert.equal(h.state.metricData.runs.length, 1);
+  h.state.saveError = null;
+  h.nodes['measurement-remove'].click();
+  h.nodes['measurement-remove'].click();
+  assert.equal(h.state.metricData.runs.length, 0);
+});
+
+test('failed reload after removal can be retried through status', () => {
+  const data = {};
+  const seeded = Metrics.createMetrics({
+    getItem(key) { return data[key] || null; },
+    setItem(key, value) { data[key] = value; }
+  });
+  seeded.record({ runId: 'old-1', variant: 'A', phase: 'write', path: 'input', durationMs: 1 });
+  const h = harness(active(), null, JSON.parse(data['phase-6c2-metrics-v1']));
+  h.nodes['status-button'].click();
+  h.state.saveError = Object.assign(new Error('abort'), { code: 'IDB_TRANSACTION_ABORTED' });
+  h.state.readError = Object.assign(new Error('read'), { code: 'READ_ERROR' });
+  h.nodes['measurement-remove'].click();
+  h.nodes['measurement-remove'].click();
+  assert.match(h.nodes['measurement-capacity'].textContent, /nicht verfügbar/);
+  assert.equal(h.state.metricData.runs.length, 1);
+  h.state.saveError = null;
+  h.state.readError = null;
+  h.nodes['status-button'].click();
+  assert.match(h.nodes['measurement-capacity'].textContent, /7 \/ 8/);
+  assert.equal(h.nodes['measurement-remove'].disabled, false);
+});
+
+test('full metric storage does not block the restart recovery path', () => {
+  const data = {};
+  const seeded = Metrics.createMetrics({
+    getItem(key) { return data[key] || null; },
+    setItem(key, value) { data[key] = value; }
+  });
+  for (let i = 1; i <= 8; i++) seeded.record({
+    runId: 'old-' + i, variant: 'A', phase: 'write', path: 'input', durationMs: i
+  });
+  const existing = JSON.parse(data['phase-6c2-metrics-v1']);
+  const recovery = Object.assign(active(), { locked: true });
+  const h = harness(recovery, null, existing);
+  h.nodes['status-button'].click();
+  h.nodes.restart.click();
+  assert.equal(h.state.restartCalls, 1);
+  assert.match(h.nodes.result.textContent, /Wiederherstellung ohne Messwertspeicherung/);
+  assert.deepEqual(h.state.metricData, existing);
+});
 
 test('status reads without saving, preserves samples and never duplicates them', () => {
   const saved = [{ name: 'A · 30 · Öffnen', value: 7, outcome: null }];
@@ -222,7 +364,7 @@ test('read errors never overwrite stored samples', () => {
 test('real app UI retains 110 idle samples after reload instead of dropping them at 100', () => {
   const first = harness(active());
   first.nodes['status-button'].click();
-  for (let i = 0; i < 110; i++) first.key(40);
+  for (let i = 0; i < 110; i++) first.key(65);
   assert.match(first.text('measurements'), /110/);
   const saved = first.state.metricData;
   assert(saved);

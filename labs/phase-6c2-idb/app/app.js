@@ -13,6 +13,13 @@
   var measurementPageSize = 8;
   var measurementRows = [];
   var measurementErrors = 0;
+  var metricCapacity = null;
+  var metricConfirm = null;
+  var metricRemoving = false;
+  var metricEpoch = 0;
+  var metricStarting = false;
+  var metricSuppressed = false;
+  var metricStorageError = false;
   var currentRun = 0;
   var runCount = 0;
   var currentRunId = '';
@@ -53,6 +60,10 @@
 
   function setBusy(value) {
     running = value;
+    if (value) clearMetricConfirmation();
+    byId('measurement-run').disabled = value || metricRemoving || !metricCapacity ||
+      !metricCapacity.runIds.length;
+    byId('measurement-remove').disabled = byId('measurement-run').disabled;
     byId('variant').disabled = value;
     byId('rows').disabled = value;
     byId('fault').disabled = value;
@@ -160,8 +171,35 @@
     });
   }
 
-  function execute(label, action) {
-    if (running) return;
+  function execute(label, action, recovery) {
+    if (running || metricRemoving || metricStarting) return;
+    metricStarting = true;
+    metricEpoch += 1;
+    metrics.getCapacity(function (capacityError, capacity) {
+      metricStarting = false;
+      if (capacityError || !capacity.free) {
+        if (recovery) {
+          metricSuppressed = true;
+          executeReady(label, action);
+          return;
+        }
+        byId('result').textContent = capacityError ?
+          'Messplätze nicht verfügbar: ' + safeMessage(capacityError) :
+          'Messspeicher voll. Bitte einen abgeschlossenen Messlauf entfernen.';
+        byId('result').className = 'error';
+        if (!capacityError) {
+          updateCapacity(capacity);
+          byId('measurement-run').focus();
+        }
+        return;
+      }
+      updateCapacity(capacity);
+      metricSuppressed = false;
+      executeReady(label, action);
+    });
+  }
+
+  function executeReady(label, action) {
     clearCleanup();
     writeWindow = { start: null, end: null };
     var context = measurementContext();
@@ -217,9 +255,14 @@
             }
           }
           byId('result').textContent = actionMessage + quotaMessage + ' ' + inventoryMessage +
+            (metricSuppressed ? ' Wiederherstellung ohne Messwertspeicherung (Messspeicher voll oder nicht verfügbar).' : '') +
             (saveError ? ' Messwerte nicht gesichert: ' + safeMessage(saveError) + '.' : '');
           byId('result').className = error || inspectError || saveError ? 'error' : '';
+          currentRunId = '';
+          metricSuppressed = false;
+          metricEpoch += 1;
           setBusy(false);
+          refreshCapacity();
           var focusTarget = byId(preferredFocus);
           if (!focusTarget || focusTarget.disabled) focusTarget = byId('status-button');
           if (focusTarget) focusTarget.focus();
@@ -258,6 +301,7 @@
   }
 
   function addMeasurement(name, value) {
+    if (metricSuppressed) return;
     var outcome = arguments.length > 2 ? arguments[2] : null;
     var overlap = arguments.length > 3 ? arguments[3] : null;
     var match = /^([AB]) · (\d+) · Batch (\d+) · (.*)$/.exec(name);
@@ -278,6 +322,7 @@
     }, function (error) {
       if (error) measurementErrors += 1;
       showMeasurements();
+      refreshCapacity();
     });
     if (overlap) {
       metrics.record({
@@ -297,6 +342,7 @@
         byId('measurements').textContent = 'Messwertansicht nicht verfügbar: ' + safeMessage(error);
         return;
       }
+
       var i, table, row, cell, labels, values, start, end, pageCount;
       measurementRows = summaries || [];
       pageCount = Math.max(1, Math.ceil(measurementRows.length / measurementPageSize));
@@ -338,7 +384,96 @@
     });
   }
 
+  function clearMetricConfirmation() {
+    metricConfirm = null;
+    byId('measurement-remove').textContent = 'Messlauf entfernen';
+    byId('measurement-confirm').textContent = '';
+  }
+
+  function updateCapacity(capacity) {
+    metricCapacity = capacity;
+    var select = byId('measurement-run');
+    var selected = select.value;
+    while (select.firstChild) select.removeChild(select.firstChild);
+    var i, option;
+    for (i = 0; i < capacity.runIds.length; i += 1) {
+      option = document.createElement('option');
+      option.value = capacity.runIds[i];
+      option.textContent = capacity.runIds[i];
+      select.appendChild(option);
+    }
+    if (capacity.runIds.indexOf(selected) >= 0) select.value = selected;
+    select.disabled = metricRemoving || running || !capacity.runIds.length;
+    byId('measurement-remove').disabled = select.disabled;
+    byId('measurement-capacity').textContent =
+      'Freie Messplätze: ' + capacity.free + ' / ' + capacity.limit;
+  }
+
+  function refreshCapacity() {
+    metrics.getCapacity(function (error, capacity) {
+      if (error) {
+        metricCapacity = null;
+        metricStorageError = true;
+        byId('measurement-capacity').textContent = 'Messplätze nicht verfügbar';
+        return;
+      }
+      metricStorageError = false;
+      updateCapacity(capacity);
+    });
+  }
+
+  byId('measurement-run').onchange = clearMetricConfirmation;
+  byId('measurement-remove').onblur = clearMetricConfirmation;
+  byId('measurement-remove').onclick = function () {
+    var id = byId('measurement-run').value;
+    if (running || metricStarting || metricRemoving || !id) return;
+    if (metricConfirm !== id) {
+      metricConfirm = id;
+      byId('measurement-remove').textContent = 'Erneut OK · Messlauf entfernen';
+      byId('measurement-confirm').textContent = 'Messlauf ' + id + ' entfernen? Zurück bricht ab.';
+      return;
+    }
+    metricRemoving = true;
+    metricEpoch += 1;
+    if (id === idleRunId) idleRunId = '';
+    clearMetricConfirmation();
+    byId('measurement-remove').disabled = true;
+    byId('measurement-run').disabled = true;
+    metrics.getCapacity(function (error, capacity) {
+      if (error || running || capacity.runIds.indexOf(id) < 0 ||
+          byId('measurement-run').value !== id) {
+        metricRemoving = false;
+        if (!error) updateCapacity(capacity);
+        byId('measurement-confirm').textContent = 'Messlauf nicht entfernt.';
+        return;
+      }
+      metrics.clearRun(id, function (clearError, removed) {
+        if (clearError) {
+          metrics.reload(function (reloadError) {
+            metricRemoving = false;
+            byId('measurement-confirm').textContent =
+              'Freigabe fehlgeschlagen oder unklar; Bestand erneut prüfen.';
+            if (!reloadError) { refreshCapacity(); showMeasurements(); }
+            else {
+              metricStorageError = true;
+              metricCapacity = null;
+              byId('measurement-capacity').textContent =
+                'Messplätze nicht verfügbar. Bestand prüfen für erneuten Versuch.';
+            }
+          });
+          return;
+        }
+        metricRemoving = false;
+        byId('measurement-confirm').textContent = removed ?
+          'Messlauf ' + id + ' entfernt.' : 'Messlauf nicht gefunden.';
+        refreshCapacity();
+        showMeasurements();
+      });
+    });
+  };
+
   function loadMeasurements(callback) {
+    refreshCapacity();
     if (measurementsLoaded) {
       showMeasurements();
       if (callback) callback(null);
@@ -383,11 +518,11 @@
     });
   }
 
-  function resetEngineAction(name, fn) {
+  function resetEngineAction(name, fn, recovery) {
     execute(name, function (activeEngine, callback) {
       var value = settings();
       fn(activeEngine, value, callback);
-    });
+    }, recovery);
   }
 
   byId('measurements-prev').onclick = function () {
@@ -406,7 +541,12 @@
   byId('status-button').onclick = function () {
     clearCleanup();
     refreshStatus(function (error) {
-      if (!error) loadMeasurements();
+      if (!error && metricStorageError) {
+        metrics.reload(function (reloadError) {
+          if (!reloadError) loadMeasurements();
+          else byId('measurement-capacity').textContent = 'Messplätze nicht verfügbar';
+        });
+      } else if (!error) loadMeasurements();
     });
   };
   byId('variant').onchange = function () {
@@ -432,7 +572,7 @@
   byId('restart').onclick = function () {
     resetEngineAction('Neustartnachweis', function (activeEngine, value, callback) {
       activeEngine.verifyRestart(callback);
-    });
+    }, true);
   };
   byId('retire').onclick = function () {
     resetEngineAction('Variante stilllegen', function (activeEngine, value, callback) {
@@ -459,7 +599,7 @@
     clearCleanup();
     resetEngineAction('Bestätigte Bereinigung', function (activeEngine, value, callback) {
       activeEngine.cleanup(true, callback, target);
-    });
+    }, true);
   };
   byId('cleanup').onblur = clearCleanup;
   byId('rows').onchange = clearCleanup;
@@ -478,6 +618,7 @@
   };
 
   document.addEventListener('keydown', function (event) {
+    var inputFocus = document.activeElement && document.activeElement.id;
     if (event.keyCode === 13 || event.key === 'Enter') {
       if (okHeld || event.repeat === true) {
         event.preventDefault();
@@ -493,6 +634,12 @@
       if (event.repeat === true) return;
     }
     if (event.keyCode === 10009 || event.key === 'Escape' || event.key === 'Backspace') {
+      if (metricConfirm) {
+        clearMetricConfirmation();
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
       if (confirmCleanup) {
         clearCleanup();
         byId('result').textContent = 'Bereinigung nicht bestätigt.';
@@ -510,7 +657,7 @@
         event.preventDefault();
         return;
       }
-      var controls = document.querySelectorAll('#variant, #rows, #fault, #batch, #actions button, #measurement-pages button');
+      var controls = document.querySelectorAll('#variant, #rows, #fault, #batch, #actions button, #measurement-pages button, #measurement-run');
       var enabled = [], i, current = -1, direction = (event.keyCode === 37 || event.keyCode === 38) ? -1 : 1;
       for (i = 0; i < controls.length; i += 1) if (!controls[i].disabled) enabled.push(controls[i]);
       for (i = 0; i < enabled.length; i += 1) if (enabled[i] === document.activeElement) current = i;
@@ -520,10 +667,19 @@
       }
     }
     if (event.keyCode === 10009) return;
+    if (inputFocus === 'measurement-run' || inputFocus === 'measurement-remove' ||
+        inputFocus === 'measurements-prev' || inputFocus === 'measurements-next') return;
+    if (document.activeElement && (document.activeElement.id === 'measurement-run' ||
+        document.activeElement.id === 'measurement-remove' ||
+        document.activeElement.id === 'measurements-prev' ||
+        document.activeElement.id === 'measurements-next')) return;
+    if (!running && (!idleRunId || !metricCapacity || metricCapacity.free <= 1)) return;
     var began = new Date().getTime();
+    var capturedEpoch = metricEpoch;
     var phase = writeActive ? 'während Schreiben' : running ? 'während Prüfung/Wechsel' : 'Leerlauf';
     var sampleName = measurementName('Eingabeverzögerung · ' + phase);
     window.setTimeout(function () {
+      if (capturedEpoch !== metricEpoch || metricRemoving) return;
       var delay = new Date().getTime() - began;
       var overlap = writeActive && writeWindow.start !== null ? {
         writeStart: writeWindow.start,
@@ -545,4 +701,5 @@
 
   window.addEventListener('beforeunload', storage.closeAll, false);
   byId('status').textContent = 'UNVOLLSTÄNDIG · nicht für TV-Versuche freigegeben';
+  window.setTimeout(refreshCapacity, 0);
 }());
