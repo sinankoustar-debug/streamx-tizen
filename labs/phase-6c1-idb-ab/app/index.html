@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Phase 6C.1 · IDB Wechsel-Labor</title>
+  <link rel="stylesheet" href="lab.css">
+</head>
+<body>
+  <main>
+    <h1>Phase 6C.1 · Katalogwechsel-Labor</h1>
+    <p class="notice">Isolierte Offline-Test-App · synthetische Daten · keine StreamX-Daten</p>
+    <section class="summary" aria-live="polite">
+      <p>Variante: <strong id="variant-label">A · zwei Generationen / eine Datenbank</strong></p>
+      <p>Lauf-ID: <strong id="run-id">—</strong>　Status: <strong id="status">Bereit</strong></p>
+      <p>Fortschritt: <strong id="progress">—</strong>　Laufzeit: <strong id="elapsed">0 ms</strong></p>
+      <p>Speichergrenze: <strong>384 MiB logische Daten-/Index-/Metadaten-Schätzung</strong> · maximale Aktionszeit: <strong>15 min</strong></p>
+    </section>
+    <section class="settings" aria-label="Versuchseinstellungen">
+      <label for="variant">Variante</label>
+      <select id="variant">
+        <option value="A">A · zwei Generationen / eine Datenbank</option>
+        <option value="B">B · zwei benannte Katalogdatenbanken</option>
+      </select>
+      <label for="rows">Datensätze je Gesamtkatalog</label>
+      <select id="rows">
+        <option value="30">30</option>
+        <option value="60">60</option>
+        <option value="120">120</option>
+        <option value="240">240</option>
+        <option value="50000" selected>50.000 · Standard / Maximum je Katalog</option>
+      </select>
+      <label for="fault">Fehlersimulation</label>
+      <select id="fault">
+        <option value="">Keine</option>
+        <option value="quota">Simulierte Quota</option>
+        <option value="write">Schreiben</option>
+        <option value="verify">Validierung</option>
+        <option value="beforePublish">Vor Veröffentlichung</option>
+        <option value="afterPublish">Nach Veröffentlichung / unklar</option>
+        <option value="cleanup">Bereinigung</option>
+        <option value="cleanupAfterDelete">Nach logischer Löschung / unklar</option>
+      </select>
+    </section>
+    <nav id="actions" aria-label="Laboraktionen">
+      <button id="status-button" type="button">Bestand prüfen</button>
+      <button id="initialize" type="button">1 · Ersten Gesamtkatalog schreiben</button>
+      <button id="exchange" type="button">2 · Vollständigen Katalog wechseln</button>
+      <button id="checkpoint" type="button">3 · Neustart-Prüfpunkt speichern</button>
+      <button id="restart" type="button">4 · Neustart und Vollbestand prüfen</button>
+      <button id="retire" type="button">5 · Variante nach Neustart stilllegen</button>
+      <button id="cleanup" type="button">6 · Inaktiven Bestand bereinigen</button>
+      <button id="measure" type="button">Gepaarte Zugriffspfade messen</button>
+      <button id="cancel" type="button" disabled>Abbrechen</button>
+    </nav>
+    <p id="focus-help">Fernbedienung: Pfeile bewegen den Fokus, OK/Enter wählt, Zurück/Escape hebt die Bereinigungsbestätigung auf.</p>
+    <section>
+      <h2>Ergebnisübersicht</h2>
+      <div id="result" role="status" aria-live="polite">Noch kein Testlauf. Start und Löschung erfolgen ausschließlich manuell.</div>
+      <ol id="results" aria-label="Laufprotokoll"></ol>
+    </section>
+    <section>
+      <h2>Messwerte</h2>
+      <p id="measurement-note">Hostmessungen und TV-Messungen sind nicht austauschbar. Zugriffspfade während des Schreibens: offen (nicht gemessen). Für A/B beide Varianten mit gleicher Stufe und Reihenfolge A/B sowie B/A getrennt durchlaufen.</p>
+      <div id="measurements" aria-live="polite">Noch keine Messung.</div>
+    </section>
+  </main>
+  <script src="core.js"></script>
+  <script src="storage.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

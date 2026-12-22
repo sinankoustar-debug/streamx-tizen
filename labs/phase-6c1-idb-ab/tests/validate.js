@@ -1,0 +1,60 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const root = path.resolve(__dirname, '..');
+let acorn;
+try {
+  acorn = require('internal/deps/acorn/acorn/dist/acorn');
+} catch (error) {
+  throw new Error('Node internal ES5 parser unavailable; run with --expose-internals.');
+}
+
+const appFiles = ['app.js', 'core.js', 'storage.js'];
+for (const name of appFiles) {
+  const source = fs.readFileSync(path.join(root, 'app', name), 'utf8');
+  acorn.parse(source, { ecmaVersion: 5 });
+  process.stdout.write('ES5 PASS app/' + name + '\n');
+}
+
+const config = fs.readFileSync(path.join(root, 'app/config.xml'), 'utf8');
+const html = fs.readFileSync(path.join(root, 'app/index.html'), 'utf8');
+const storage = fs.readFileSync(path.join(root, 'app/storage.js'), 'utf8');
+const core = fs.readFileSync(path.join(root, 'app/core.js'), 'utf8');
+assert.match(config, /id="http:\/\/streamx-lab\.invalid\/phase-6c1-idb-ab\/widget"/);
+assert.match(config, /id="Sx6C1ABLab\.Main" package="Sx6C1ABLab" required_version="4\.0"/);
+assert.match(config, /<tizen:profile name="tv-samsung"\/>/);
+assert.doesNotMatch(config, /<tizen:privilege/);
+assert.doesNotMatch(config, /<access\b/);
+assert.doesNotMatch(storage, /(?:indexedDB|root\.indexedDB)\.databases\s*\(/);
+assert.doesNotMatch(storage, /deleteDatabase|localStorage|XMLHttpRequest|fetch\s*\(/);
+assert.match(storage, /byType/);
+assert.match(storage, /byGroup/);
+assert.match(storage, /byIdentity/);
+assert.match(storage, /byGroupOrder/);
+assert.match(core, /defaultRows:\s*50000/);
+assert.match(core, /maxRows:\s*50000/);
+assert.match(core, /batchRows:\s*100/);
+assert.match(core, /maxLogicalBytes:\s*402653184/);
+assert.match(core, /controlReserveBytes:\s*32768/);
+assert.match(core, /maxRunMs:\s*900000/);
+assert.match(storage, /function scanPages/);
+assert.match(storage, /pageSize = 500/);
+assert.match(storage, /function deletePages/);
+assert.match(storage, /RECOVERY_MARKER_CHANGED/);
+assert.match(html, /value="50000" selected/);
+assert.deepEqual(
+  [...html.matchAll(/<option value="(\d+)"/g)].map(match => Number(match[1])),
+  [30, 60, 120, 240, 50000]
+);
+assert.deepEqual(
+  [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(match => match[1]).sort(),
+  ['app.js', 'core.js', 'lab.css', 'storage.js']
+);
+const packaged = fs.readdirSync(path.join(root, 'app')).sort();
+assert.deepEqual(packaged, ['app.js', 'config.xml', 'core.js', 'index.html', 'lab.css', 'storage.js']);
+assert.equal(fs.existsSync(path.join(root, 'app/tests')), false);
+assert.equal(fs.existsSync(path.join(root, 'app/README.md')), false);
+const release = require('../../../scripts/prepare-release');
+assert.equal(release.PUBLIC.some(file => file.startsWith('labs/')), false);
+process.stdout.write('ISOLATION PASS app allowlist, Tizen manifest, no network/privileges, release excludes labs\n');
