@@ -192,6 +192,7 @@ function harness(initialState, saved, metricData) {
   };
   const window = {
     Phase6C2Storage: storage, Phase6C2Core: core, Phase6C2Metrics: Metrics,
+    performance: { now() { return state.clock; } },
     setTimeout(fn, delay) { if (delay === 0) timers.push(fn); return timers.length; },
     clearTimeout() {}, addEventListener() {}
   };
@@ -305,6 +306,140 @@ test('exchange distinguishes absent timebase, no evidence and incomplete read fa
   reopened.nodes['status-button'].click();
   assert(reopened.state.metricData.runs.some(item => item.runId === run.runId));
   assert(reopened.text('measurements').includes(run.runId));
+});
+
+test('exchange input uses monotonic timer intervals and persists them under the fixed run', () => {
+  const h = harness(active());
+  h.nodes['status-button'].click();
+  let finish, options;
+  h.state.exchangeCallback = (value, callback) => { options = value; finish = callback; };
+  h.nodes.exchange.click();
+  options.onProgress('write', 1, 30);
+  h.state.clock = 10;
+  h.deferKey(65);
+  h.state.clock = 30;
+  h.flushTimers();
+  options.onWriteBatch({ kind: 'entries', outcome: 'complete', first: 15, finished: 20 });
+  options.onProgress('verify', 1, 30);
+  h.state.clock = 40;
+  h.deferKey(65);
+  h.state.clock = 45;
+  h.flushTimers();
+  finish(null, { phase: 'published' });
+  const run = h.state.metricData.runs.find(item => item.runId.startsWith('L-'));
+  const overlap = run.buckets.find(bucket => bucket.path === 'Ereignisschleife · Wechsel · Zeitüberschneidung');
+  assert.equal(overlap.phase, 'write');
+  assert.deepEqual(overlap.samples, [20]);
+  assert(run.buckets.some(bucket => bucket.path.includes('Prüfung ohne Überschneidung') && bucket.phase === 'other'));
+  assert(!run.buckets.some(bucket => bucket.path.includes('overlap-candidate')));
+  const reopened = harness(active(), null, JSON.parse(JSON.stringify(h.state.metricData)));
+  reopened.nodes['status-button'].click();
+  assert.deepEqual(reopened.state.metricData.runs.find(item => item.runId === run.runId), run);
+});
+
+test('input missing clock, no input, aborted runs and late timers remain isolated', () => {
+  const h = harness(active());
+  h.nodes['status-button'].click();
+  let finish;
+  h.state.exchangeCallback = (options, callback) => {
+    options.onWriteBatch({ kind: 'entries', outcome: 'complete', first: 1, finished: 10 });
+    finish = callback;
+  };
+  h.nodes.exchange.click();
+  h.key(65);
+  finish(null, { phase: 'published' });
+  assert(metricBuckets(h).some(bucket => bucket.path.includes('Ereignisschleife') &&
+    bucket.path.includes('Zeitbasis fehlt') && bucket.missing));
+  h.nodes.exchange.click();
+  finish(null, { phase: 'published' });
+  assert(metricBuckets(h).some(bucket => bucket.path.includes('keine Eingabe') && bucket.missing));
+  h.nodes.exchange.click();
+  h.state.clock = 2;
+  h.deferKey(65);
+  h.nodes.cancel.click();
+  finish({ code: 'LAB_CANCELLED' });
+  const saved = JSON.stringify(h.state.metricData);
+  h.state.clock = 9;
+  h.flushTimers();
+  assert.equal(JSON.stringify(h.state.metricData), saved);
+});
+
+test('unfinished input timer is retained as missing for its own completed run', () => {
+  const h = harness(active());
+  h.nodes['status-button'].click();
+  let finish;
+  h.state.exchangeCallback = (options, callback) => { finish = callback; };
+  h.nodes.exchange.click();
+  h.state.clock = 10;
+  h.deferKey(65);
+  finish(null, { phase: 'published' });
+  assert(metricBuckets(h).some(bucket => bucket.path.includes('Timer ausstehend') && bucket.missing === 1));
+  const before = JSON.stringify(h.state.metricData);
+  h.state.clock = 20;
+  h.flushTimers();
+  assert.equal(JSON.stringify(h.state.metricData), before);
+});
+
+test('zero duration and touching read intervals are not overlaps', () => {
+  const h = harness(active());
+  h.nodes['status-button'].click();
+  h.state.measureCallback = callback => callback(null, [
+    { name: 'Öffnen', ms: 1, requested: 11, first: null, finished: 12 },
+    { name: 'Erste Liste', ms: 0, requested: 15, first: 15, finished: 15 },
+    { name: 'Gruppe', ms: 5, requested: 20, first: 20, finished: 25 },
+    { name: 'Seite', ms: 5, requested: 10, first: 10, finished: 15 }
+  ]);
+  h.state.exchangeCallback = (options, callback) => {
+    options.onWriteBatch({ kind: 'entries', outcome: 'complete', first: 10, finished: 20 });
+    options.onWriteBatch({ kind: 'entries', outcome: 'abort', first: 21, finished: 24 });
+    callback(null, { phase: 'published' });
+  };
+  h.nodes.exchange.click();
+  const buckets = metricBuckets(h);
+  assert(buckets.some(bucket => bucket.path === 'Öffnen · offen' && bucket.samples[0] === 1));
+  assert(buckets.some(bucket => bucket.path === 'Erste Liste · kein Nachweis'));
+  assert(buckets.some(bucket => bucket.path === 'Gruppe · kein Nachweis'));
+  assert(buckets.some(bucket => bucket.path === 'Seite · Zeitüberschneidung'));
+  assert(!buckets.some(bucket => /Erste Liste.*Zeitüberschneidung|Gruppe.*Zeitüberschneidung/.test(bucket.path)));
+});
+
+test('zero duration and touching input intervals are not overlaps', () => {
+  const h = harness(active());
+  h.nodes['status-button'].click();
+  let finish, options;
+  h.state.exchangeCallback = (value, callback) => { options = value; finish = callback; };
+  h.nodes.exchange.click();
+  options.onProgress('write', 1, 30);
+  h.state.clock = 15;
+  h.key(65);
+  h.state.clock = 20;
+  h.deferKey(65);
+  h.state.clock = 25;
+  h.flushTimers();
+  options.onWriteBatch({ kind: 'entries', outcome: 'complete', first: 10, finished: 20 });
+  options.onWriteBatch({ kind: 'entries', outcome: 'abort', first: 21, finished: 24 });
+  finish(null, { phase: 'published' });
+  const buckets = metricBuckets(h).filter(bucket => bucket.path.includes('Ereignisschleife'));
+  assert.equal(buckets.length, 1);
+  assert(buckets[0].path.includes('kein Nachweis'));
+  assert.deepEqual(buckets[0].samples, [0, 5]);
+});
+
+test('exchange excludes metric management and reports bounded input overflow', () => {
+  const h = harness(active());
+  h.nodes['status-button'].click();
+  let finish;
+  h.state.exchangeCallback = (options, callback) => { finish = callback; };
+  h.nodes.exchange.click();
+  h.nodes['measurement-remove'].focus();
+  h.state.clock = 1;
+  h.key(65);
+  h.nodes['status-button'].focus();
+  for (let i = 0; i < 129; i++) h.key(65);
+  finish(null, { phase: 'published' });
+  const buckets = metricBuckets(h).filter(bucket => bucket.path.includes('Ereignisschleife'));
+  assert(buckets.some(bucket => bucket.path.includes('Puffer voll') && bucket.missing === 1));
+  assert.equal(buckets.reduce((n, bucket) => n + bucket.totalSamples, 0), 128);
 });
 
 test('remote confirmation frees one of eight runs and allows a ninth without changing the others', () => {

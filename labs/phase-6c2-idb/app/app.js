@@ -177,6 +177,7 @@
       },
       onProgress: function (phase, count, total) {
         progress.phase = typeof phase === 'string' && /^[a-z-]+$/.test(phase) ? phase : '';
+        if (probe && !probe.closed) probe.phase = progress.phase;
         writeActive = phase === 'write';
         if (phase === 'write') {
           if (writeWindow.start === null) writeWindow.start = new Date().getTime();
@@ -228,7 +229,8 @@
     var progress = { phase: '' };
     var probe = label === 'Vollständiger Katalogwechsel' && lastState && lastState.active ?
       { db: lastState.active.db, id: lastState.active.id, rows: lastState.rows,
-        batches: [], samples: [], started: false, done: false, closed: false } : null;
+        batches: [], samples: [], inputs: [], inputsDropped: 0,
+        started: false, done: false, closed: false } : null;
     activeProbe = probe;
     engine = makeEngine(context, progress, probe);
     preferredFocus = document.activeElement && document.activeElement.id || 'status-button';
@@ -322,6 +324,18 @@
     return !!a && !!b && a.id === b.id && a.db === b.db && a.cycle === b.cycle;
   }
 
+  function monotoneNow() {
+    if (!window.performance || typeof window.performance.now !== 'function') return null;
+    try {
+      var value = window.performance.now();
+      return typeof value === 'number' && isFinite(value) ? value : null;
+    } catch (ignore) { return null; }
+  }
+
+  function positiveIntersection(a, b, c, d) {
+    return Math.max(a, c) < Math.min(b, d);
+  }
+
   function finishExchangeProbe(probe, context, actionError) {
     var names = ['Öffnen', 'Erste Liste', 'Gruppe', 'Seite', 'Indexsuche', 'Nachbarsender'];
     var i, j, sample, batch, label, overlap, waiting, valid, writeClock, missingWriteClock;
@@ -351,7 +365,7 @@
               continue;
             }
             writeClock = true;
-            if (sample.first < batch.finished && batch.first < sample.finished) overlap = true;
+            if (positiveIntersection(sample.first, sample.finished, batch.first, batch.finished)) overlap = true;
             if (sample.requested < batch.finished && sample.first >= batch.finished &&
                 sample.finished >= batch.finished) waiting = true;
           }
@@ -362,6 +376,51 @@
       addMeasurement(measurementName(names[i] + ' · während Schreiben · ' + label, context),
         sample && sample.ms, !sample ? (probe.failed || actionError ? 'error' : 'missing') : null,
         null, probe.runId);
+    }
+    finishInputProbe(probe, context, actionError);
+  }
+
+  function finishInputProbe(probe, context, actionError) {
+    var inputs = probe.inputs, i, j, input, batch, label, overlap, clockMissing;
+    if (!inputs.length) {
+      addMeasurement(measurementName('Ereignisschleife · Wechsel · keine Eingabe', context),
+        null, 'missing', null, probe.runId);
+      return;
+    }
+    for (i = 0; i < inputs.length; i += 1) {
+      input = inputs[i];
+      label = 'offen';
+      if (!probe.cancelled && !actionError) {
+        if (!input.done) label = 'Timer ausstehend';
+        else if (input.start === null || input.end === null ||
+            input.start > input.end) label = 'Zeitbasis fehlt';
+        else if (!probe.truncated) {
+          overlap = false;
+          clockMissing = !probe.batches.length;
+          for (j = 0; j < probe.batches.length; j += 1) {
+            batch = probe.batches[j];
+            if (batch.outcome !== 'complete') continue;
+            if (typeof batch.first !== 'number' || typeof batch.finished !== 'number' ||
+                !isFinite(batch.first) || !isFinite(batch.finished) || batch.first > batch.finished) {
+              clockMissing = true;
+              continue;
+            }
+            if (positiveIntersection(input.start, input.end, batch.first, batch.finished)) overlap = true;
+          }
+          label = overlap ? 'Zeitüberschneidung' : clockMissing ? 'Schreibzeit fehlt' :
+            input.phase === 'verify' ? 'Prüfung ohne Überschneidung' : 'kein Nachweis';
+        }
+      }
+      addMeasurement(measurementName('Ereignisschleife · Wechsel · ' + label +
+        (label === 'Zeitüberschneidung' ? ' · während Schreiben' : ''), context),
+        input.end !== null && input.start !== null && input.end >= input.start ?
+          input.end - input.start : null,
+        input.end === null || input.start === null || input.end < input.start ?
+          'missing' : null, null, probe.runId);
+    }
+    if (probe.inputsDropped) {
+      addMeasurement(measurementName('Ereignisschleife · Wechsel · Puffer voll', context),
+        null, 'missing', null, probe.runId);
     }
   }
 
@@ -690,7 +749,20 @@
     if (engine) engine.cancel();
   };
 
+  function recordExchangeInput(probe, began) {
+    if (probe.closed || probe.cancelled) return;
+    if (probe.inputs.length >= 128) { probe.inputsDropped += 1; return; }
+    var input = { start: began, end: null, done: false, phase: probe.phase };
+    probe.inputs.push(input);
+    window.setTimeout(function () {
+      if (probe.closed || probe.cancelled) return;
+      input.end = monotoneNow();
+      input.done = true;
+    }, 0);
+  }
+
   document.addEventListener('keydown', function (event) {
+    var beganMonotone = activeProbe && !activeProbe.closed ? monotoneNow() : null;
     var inputFocus = document.activeElement && document.activeElement.id;
     if (event.keyCode === 13 || event.key === 'Enter') {
       if (okHeld || event.repeat === true) {
@@ -728,6 +800,7 @@
         select.selectedIndex = (select.selectedIndex + step + select.options.length) % select.options.length;
         if (select.onchange) select.onchange();
         event.preventDefault();
+        if (activeProbe && inputFocus !== 'measurement-run') recordExchangeInput(activeProbe, beganMonotone);
         return;
       }
       var controls = document.querySelectorAll('#variant, #rows, #fault, #batch, #actions button, #measurement-pages button, #measurement-run');
@@ -746,6 +819,10 @@
         document.activeElement.id === 'measurement-remove' ||
         document.activeElement.id === 'measurements-prev' ||
         document.activeElement.id === 'measurements-next')) return;
+    if (activeProbe) {
+      recordExchangeInput(activeProbe, beganMonotone);
+      return;
+    }
     if (!running && (!idleRunId || !metricCapacity || metricCapacity.free <= 1)) return;
     var began = new Date().getTime();
     var capturedEpoch = metricEpoch;

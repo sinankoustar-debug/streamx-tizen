@@ -23,9 +23,7 @@ Produktivcode, Produktivschema, Workflows, Signierung oder Release.
 
 - Die Messlaufverwaltung ist hostseitig getestet, aber noch nicht auf dem
   physischen TV geprüft. Keine Freigabe für TV-Versuche.
-- Die Eingabezeiten kennzeichnen weiterhin nur Kandidatenfenster;
-  Eingabeverzögerung gegenüber echten Transaktionsintervallen ist noch offen.
-  Frühere 6C.1-Werte werden nicht als 6C.2-Ergebnisse ausgegeben.
+- Frühere 6C.1-Werte werden nicht als 6C.2-Ergebnisse ausgegeben.
 - Teilstand Priorität 2: Ein optionaler `onWriteBatch`-Beobachter erhält beim
   Wechsel für Daten-, Metadaten- und Abschlussbatches Anforderungszeitpunkt,
   ersten erfolgreichen Request und Abschlusszustand/-zeitpunkt. Die Zeitbasis
@@ -40,8 +38,14 @@ Produktivcode, Produktivschema, Workflows, Signierung oder Release.
   Schreibbatch-Ereignissen klassifiziert; eine Zeitüberschneidung belegt keine
   physische Parallelität, mögliches Warten belegt keine Ursache. Bei fehlender
   Zeitbasis, unvollständiger Probe oder spätem Callback bleibt die Evidenz offen.
-  Die Ergebnisse werden je Lauf in der vorhandenen Messwertansicht gespeichert;
-  Eingabeverzögerung und separater Messaufwand bleiben offen.
+  Die Ergebnisse werden je Lauf in der vorhandenen Messwertansicht gespeichert.
+  Beim Wechsel wird zusätzlich die Verzögerung vom keydown-Handler bis zum
+  Timer-Callback mit derselben monotonen Uhr erfasst, auf 128 Proben begrenzt
+  und gegen abgeschlossene Schreibfenster verglichen. Dies misst die
+  Ereignisschleife, nicht die gesamte Fernbedienungslatenz. Keine Eingabe,
+  fehlende Uhr, ausstehende Timer und ein voller Puffer werden als fehlende
+  Werte ausgewiesen. Abbruch und späte Timer liefern keinen neuen Laufwert.
+  Separater Messaufwand bleibt offen.
 - Der Quickcheck/Quarantäne-Prototyp wurde entfernt, weil Pointerprüfung und
   Sperre nicht atomar ohne TOCTOU waren. Kein schneller Start- oder
   Quarantäneversprechen bleibt bestehen.
@@ -100,7 +104,7 @@ node scripts/prepare-release.js --check
 python3 -c "import xml.etree.ElementTree as ET; ET.parse('labs/phase-6c2-idb/app/config.xml')"
 ```
 
-Ergebnisse dieses Stands: **69/69 Node-Tests bestanden** und ES5-/
+Ergebnisse dieses Stands: **75/75 Node-Tests bestanden** und ES5-/
 Isolationsvalidator bestanden (Node 24.22.1); Release-Allowlist und
 Manifest-XML bestanden. Ein manueller Chromium-Hostlauf der echten UI mit
 30 synthetischen Datensätzen zeigte nach Wechsel und Reload alle sechs

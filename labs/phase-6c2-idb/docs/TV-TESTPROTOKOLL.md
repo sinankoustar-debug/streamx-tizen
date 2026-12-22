@@ -13,9 +13,10 @@ Die bestätigte Freigabe belegter Messlaufplätze ist nur hostseitig getestet.
 Der Nachweis tatsächlicher Lese-/Schreibüberschneidungen und ein abgesicherter
 Schnellstart fehlen weiterhin. Die Labor-UI erfasst beim Wechsel eine begrenzte
 Leseprobe anhand der Schreibbatch-Ereignisse; eine Zeitüberschneidung beweist
-keine physische Parallelität. Die Eingabeverzögerung wird noch nicht gegen
-Transaktionsintervalle abgeglichen. Die Voraussetzungen für einen TV-Lauf
-sind damit nicht erfüllt.
+keine physische Parallelität. Beim Wechsel wird die Verzögerung vom
+keydown-Handler bis zum Timer-Callback gegen abgeschlossene Schreibintervalle
+abgeglichen; das ist keine gesamte Fernbedienungslatenz. Die Voraussetzungen
+für einen TV-Lauf sind damit nicht erfüllt.
 
 ## Ziel und Vergleich
 
