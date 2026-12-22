@@ -99,7 +99,10 @@ Isolationsvalidator bestanden (Node 24.22.1); Release-Allowlist und
 Manifest-XML bestanden. Auf getrennten frischen Chromium-Origins bestätigte
 `browser-cancel.html` erfolgreiche Batchereignisse und Abbruchregressionen,
 `browser-ui-metrics.html` 110 gespeicherte Leerlaufwerte nach Reload.
-Dies ist kein TV-Nachweis.
+`browser.html` bestand mit injiziertem nativem Quota-Fehler und erfasstem
+Batch-Abort nach 1.300 geschriebenen Datensätzen, erhaltener aktiver
+Generation und vollständiger Indexprüfung zweier 50.000er-Kataloge. Dies sind
+keine TV-Nachweise.
 
 ### Echter Browser: UI- und Persistenzlauf
 
