@@ -216,3 +216,59 @@ test('async writes are serialized, flush waits for commit, and failures retain p
   }));
   assert.equal(JSON.stringify(store.state.value), before);
 });
+
+test('capacity and summaries wait for a committed removal; eight runs survive reopen and admit a ninth', async () => {
+  const store = asyncAdapter();
+  const metrics = Metrics.createAsyncMetrics(store);
+  const add = id => new Promise((resolve, reject) =>
+    metrics.record(entry({ runId: id }), error => error ? reject(error) : resolve()));
+  const capacity = instance => new Promise((resolve, reject) =>
+    instance.getCapacity((error, result) => error ? reject(error) : resolve(result)));
+  for (let i = 1; i <= 8; i++) await add('run-' + i);
+  assert.equal((await capacity(metrics)).free, 0);
+  await assert.rejects(add('run-9'), /Metrics run limit/);
+  assert.equal((await capacity(Metrics.createAsyncMetrics(store))).runIds.length, 8);
+
+  let releaseWrite;
+  const originalWrite = store.write;
+  store.write = (value, callback) => {
+    releaseWrite = () => originalWrite(value, callback);
+  };
+  const removal = new Promise((resolve, reject) =>
+    metrics.clearRun('run-3', (error, removed) => error ? reject(error) : resolve(removed)));
+  let capacityCompleted = false;
+  const pendingCapacity = capacity(metrics).then(value => {
+    capacityCompleted = true;
+    return value;
+  });
+  let summariesCompleted = false;
+  const pendingSummaries = new Promise((resolve, reject) =>
+    metrics.getAllSummaries((error, result) => error ? reject(error) : resolve(result)))
+    .then(value => { summariesCompleted = true; return value; });
+  assert.equal(capacityCompleted, false);
+  assert.equal(summariesCompleted, false);
+  assert.equal((await capacity(Metrics.createAsyncMetrics(store))).free, 0);
+  releaseWrite();
+  assert.equal(await removal, true);
+  assert.equal((await pendingCapacity).free, 1);
+  assert(!(await pendingSummaries).some(item => item.runId === 'run-3'));
+  store.write = originalWrite;
+  await add('run-9');
+  const reopened = await capacity(Metrics.createAsyncMetrics(store));
+  assert.deepEqual(reopened.runIds, ['run-1', 'run-2', 'run-4', 'run-5',
+    'run-6', 'run-7', 'run-8', 'run-9']);
+});
+
+test('failed removal never reports free capacity or changes persisted runs', async () => {
+  const store = asyncAdapter();
+  const metrics = Metrics.createAsyncMetrics(store);
+  await new Promise((resolve, reject) =>
+    metrics.record(entry(), error => error ? reject(error) : resolve()));
+  const before = JSON.stringify(store.state.value);
+  store.write = (value, callback) => setImmediate(() => callback(new Error('COMMIT_FAILED')));
+  const failure = new Promise(resolve => metrics.clearRun('run-1', error => resolve(error)));
+  const capacity = new Promise(resolve => metrics.getCapacity(error => resolve(error)));
+  assert.match((await failure).message, /COMMIT_FAILED/);
+  assert.match((await capacity).message, /COMMIT_FAILED/);
+  assert.equal(JSON.stringify(store.state.value), before);
+});

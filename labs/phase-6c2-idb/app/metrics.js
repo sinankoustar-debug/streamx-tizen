@@ -276,7 +276,6 @@
     if (!adapter || typeof adapter.read !== 'function' ||
         typeof adapter.write !== 'function') throw new Error('Invalid async metrics adapter');
     options = options || {};
-    var raw = null;
     var metrics = null;
     var loaded = false;
     var loading = false;
@@ -350,10 +349,44 @@
           drain();
           return;
         }
+        if (job.type === 'summary' || job.type === 'all' || job.type === 'capacity') {
+          queue.shift();
+          writing = false;
+          var readError = null;
+          try {
+            var ids = metrics.getRunIds();
+            var result, i, j;
+            if (job.type === 'summary') {
+              result = metrics.getSummary(job.value);
+            } else if (job.type === 'capacity') {
+              result = { runIds: ids, limit: limit(options.maxRuns, MAX_RUNS, MAX_RUNS),
+                free: Math.max(0, limit(options.maxRuns, MAX_RUNS, MAX_RUNS) - ids.length) };
+            } else {
+              result = [];
+              for (i = 0; i < ids.length; i += 1) {
+                var summaries = metrics.getSummary(ids[i]);
+                for (j = 0; j < summaries.length; j += 1) result.push(summaries[j]);
+              }
+            }
+          } catch (summaryError) {
+            readError = summaryError;
+          }
+          job.callback(readError, result);
+          drain();
+          return;
+        }
         var before = memory[DEFAULT_KEY] || null;
         try {
+          var cleared = false;
           if (job.type === 'record') metrics.record(job.value);
-          else if (job.type === 'clear') metrics.clearRun(job.value);
+          else if (job.type === 'clear') cleared = metrics.clearRun(job.value);
+          if (job.type === 'clear' && !cleared) {
+            queue.shift();
+            writing = false;
+            job.callback(null, false);
+            drain();
+            return;
+          }
           var candidate = JSON.parse(memory[DEFAULT_KEY] || '{"version":1,"runs":[]}');
           adapter.write(candidate, function (writeError) {
             if (writeError) {
@@ -364,7 +397,7 @@
             }
             queue.shift();
             writing = false;
-            job.callback(writeError || null);
+            job.callback(writeError || null, job.type === 'clear' && !writeError ? true : undefined);
             drain();
           });
         } catch (mutationError) {
@@ -384,34 +417,11 @@
       drain();
     }
 
-    function getSummary(runId, callback) {
-      ensure(function (loadError) {
-        if (loadError) { callback(loadError); return; }
-        try { callback(null, metrics.getSummary(runId)); }
-        catch (summaryError) { callback(summaryError); }
-      });
-    }
-
-    function getAllSummaries(callback) {
-      ensure(function (loadError) {
-        if (loadError) { callback(loadError); return; }
-        try {
-          var ids = metrics.getRunIds();
-          var result = [];
-          var i, j;
-          for (i = 0; i < ids.length; i += 1) {
-            var summaries = metrics.getSummary(ids[i]);
-            for (j = 0; j < summaries.length; j += 1) result.push(summaries[j]);
-          }
-          callback(null, result);
-        } catch (summaryError) { callback(summaryError); }
-      });
-    }
-
     return {
       record: function (entry, callback) { enqueue('record', entry, callback); },
-      getSummary: getSummary,
-      getAllSummaries: getAllSummaries,
+      getSummary: function (runId, callback) { enqueue('summary', runId, callback); },
+      getAllSummaries: function (callback) { enqueue('all', null, callback); },
+      getCapacity: function (callback) { enqueue('capacity', null, callback); },
       clearRun: function (runId, callback) { enqueue('clear', runId, callback); },
       flush: function (callback) {
         queue.push({ type: 'flush', callback: callback || function () {} });

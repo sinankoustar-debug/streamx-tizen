@@ -9,6 +9,10 @@ eine spätere, separat freizugebende Labor-App und behaupten nicht, dass die
 vorhandenen Dateien diese Funktionen anbieten oder dass das Verfahren jetzt
 ausführbar ist. Vor einer TV-Ausführung müssen App, Grenzen, Steuerung,
 Validierung und sichere Bereinigung am konkreten Code/Paket geprüft werden.
+Insbesondere fehlen weiterhin eine bestätigte Freigabe belegter Messlaufplätze,
+der Nachweis tatsächlicher Lese-/Schreibüberschneidungen und ein abgesicherter
+Schnellstart. Die Kapazitätsabfrage der Messwert-API allein erfüllt die
+Voraussetzungen für einen TV-Lauf nicht.
 
 ## Ziel und Vergleich
 

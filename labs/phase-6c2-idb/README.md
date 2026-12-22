@@ -21,6 +21,10 @@ Produktivcode, Produktivschema, Workflows, Signierung oder Release.
 
 ## Noch nicht abgeschlossen
 
+- Die Messlaufverwaltung ist noch nicht in der TV-Oberfläche integriert:
+  Acht belegte Laufplätze verhindern weitere neue Läufe. Es gibt noch keine
+  Anzeige freier Plätze, keine Fernbedienungsbestätigung für die Freigabe und
+  keine Reservierung gegen Leerlaufmessungen. Nicht für TV-Versuche verwenden.
 - Keine belastbare gemeinsame Überlappungs-Messung: vorhandene Eingabezeiten
   kennzeichnen nur Kandidatenfenster; echte Überschneidung ist nicht behauptet.
   Frühere 6C.1-Werte werden nicht wiederholt oder als 6C.2-Ergebnisse ausgegeben.
@@ -46,6 +50,14 @@ Vorhandene alte Messwerte werden beim ersten neuen Schreiben als begrenzter
 Legacy-Lauf übernommen. Die alte Darstellung wurde nicht mehr auf 100 globale
 Zeilen gekürzt.
 
+Die asynchrone Messwert-API stellt zusätzlich `getCapacity` bereit und
+serialisiert Kapazitäts- und Zusammenfassungsabfragen hinter laufenden
+Schreibvorgängen. Ein `clearRun` bestätigt die Freigabe erst nach dem
+Transaktionsabschluss. Dies ist nur die Grundlage für die noch fehlende
+bestätigte Bedienung; es gibt keine automatische Verdrängung. Die Abfrage ist
+ein Snapshot dieser API-Instanz, keine Platzreservierung und keine Sperre gegen
+parallele Browserkontexte.
+
 Der Node-UI-Test führt die echte `app.js` mit dem Metrikmodul aus und prüft
 110 Leerlaufwerte sowie erneutes Öffnen über einen persistenten Speicheradapter.
 Der zusätzliche Browser-Test führt die echte App in einem iframe mit nativer
@@ -61,7 +73,7 @@ node scripts/prepare-release.js --check
 python3 -c "import xml.etree.ElementTree as ET; ET.parse('labs/phase-6c2-idb/app/config.xml')"
 ```
 
-Ergebnisse dieses Stands: **55/55 Node-Tests bestanden**; ES5- und
+Ergebnisse dieses Stands: **57/57 Node-Tests bestanden**; ES5- und
 Isolationsvalidator bestanden; Release-Allowlist-Check bestanden;
 Labor-Manifest erfolgreich geparst.
 
@@ -95,6 +107,9 @@ and the persisted summary reappeared.` Lauf-ID
 `idle-boot-mxz44ic4-32ggr`; danach zeigte die wieder geöffnete UI Anzahl 110,
 Median 22 ms, p95 30 ms, 0 Fehler und 0 fehlende Werte. Diese Hostwerte
 demonstrieren nur Persistenz und Anzeige, nicht TV-Leistung.
+Erneuter Playwright-Lauf nach der API-Änderung auf frischer Origin
+`127.0.0.1:18768`: derselbe Persistenztest **PASS**, 110 Werte nach Reload
+sichtbar. Die neue Kapazitäts-/Freigabe-API wurde dabei nicht in der UI getestet.
 
 ### Chromium-Befund
 
