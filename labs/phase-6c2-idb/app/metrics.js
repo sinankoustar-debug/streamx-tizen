@@ -322,6 +322,28 @@
     function drain() {
       if (writing || !queue.length) return;
       writing = true;
+      if (queue[0].type === 'reload') {
+        storageFailure = null;
+        loaded = false;
+        delete memory[DEFAULT_KEY];
+        ensure(function (reloadError) {
+          if (!reloadError) {
+            try { metrics.getRunIds(); }
+            catch (invalidData) {
+              reloadError = invalidData;
+              storageFailure = invalidData;
+              loaded = false;
+            }
+          }
+          var reload = queue.shift();
+          var previousError = lastError;
+          if (!reloadError) lastError = null;
+          writing = false;
+          reload.callback(reloadError || null, previousError);
+          drain();
+        });
+        return;
+      }
       ensure(function (loadError) {
         if (loadError) {
           var failed = queue.shift();
@@ -423,6 +445,7 @@
       getAllSummaries: function (callback) { enqueue('all', null, callback); },
       getCapacity: function (callback) { enqueue('capacity', null, callback); },
       clearRun: function (runId, callback) { enqueue('clear', runId, callback); },
+      reload: function (callback) { enqueue('reload', null, callback); },
       flush: function (callback) {
         queue.push({ type: 'flush', callback: callback || function () {} });
         drain();

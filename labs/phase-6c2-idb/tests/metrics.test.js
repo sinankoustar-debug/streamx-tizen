@@ -272,3 +272,45 @@ test('failed removal never reports free capacity or changes persisted runs', asy
   assert.match((await capacity).message, /COMMIT_FAILED/);
   assert.equal(JSON.stringify(store.state.value), before);
 });
+
+test('reload after an uncertain deletion reads actual storage before retry', async () => {
+  const store = asyncAdapter();
+  const metrics = Metrics.createAsyncMetrics(store);
+  const invoke = (method, ...args) => new Promise(resolve =>
+    metrics[method](...args, (error, value) => resolve({ error, value })));
+  assert.equal((await invoke('record', entry())).error, null);
+  const normalWrite = store.write;
+  store.write = (value, callback) => setImmediate(() => callback(new Error('COMMIT_FAILED')));
+  assert.match((await invoke('clearRun', 'run-1')).error.message, /COMMIT_FAILED/);
+  assert((await invoke('getCapacity')).error);
+  store.write = normalWrite;
+  const reloaded = await invoke('reload');
+  assert.equal(reloaded.error, null);
+  assert.match(reloaded.value.message, /COMMIT_FAILED/);
+  assert.deepEqual((await invoke('getCapacity')).value.runIds, ['run-1']);
+  assert.equal((await invoke('clearRun', 'run-1')).value, true);
+  assert.deepEqual((await invoke('getCapacity')).value.runIds, []);
+  assert.equal((await invoke('flush')).error, null);
+
+  await invoke('record', entry({ runId: 'run-2' }));
+  store.write = (value, callback) => setImmediate(() => {
+    store.state.value = JSON.parse(JSON.stringify(value));
+    callback(new Error('COMMIT_UNCERTAIN'));
+  });
+  assert.match((await invoke('clearRun', 'run-2')).error.message, /COMMIT_UNCERTAIN/);
+  store.write = normalWrite;
+  assert.equal((await invoke('reload')).error, null);
+  assert.deepEqual((await invoke('getCapacity')).value.runIds, []);
+  assert.equal((await invoke('clearRun', 'run-2')).value, false);
+});
+
+test('reload rejects corrupt persisted data without claiming recovery', async () => {
+  const store = asyncAdapter();
+  const metrics = Metrics.createAsyncMetrics(store);
+  store.state.value = { version: 1, runs: 'corrupt' };
+  const reload = await new Promise(resolve => metrics.reload(error => resolve(error)));
+  assert.match(reload.message, /Invalid metrics data/);
+  const capacityError = await new Promise(resolve => metrics.getCapacity(error => resolve(error)));
+  assert.match(capacityError.message, /Invalid metrics data/);
+  assert.deepEqual(store.state.value, { version: 1, runs: 'corrupt' });
+});

@@ -57,6 +57,13 @@ Transaktionsabschluss. Dies ist nur die Grundlage für die noch fehlende
 bestätigte Bedienung; es gibt keine automatische Verdrängung. Die Abfrage ist
 ein Snapshot dieser API-Instanz, keine Platzreservierung und keine Sperre gegen
 parallele Browserkontexte.
+Nach einem Schreibfehler bleibt die API gesperrt; `reload` liest den
+gespeicherten Zustand erneut, bevor eine Wiederholung möglich ist. Bei unklarem
+Commit kann die Freigabe bereits erfolgt sein; der neu gelesene Bestand ist
+maßgeblich. Der zweite Callback-Wert meldet den vorherigen Fehler explizit,
+bevor er für spätere `flush`-Aufrufe zurückgesetzt wird. Eine Bedienung und
+Bestätigung dieser Wiederherstellung in der
+Oberfläche fehlen weiterhin.
 
 Der Node-UI-Test führt die echte `app.js` mit dem Metrikmodul aus und prüft
 110 Leerlaufwerte sowie erneutes Öffnen über einen persistenten Speicheradapter.
@@ -73,7 +80,7 @@ node scripts/prepare-release.js --check
 python3 -c "import xml.etree.ElementTree as ET; ET.parse('labs/phase-6c2-idb/app/config.xml')"
 ```
 
-Ergebnisse dieses Stands: **57/57 Node-Tests bestanden**; ES5- und
+Ergebnisse dieses Stands: **59/59 Node-Tests bestanden**; ES5- und
 Isolationsvalidator bestanden; Release-Allowlist-Check bestanden;
 Labor-Manifest erfolgreich geparst.
 
@@ -110,6 +117,9 @@ demonstrieren nur Persistenz und Anzeige, nicht TV-Leistung.
 Erneuter Playwright-Lauf nach der API-Änderung auf frischer Origin
 `127.0.0.1:18768`: derselbe Persistenztest **PASS**, 110 Werte nach Reload
 sichtbar. Die neue Kapazitäts-/Freigabe-API wurde dabei nicht in der UI getestet.
+Nach dem API-Reload-Zusatz erneut **PASS** auf frischer Origin
+`127.0.0.1:18769`; dieser Lauf testet nur die bestehende
+110-Werte-Persistenz, nicht die noch fehlende Freigabeoberfläche.
 
 ### Chromium-Befund
 
