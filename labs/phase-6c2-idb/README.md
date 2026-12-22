@@ -84,7 +84,7 @@ node scripts/prepare-release.js --check
 python3 -c "import xml.etree.ElementTree as ET; ET.parse('labs/phase-6c2-idb/app/config.xml')"
 ```
 
-Ergebnisse dieses Stands: **64/64 Node-Tests bestanden**; ES5- und
+Ergebnisse dieses Stands: **65/65 Node-Tests bestanden**; ES5- und
 Isolationsvalidator bestanden; Release-Allowlist-Check bestanden;
 Labor-Manifest erfolgreich geparst.
 

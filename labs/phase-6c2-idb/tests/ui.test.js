@@ -115,7 +115,10 @@ function harness(initialState, saved, metricData) {
     writeMetricData(data, callback) {
       state.metricWrites++;
       if (state.holdSave) {
-        state.finishSave = callback;
+        state.finishSave = error => {
+          if (!error) state.metricData = JSON.parse(JSON.stringify(data));
+          callback(error);
+        };
         state.holdSave = false;
         return;
       }
@@ -296,6 +299,38 @@ test('metric removal commit failure reloads and preserves the selected run for r
   h.nodes['measurement-remove'].click();
   h.nodes['measurement-remove'].click();
   assert.equal(h.state.metricData.runs.length, 0);
+});
+
+test('remote selection cancels confirmation and capacity waits for delete commit', () => {
+  const data = {};
+  const seeded = Metrics.createMetrics({
+    getItem(key) { return data[key] || null; },
+    setItem(key, value) { data[key] = value; }
+  });
+  for (let i = 1; i <= 8; i++) seeded.record({
+    runId: 'old-' + i, variant: 'A', phase: 'write', path: 'input', durationMs: i
+  });
+  const h = harness(active(), null, JSON.parse(data['phase-6c2-metrics-v1']));
+  h.nodes['status-button'].click();
+  h.nodes['measurement-run'].focus();
+  h.key(39);
+  assert.equal(h.nodes['measurement-run'].value, 'old-2');
+  h.nodes['measurement-remove'].click();
+  assert.match(h.nodes['measurement-confirm'].textContent, /old-2/);
+  h.nodes['measurement-run'].focus();
+  h.key(39);
+  assert.equal(h.nodes['measurement-confirm'].textContent, '');
+  assert.equal(h.nodes['measurement-run'].value, 'old-3');
+  h.state.holdSave = true;
+  h.nodes['measurement-remove'].click();
+  h.nodes['measurement-remove'].click();
+  assert.match(h.nodes['measurement-capacity'].textContent, /0 \/ 8/);
+  assert.equal(h.nodes['measurement-remove'].disabled, true);
+  assert.equal(h.state.metricData.runs.length, 8);
+  h.state.finishSave(null);
+  assert.match(h.nodes['measurement-capacity'].textContent, /1 \/ 8/);
+  assert.equal(h.state.metricData.runs.length, 7);
+  assert(!h.state.metricData.runs.some(run => run.runId === 'old-3'));
 });
 
 test('failed reload after removal can be retried through status', () => {
