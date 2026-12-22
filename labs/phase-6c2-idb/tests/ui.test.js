@@ -126,7 +126,8 @@ function harness(initialState, saved, metricData) {
       state.metricData = JSON.parse(JSON.stringify(data));
       callback(null);
     },
-    measureSuite(db, id, rows, callback) {
+    measureSuite(db, id, rows, callback, options) {
+      state.measureTarget = { db, id, rows, options };
       if (state.measureCallback) state.measureCallback(callback);
       else callback(null, [{ name: 'Öffnen', ms: 1 }]);
     },
@@ -145,6 +146,10 @@ function harness(initialState, saved, metricData) {
           state.value = { variant, mode, rows, active: { id: variant + '-0', db: variant, cycle: 0 },
             inactive: null, cycle: 0, logicalBytes: 1 };
           callback(null, { phase: 'initialized' });
+        },
+        exchange(variant, mode, rows, callback) {
+          if (state.exchangeCallback) state.exchangeCallback(options, callback);
+          else callback(null, { phase: 'published' });
         },
         cleanup(confirmed, callback, expected) {
           if (state.pending && state.pendingCandidate && state.pendingCandidate.markerMissing) {
@@ -181,7 +186,7 @@ function harness(initialState, saved, metricData) {
           if (state.value && state.value.deleted) state.value = null;
           callback(null, { phase: 'checked' });
         },
-        cancel() {}
+        cancel() { state.cancelCalls = (state.cancelCalls || 0) + 1; }
       };
     }
   };
@@ -223,6 +228,84 @@ function metricBuckets(h) {
   return h.state.metricData && h.state.metricData.runs ?
     h.state.metricData.runs.reduce((all, run) => all.concat(run.buckets), []) : [];
 }
+
+test('exchange measures six paths on the old active catalog and ignores late responses', () => {
+  const h = harness(active());
+  h.nodes['status-button'].click();
+  let late;
+  const names = ['Öffnen', 'Erste Liste', 'Gruppe', 'Seite', 'Indexsuche', 'Nachbarsender'];
+  h.state.measureCallback = callback => {
+    callback(null, names.map((name, i) => ({
+      name, ms: i + 1, requested: 21, first: i === 1 ? 35 : 26, finished: 40
+    })));
+    late = callback;
+  };
+  h.state.exchangeCallback = (options, callback) => {
+    options.onWriteBatch({ kind: 'entries', outcome: 'complete', first: 12, finished: 20 });
+    options.onWriteBatch({ kind: 'entries', outcome: 'complete', first: 25, finished: 30 });
+    callback(null, { phase: 'published' });
+  };
+  h.nodes.exchange.click();
+  assert.equal(h.state.measureTarget.db, 'A');
+  assert.equal(h.state.measureTarget.id, 'a');
+  assert.equal(h.state.measureTarget.rows, 30);
+  assert.equal(h.state.measureTarget.options.timing, true);
+  assert.equal(h.state.measureTarget.options.single, true);
+  const run = h.state.metricData.runs.find(item => item.runId.startsWith('L-'));
+  names.forEach(name => assert(run.buckets.some(bucket => bucket.path.includes(name))));
+  assert(run.buckets.some(bucket => bucket.path.includes('Öffnen') &&
+    bucket.path.includes('Zeitüberschneidung')));
+  assert(run.buckets.some(bucket => bucket.path.includes('Erste Liste') &&
+    bucket.path.includes('Warten möglich')));
+  const saved = JSON.stringify(h.state.metricData);
+  late(null, names.map(name => ({ name, ms: 99, requested: 1, first: 2, finished: 3 })));
+  assert.equal(JSON.stringify(h.state.metricData), saved);
+});
+
+test('exchange reports missing and aborted probes without contaminating the next run', () => {
+  const h = harness(active());
+  h.nodes['status-button'].click();
+  let late, finishExchange;
+  h.state.measureCallback = callback => { late = callback; };
+  h.state.exchangeCallback = (options, callback) => {
+    options.onWriteBatch({ kind: 'entries', outcome: 'complete', first: 1, finished: 2 });
+    finishExchange = callback;
+  };
+  h.nodes.exchange.click();
+  h.nodes.cancel.click();
+  assert.equal(h.state.cancelCalls, 1);
+  late(null, [{ name: 'Öffnen', ms: 5, requested: 1, first: 2, finished: 3 }]);
+  finishExchange({ code: 'LAB_CANCELLED' });
+  const run = h.state.metricData.runs.find(item => item.runId.startsWith('L-'));
+  assert.equal(run.buckets.filter(bucket => bucket.path.includes('offen') && bucket.errors).length, 6);
+  h.state.exchangeCallback = (options, callback) => callback(null, { phase: 'published' });
+  h.nodes.exchange.click();
+  const saved = JSON.stringify(h.state.metricData);
+  late(null, [{ name: 'Öffnen', ms: 5, requested: 1, first: 2, finished: 3 }]);
+  assert.equal(JSON.stringify(h.state.metricData), saved);
+});
+
+test('exchange distinguishes absent timebase, no evidence and incomplete read failure', () => {
+  const h = harness(active());
+  h.nodes['status-button'].click();
+  h.state.measureCallback = callback => callback({ code: 'IDB_TRANSACTION_FAILED' }, [
+    { name: 'Öffnen', ms: 1, requested: null, first: null, finished: null },
+    { name: 'Erste Liste', ms: 2, requested: 21, first: 22, finished: 23 }
+  ]);
+  h.state.exchangeCallback = (options, callback) => {
+    options.onWriteBatch({ kind: 'entries', outcome: 'complete', first: 10, finished: 20 });
+    callback(null, { phase: 'published' });
+  };
+  h.nodes.exchange.click();
+  const run = h.state.metricData.runs.find(item => item.runId.startsWith('L-'));
+  assert(run.buckets.some(bucket => bucket.path.includes('Öffnen') && bucket.path.includes('Zeitbasis fehlt')));
+  assert(run.buckets.some(bucket => bucket.path.includes('Erste Liste') && bucket.path.includes('kein Nachweis')));
+  assert.equal(run.buckets.filter(bucket => bucket.path.includes('offen') && bucket.errors).length, 4);
+  const reopened = harness(active(), null, JSON.parse(JSON.stringify(h.state.metricData)));
+  reopened.nodes['status-button'].click();
+  assert(reopened.state.metricData.runs.some(item => item.runId === run.runId));
+  assert(reopened.text('measurements').includes(run.runId));
+});
 
 test('remote confirmation frees one of eight runs and allows a ninth without changing the others', () => {
   const data = {};

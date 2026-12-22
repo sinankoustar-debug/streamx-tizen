@@ -1208,22 +1208,38 @@
     });
   }
 
-  function measureSuite(dbName, id, rows, callback) {
+  function measureSuite(dbName, id, rows, callback, options) {
     var timings = [], names = ['Öffnen', 'Erste Liste', 'Gruppe', 'Seite', 'Indexsuche', 'Nachbarsender'];
     var iteration = 0, records = [];
+    var clock = options && options.timing && root.performance &&
+      typeof root.performance.now === 'function' ? root.performance : null;
+    var iterations = options && options.single ? 1 : 3;
+    function time() { return clock ? clock.now() : null; }
     function finish(errorValue) {
-      if (errorValue) { callback(errorValue); return; }
-      callback(null, timings);
+      callback(errorValue || null, timings);
     }
-    function record(name, started) {
-      timings.push({ name: name, ms: new Date().getTime() - started });
+    function record(name, started, requested, first) {
+      var result = { name: name, ms: new Date().getTime() - started };
+      if (options && options.timing) {
+        var finished = time();
+        result.requested = requested;
+        result.first = first;
+        result.finished = finished;
+        result.ms = requested === null || finished === null ? null : finished - requested;
+      }
+      timings.push(result);
     }
     function openIteration() {
-      if (iteration >= 3) { finish(null); return; }
+      if (options && options.isCurrent && !options.isCurrent()) { finish(error('LAB_CANCELLED')); return; }
+      if (iteration >= iterations) { finish(null); return; }
       var started = new Date().getTime();
+      var requested = time();
       open(dbName, false, function (openError, db) {
         if (openError) { finish(openError); return; }
-        record(names[0], started);
+        if (options && options.isCurrent && !options.isCurrent()) {
+          close(db); finish(error('LAB_CANCELLED')); return;
+        }
+        record(names[0], started, requested, null);
         runQuery(db, 'first', function (queryError) {
           if (queryError) { close(db); finish(queryError); return; }
           runQuery(db, 'group', function (groupError) {
@@ -1245,7 +1261,11 @@
       });
     }
     function runQuery(db, kind, done) {
+      if (options && options.isCurrent && !options.isCurrent()) {
+        done(error('LAB_CANCELLED')); return;
+      }
       var started = new Date().getTime();
+      var requested = time(), first = null;
       var name = kind === 'first' ? names[1] : kind === 'group' ? names[2] :
         kind === 'page' ? names[3] : kind === 'identity' ? names[4] : names[5];
       transaction(db, ['catalogEntries'], 'readonly', function (tx) {
@@ -1276,13 +1296,31 @@
         } else {
           request = store.index('byType').get([id, 'live', 3]);
         }
+        if (options && options.timing) {
+          var onSuccess = request.onsuccess;
+          request.onsuccess = function (event) {
+            if (first === null) first = time();
+            if (onSuccess) onSuccess.call(this, event);
+          };
+        }
         request.onerror = function () { try { tx.abort(); } catch (ignore) {} };
       }, function (queryError) {
-        if (!queryError) record(name, started);
+        if (!queryError) record(name, started, requested, first);
         done(queryError);
       });
     }
-    openIteration();
+    if (options && options.activeOnly) {
+      controlRead(function (controlError, control) {
+        var state = control && control.state;
+        if (controlError || !control || !control.pending || !state || !state.active ||
+            state.active.db !== dbName || state.active.id !== id || state.rows !== rows ||
+            control.pending.id === id) {
+          finish(controlError || error('LAB_MEASUREMENT_UNAVAILABLE'));
+          return;
+        }
+        openIteration();
+      });
+    } else openIteration();
   }
 
   var storage = {

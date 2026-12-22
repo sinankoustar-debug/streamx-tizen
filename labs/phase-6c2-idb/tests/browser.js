@@ -44,6 +44,7 @@
   function run() {
     stage = 'initialize 50k';
     var batches = [];
+    var readSamples = null, readError = null, readStarted = false, candidateRejected = false;
     var before = engine('browser-quota-before', function (event) { batches.push(event); });
     return action(before, 'initialize', ['A', 'A', 50000]).then(function () {
       stage = 'native quota exchange';
@@ -102,8 +103,27 @@
       return action(engine('browser-large'), 'initialize', ['A', 'A', 50000]);
     }).then(function () {
       stage = '50k exchange';
-      return action(engine('browser-large'), 'exchange', ['A', 'A', 50000]);
+      return action(engine('browser-large', function (event) {
+        if (readStarted || event.kind !== 'entries' || event.outcome !== 'complete') return;
+        readStarted = true;
+        Storage.measureSuite(Core.DATABASES.A.mono, 'phase6c2-A-g0', 50000,
+          function (error, samples) { readError = error; readSamples = samples; },
+          { timing: true, single: true, activeOnly: true });
+        Storage.measureSuite(Core.DATABASES.A.mono, 'phase6c2-A-g1', 50000,
+          function (error) { candidateRejected = !!error; },
+          { timing: true, single: true, activeOnly: true });
+      }), 'exchange', ['A', 'A', 50000]);
     }).then(function () {
+      assert(readStarted && !readError && readSamples && readSamples.length === 6,
+        'active catalog read suite did not complete during the exchange');
+      assert(candidateRejected, 'candidate measurement was not rejected');
+      readSamples.forEach(function (sample, index) {
+        assert(typeof sample.requested === 'number' && typeof sample.finished === 'number' &&
+          sample.requested <= sample.finished &&
+          (index === 0 || typeof sample.first === 'number' &&
+            sample.requested <= sample.first && sample.first <= sample.finished),
+        'invalid active catalog read timestamps');
+      });
       return inspect();
     }).then(function (inventory) {
       assert(!inventory.pending, 'large paired write left an unresolved marker');

@@ -11,10 +11,11 @@ ausführbar ist. Vor einer TV-Ausführung müssen App, Grenzen, Steuerung,
 Validierung und sichere Bereinigung am konkreten Code/Paket geprüft werden.
 Die bestätigte Freigabe belegter Messlaufplätze ist nur hostseitig getestet.
 Der Nachweis tatsächlicher Lese-/Schreibüberschneidungen und ein abgesicherter
-Schnellstart fehlen weiterhin. Ein optionaler Core-Beobachter liefert zwar
-Schreibbatch-Ereignisse, ist aber nicht in die Labor-UI integriert und misst
-keine Lesezugriffe oder Eingabeverzögerungen. Die Voraussetzungen für einen
-TV-Lauf sind damit nicht erfüllt.
+Schnellstart fehlen weiterhin. Die Labor-UI erfasst beim Wechsel eine begrenzte
+Leseprobe anhand der Schreibbatch-Ereignisse; eine Zeitüberschneidung beweist
+keine physische Parallelität. Die Eingabeverzögerung wird noch nicht gegen
+Transaktionsintervalle abgeglichen. Die Voraussetzungen für einen TV-Lauf
+sind damit nicht erfüllt.
 
 ## Ziel und Vergleich
 

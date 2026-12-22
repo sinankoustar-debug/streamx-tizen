@@ -23,19 +23,25 @@ Produktivcode, Produktivschema, Workflows, Signierung oder Release.
 
 - Die Messlaufverwaltung ist hostseitig getestet, aber noch nicht auf dem
   physischen TV geprüft. Keine Freigabe für TV-Versuche.
-- Keine belastbare gemeinsame Überlappungs-Messung: vorhandene Eingabezeiten
-  kennzeichnen nur Kandidatenfenster; echte Überschneidung ist nicht behauptet.
-  Frühere 6C.1-Werte werden nicht wiederholt oder als 6C.2-Ergebnisse ausgegeben.
+- Die Eingabezeiten kennzeichnen weiterhin nur Kandidatenfenster;
+  Eingabeverzögerung gegenüber echten Transaktionsintervallen ist noch offen.
+  Frühere 6C.1-Werte werden nicht als 6C.2-Ergebnisse ausgegeben.
 - Teilstand Priorität 2: Ein optionaler `onWriteBatch`-Beobachter erhält beim
   Wechsel für Daten-, Metadaten- und Abschlussbatches Anforderungszeitpunkt,
   ersten erfolgreichen Request und Abschlusszustand/-zeitpunkt. Die Zeitbasis
   ist `performance.now()`; ohne diese API sind Zeiten `null`. Ein fehlender
   erster Erfolg bleibt ebenfalls `null`; unklare Abschlüsse sind kein Abort.
   Nach Abbruch oder Ende des Wechsels verwirft der Core verspätete Ereignisse.
-  Die UI verwendet diesen Beobachter noch nicht. Leseintervalle,
-  Eingabeverzögerung, Klassifikation, Messaufwand und dauerhafte Anzeige
-  während des Wechsels fehlen weiterhin; aus diesen Batchereignissen allein
-  lässt sich keine parallele Ausführung folgern.
+  Nach dem ersten abgeschlossenen Datenbatch startet die UI einmalig sechs
+  Lesepfade auf dem zuvor aktiven Bestand. Die Kontroll-DB muss diesen Bestand
+  weiterhin als aktiv und den Kandidaten als verschieden ausweisen. Die Probe
+  wartet nicht das Schreiben ab und verzögert weder Prüfung noch Umschalten.
+  Zeitintervalle der erfolgreichen Requests werden konservativ gegenüber
+  Schreibbatch-Ereignissen klassifiziert; eine Zeitüberschneidung belegt keine
+  physische Parallelität, mögliches Warten belegt keine Ursache. Bei fehlender
+  Zeitbasis, unvollständiger Probe oder spätem Callback bleibt die Evidenz offen.
+  Die Ergebnisse werden je Lauf in der vorhandenen Messwertansicht gespeichert;
+  Eingabeverzögerung und separater Messaufwand bleiben offen.
 - Der Quickcheck/Quarantäne-Prototyp wurde entfernt, weil Pointerprüfung und
   Sperre nicht atomar ohne TOCTOU waren. Kein schneller Start- oder
   Quarantäneversprechen bleibt bestehen.
@@ -94,15 +100,19 @@ node scripts/prepare-release.js --check
 python3 -c "import xml.etree.ElementTree as ET; ET.parse('labs/phase-6c2-idb/app/config.xml')"
 ```
 
-Ergebnisse dieses Stands: **66/66 Node-Tests bestanden** und ES5-/
+Ergebnisse dieses Stands: **69/69 Node-Tests bestanden** und ES5-/
 Isolationsvalidator bestanden (Node 24.22.1); Release-Allowlist und
-Manifest-XML bestanden. Auf getrennten frischen Chromium-Origins bestätigte
+Manifest-XML bestanden. Ein manueller Chromium-Hostlauf der echten UI mit
+30 synthetischen Datensätzen zeigte nach Wechsel und Reload alle sechs
+Pfadzeilen unter der Wechsel-Lauf-ID; eine Zeitüberschneidung wurde dabei
+nicht belegt. Auf getrennten frischen Chromium-Origins bestätigte
 `browser-cancel.html` erfolgreiche Batchereignisse und Abbruchregressionen,
 `browser-ui-metrics.html` 110 gespeicherte Leerlaufwerte nach Reload.
 `browser.html` bestand mit injiziertem nativem Quota-Fehler und erfasstem
 Batch-Abort nach 1.300 geschriebenen Datensätzen, erhaltener aktiver
-Generation und vollständiger Indexprüfung zweier 50.000er-Kataloge. Dies sind
-keine TV-Nachweise.
+Generation, sechs zeitgestempelten Lesewegen auf dem alten Bestand, Ablehnung
+einer Kandidatenprobe und vollständiger Indexprüfung zweier
+50.000er-Kataloge. Dies sind keine TV-Nachweise.
 
 ### Echter Browser: UI- und Persistenzlauf
 

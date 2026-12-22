@@ -27,6 +27,7 @@
   var lastInventory = null;
   var pendingState = false;
   var writeActive = false;
+  var activeProbe = null;
   var writeWindow = { start: null, end: null };
   var preferredFocus = '';
   var okHeld = false;
@@ -149,11 +150,31 @@
     });
   }
 
-  function makeEngine(context, progress) {
+  function makeEngine(context, progress, probe) {
     return window.Phase6C2Core.create(storage, {
       fault: byId('fault').value || '',
       batchRows: byId('batch') ? Number(byId('batch').value) : 100,
       bootId: bootId,
+      onWriteBatch: function (event) {
+        if (!probe || probe.closed || probe.cancelled || event.outcome !== 'complete') return;
+        if (probe.batches.length < 1100) probe.batches.push(event);
+        else probe.truncated = true;
+        if (!probe.started && event.kind === 'entries') {
+          probe.started = true;
+          try {
+            storage.measureSuite(probe.db, probe.id, probe.rows, function (error, samples) {
+              if (probe.closed || probe.cancelled) return;
+              probe.samples = samples || [];
+              probe.failed = !!error;
+              probe.done = true;
+            }, { timing: true, single: true, activeOnly: true,
+              isCurrent: function () { return !probe.closed && !probe.cancelled; } });
+          } catch (ignore) {
+            probe.failed = true;
+            probe.done = true;
+          }
+        }
+      },
       onProgress: function (phase, count, total) {
         progress.phase = typeof phase === 'string' && /^[a-z-]+$/.test(phase) ? phase : '';
         writeActive = phase === 'write';
@@ -205,11 +226,16 @@
     var context = measurementContext();
     var selected = settings();
     var progress = { phase: '' };
-    engine = makeEngine(context, progress);
+    var probe = label === 'Vollständiger Katalogwechsel' && lastState && lastState.active ?
+      { db: lastState.active.db, id: lastState.active.id, rows: lastState.rows,
+        batches: [], samples: [], started: false, done: false, closed: false } : null;
+    activeProbe = probe;
+    engine = makeEngine(context, progress, probe);
     preferredFocus = document.activeElement && document.activeElement.id || 'status-button';
     currentRun += 1;
     var thisRun = currentRun;
     currentRunId = runId();
+    if (probe) probe.runId = currentRunId;
     byId('run-id').textContent = currentRunId;
     byId('status').textContent = 'Läuft: ' + label;
     byId('progress').textContent = '—';
@@ -219,6 +245,8 @@
     action(engine, function (error, result, elapsed) {
       if (thisRun !== currentRun) return;
       writeActive = false;
+      if (probe) finishExchangeProbe(probe, context, error);
+      if (activeProbe === probe) activeProbe = null;
       var duration = typeof elapsed === 'number' ? elapsed : new Date().getTime() - started;
       byId('elapsed').textContent = duration + ' ms';
       byId('status').textContent = error ? 'GESTOPPT / FEHLER' : 'ABGESCHLOSSEN';
@@ -294,6 +322,49 @@
     return !!a && !!b && a.id === b.id && a.db === b.db && a.cycle === b.cycle;
   }
 
+  function finishExchangeProbe(probe, context, actionError) {
+    var names = ['Öffnen', 'Erste Liste', 'Gruppe', 'Seite', 'Indexsuche', 'Nachbarsender'];
+    var i, j, sample, batch, label, overlap, waiting, valid, writeClock, missingWriteClock;
+    probe.closed = true;
+    for (i = 0; i < names.length; i += 1) {
+      sample = null;
+      for (j = 0; j < probe.samples.length; j += 1) {
+        if (probe.samples[j].name === names[i]) { sample = probe.samples[j]; break; }
+      }
+      if (probe.cancelled || actionError && actionError.code === 'LAB_CANCELLED') sample = null;
+      label = 'offen';
+      if (sample) {
+        valid = typeof sample.requested === 'number' && typeof sample.finished === 'number' &&
+          isFinite(sample.requested) && isFinite(sample.finished) && sample.requested <= sample.finished;
+        if (!valid) label = 'Zeitbasis fehlt';
+        else if (typeof sample.first === 'number' && isFinite(sample.first) &&
+            sample.requested <= sample.first && sample.first <= sample.finished && !probe.truncated) {
+          overlap = false;
+          waiting = false;
+          writeClock = false;
+          missingWriteClock = false;
+          for (j = 0; j < probe.batches.length; j += 1) {
+            batch = probe.batches[j];
+            if (typeof batch.first !== 'number' || typeof batch.finished !== 'number' ||
+                !isFinite(batch.first) || !isFinite(batch.finished) || batch.first > batch.finished) {
+              missingWriteClock = true;
+              continue;
+            }
+            writeClock = true;
+            if (sample.first < batch.finished && batch.first < sample.finished) overlap = true;
+            if (sample.requested < batch.finished && sample.first >= batch.finished &&
+                sample.finished >= batch.finished) waiting = true;
+          }
+          label = overlap ? 'Zeitüberschneidung' : waiting ? 'Warten möglich' :
+            writeClock && !missingWriteClock ? 'kein Nachweis' : 'Schreibzeit fehlt';
+        }
+      }
+      addMeasurement(measurementName(names[i] + ' · während Schreiben · ' + label, context),
+        sample && sample.ms, !sample ? (probe.failed || actionError ? 'error' : 'missing') : null,
+        null, probe.runId);
+    }
+  }
+
   function clearCleanup() {
     confirmCleanup = false;
     cleanupTarget = null;
@@ -304,6 +375,7 @@
     if (metricSuppressed) return;
     var outcome = arguments.length > 2 ? arguments[2] : null;
     var overlap = arguments.length > 3 ? arguments[3] : null;
+    var targetRunId = arguments.length > 4 ? arguments[4] : currentRunId || idleRunId;
     var match = /^([AB]) · (\d+) · Batch (\d+) · (.*)$/.exec(name);
     var variant = match ? match[1] + '/' + match[2] + '/batch-' + match[3] : 'unknown';
     var detail = match ? match[4] : name;
@@ -312,7 +384,7 @@
     var path = detail.replace(/^Leerlauf · /, '').replace(/ · Leerlauf/g, '')
       .replace(/ · während Schreiben/g, '') || 'unknown';
     metrics.record({
-      runId: currentRunId || idleRunId,
+      runId: targetRunId,
       variant: variant,
       phase: phase,
       path: path,
@@ -614,6 +686,7 @@
     });
   };
   byId('cancel').onclick = function () {
+    if (activeProbe) activeProbe.cancelled = true;
     if (engine) engine.cancel();
   };
 
