@@ -281,10 +281,56 @@
         outcome: sample.outcome === 'abort' || sample.outcome === 'error' ? sample.outcome : null
       });
     }
+
     open(CONTROL, true, function (openError, db) {
       if (openError) { callback(openError); return; }
       transaction(db, ['labControl'], 'readwrite', function (tx) {
         tx.objectStore('labControl').put({ key: 'measurements', value: safe });
+      }, function (txError) {
+        close(db);
+        callback(txError);
+      });
+    });
+  }
+
+  function readMetricData(callback) {
+    open(CONTROL, true, function (openError, db) {
+      if (openError) { callback(openError); return; }
+      var value = null;
+      var legacy = null;
+      transaction(db, ['labControl'], 'readonly', function (tx) {
+        var store = tx.objectStore('labControl');
+        var request = store.get('metrics-v2');
+        var legacyRequest = store.get('measurements');
+        request.onsuccess = function () {
+          value = request.result ? request.result.value : null;
+        };
+        legacyRequest.onsuccess = function () {
+          legacy = legacyRequest.result && Array.isArray(legacyRequest.result.value) ?
+            legacyRequest.result.value : null;
+        };
+      }, function (txError) {
+        close(db);
+        callback(txError, txError ? null : value, txError ? null : legacy);
+      });
+    });
+  }
+
+  function writeMetricData(value, callback) {
+    var serialized;
+    try { serialized = JSON.stringify(value); }
+    catch (serializationError) {
+      callback(error('METRICS_SERIALIZATION_FAILED'));
+      return;
+    }
+    if (typeof serialized !== 'string' || serialized.length > 2000000) {
+      callback(error('METRICS_STORAGE_LIMIT'));
+      return;
+    }
+    open(CONTROL, true, function (openError, db) {
+      if (openError) { callback(openError); return; }
+      transaction(db, ['labControl'], 'readwrite', function (tx) {
+        tx.objectStore('labControl').put({ key: 'metrics-v2', value: value });
       }, function (txError) {
         close(db);
         callback(txError);
@@ -1280,6 +1326,8 @@
     measureSuite: measureSuite,
     readMeasurements: readMeasurements,
     saveMeasurements: saveMeasurements,
+    readMetricData: readMetricData,
+    writeMetricData: writeMetricData,
     publish: function (state, callback) {
       if (state) state.pending = null;
       controlWrite(state, callback);

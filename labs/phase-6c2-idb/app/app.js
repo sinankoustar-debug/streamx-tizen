@@ -6,12 +6,16 @@
   var running = false;
   var confirmCleanup = false;
   var cleanupTarget = null;
-  var samples = [];
   var measurementsLoaded = false;
   var measurementLoading = false;
   var measurementWaiters = [];
+  var measurementPage = 0;
+  var measurementPageSize = 8;
+  var measurementRows = [];
+  var measurementErrors = 0;
   var currentRun = 0;
   var runCount = 0;
+  var currentRunId = '';
   var lastState = null;
   var lastInventory = null;
   var pendingState = false;
@@ -22,6 +26,11 @@
   var okQuietTimer = null;
   var bootId = 'boot-' + new Date().getTime().toString(36) + '-' +
     Math.floor(Math.random() * 16777216).toString(36);
+  var idleRunId = 'idle-' + bootId;
+  var metrics = window.Phase6C2Metrics.createAsyncMetrics({
+    read: storage.readMetricData,
+    write: storage.writeMetricData
+  });
 
   function runId() {
     runCount += 1;
@@ -162,7 +171,8 @@
     preferredFocus = document.activeElement && document.activeElement.id || 'status-button';
     currentRun += 1;
     var thisRun = currentRun;
-    byId('run-id').textContent = runId();
+    currentRunId = runId();
+    byId('run-id').textContent = currentRunId;
     byId('status').textContent = 'Läuft: ' + label;
     byId('progress').textContent = '—';
     byId('elapsed').textContent = '0 ms';
@@ -250,71 +260,98 @@
   function addMeasurement(name, value) {
     var outcome = arguments.length > 2 ? arguments[2] : null;
     var overlap = arguments.length > 3 ? arguments[3] : null;
-    var sample = { name: name, value: value, outcome: outcome };
-    if (overlap) sample.overlap = overlap;
-    samples.push(sample);
-    if (samples.length > 100) samples.shift();
-  }
-
-  function summarize(name) {
-    var values = samples.filter(function (sample) { return sample.name === name; })
-      .filter(function (sample) { return !sample.outcome; })
-      .map(function (sample) { return sample.value; }).sort(function (a, b) { return a - b; });
-    if (!values.length) return { count: 0, median: '—', p95: '—', outliers: 0 };
-    var median = values[Math.floor((values.length - 1) / 2)];
-    var p95 = values[Math.ceil(values.length * 0.95) - 1];
-    var outliers = values.filter(function (value) { return median > 0 && value > median * 2; }).length;
-    return { count: values.length, median: median, p95: p95, outliers: outliers };
+    var match = /^([AB]) · (\d+) · Batch (\d+) · (.*)$/.exec(name);
+    var variant = match ? match[1] + '/' + match[2] + '/batch-' + match[3] : 'unknown';
+    var detail = match ? match[4] : name;
+    var phase = /Leerlauf/.test(detail) ? 'idle' :
+      (/während Schreiben/.test(detail) || /Schreiben/.test(detail) || writeActive ? 'write' : 'other');
+    var path = detail.replace(/^Leerlauf · /, '').replace(/ · Leerlauf/g, '')
+      .replace(/ · während Schreiben/g, '') || 'unknown';
+    metrics.record({
+      runId: currentRunId || idleRunId,
+      variant: variant,
+      phase: phase,
+      path: path,
+      durationMs: typeof value === 'number' && isFinite(value) ? value : null,
+      failed: outcome === 'error' || outcome === 'abort',
+      missing: outcome === 'missing'
+    }, function (error) {
+      if (error) measurementErrors += 1;
+      showMeasurements();
+    });
+    if (overlap) {
+      metrics.record({
+        runId: currentRunId || idleRunId,
+        variant: variant,
+        phase: phase,
+        path: path + ' · overlap-candidate',
+        durationMs: null,
+        missing: true
+      }, function () {});
+    }
   }
 
   function showMeasurements() {
-    var names = [], i, summary, table = document.createElement('table');
-    var labels = ['Messpunkt', 'Anzahl', 'Median ms', 'p95 ms', 'Ausreißer > 2× Median', 'Abbrüche/Fehler'];
-    var row = document.createElement('tr'), cell;
-    for (i = 0; i < labels.length; i += 1) {
-      cell = document.createElement('th');
-      cell.textContent = labels[i];
-      row.appendChild(cell);
-    }
-    table.appendChild(row);
-    for (i = 0; i < samples.length; i += 1) {
-      if (names.indexOf(samples[i].name) < 0) names.push(samples[i].name);
-    }
-    var idle = measurementName('Eingabeverzögerung · Leerlauf');
-    var writing = measurementName('Eingabeverzögerung · während Schreiben');
-    if (names.indexOf(idle) < 0) names.push(idle);
-    if (names.indexOf(writing) < 0) names.push(writing);
-    for (i = 0; i < names.length; i += 1) {
-      summary = summarize(names[i]);
+    metrics.getAllSummaries(function (error, summaries) {
+      if (error) {
+        byId('measurements').textContent = 'Messwertansicht nicht verfügbar: ' + safeMessage(error);
+        return;
+      }
+      var i, table, row, cell, labels, values, start, end, pageCount;
+      measurementRows = summaries || [];
+      pageCount = Math.max(1, Math.ceil(measurementRows.length / measurementPageSize));
+      measurementPage = Math.min(measurementPage, pageCount - 1);
+      start = measurementPage * measurementPageSize;
+      end = Math.min(measurementRows.length, start + measurementPageSize);
+      labels = ['Lauf-ID', 'Variante / Phase / Pfad', 'Anzahl', 'Median ms', 'p95 ms',
+        'Ausreißer', 'Fehler', 'Fehlend', 'Verdrängt'];
+      table = document.createElement('table');
       row = document.createElement('tr');
-      var failures = samples.filter(function (sample) {
-        return sample.name === names[i] && (sample.outcome === 'abort' || sample.outcome === 'error');
-      }).length;
-      var values = [names[i], summary.count || '0 · offen', summary.median, summary.p95, summary.outliers, failures];
-      for (var valueAt = 0; valueAt < values.length; valueAt += 1) {
-        cell = document.createElement('td');
-        cell.textContent = String(values[valueAt]);
+      for (i = 0; i < labels.length; i += 1) {
+        cell = document.createElement('th');
+        cell.textContent = labels[i];
         row.appendChild(cell);
       }
       table.appendChild(row);
-    }
-    var target = byId('measurements');
-    while (target.firstChild) target.removeChild(target.firstChild);
-    target.appendChild(table);
+      for (i = start; i < end; i += 1) {
+        var summary = measurementRows[i];
+        row = document.createElement('tr');
+        values = [summary.runId,
+          summary.variant + ' / ' + summary.phase + ' / ' + summary.path,
+          summary.count || '0 · offen', summary.median === null ? '—' : summary.median,
+          summary.p95 === null ? '—' : summary.p95, summary.outliers,
+          summary.failures, summary.missing, summary.dropped];
+        for (var valueAt = 0; valueAt < values.length; valueAt += 1) {
+          cell = document.createElement('td');
+          cell.textContent = String(values[valueAt]);
+          row.appendChild(cell);
+        }
+        table.appendChild(row);
+      }
+      var target = byId('measurements');
+      while (target.firstChild) target.removeChild(target.firstChild);
+      target.appendChild(table);
+      byId('measurements-page').textContent = (measurementPage + 1) + ' / ' + pageCount +
+        (measurementErrors ? ' · Speicherfehler ' + measurementErrors : '');
+      byId('measurements-prev').disabled = measurementPage <= 0;
+      byId('measurements-next').disabled = measurementPage >= pageCount - 1;
+    });
   }
 
   function loadMeasurements(callback) {
-    if (measurementsLoaded) { if (callback) callback(null); return; }
-    if (!storage.readMeasurements) { if (callback) callback(new Error('LAB_MEASUREMENT_UNAVAILABLE')); return; }
+    if (measurementsLoaded) {
+      showMeasurements();
+      if (callback) callback(null);
+      return;
+    }
     if (callback) measurementWaiters.push(callback);
     if (measurementLoading) return;
     measurementLoading = true;
-    storage.readMeasurements(function (error, saved) {
+    metrics.getAllSummaries(function (error) {
       measurementLoading = false;
       if (error) {
         byId('result').textContent = 'Messwerte konnten nicht gelesen werden: ' + safeMessage(error);
       } else {
-        samples = (Array.isArray(saved) ? saved : []).concat(samples).slice(-100);
         measurementsLoaded = true;
         showMeasurements();
       }
@@ -325,11 +362,7 @@
   }
 
   function saveMeasurements(callback) {
-    if (!storage.saveMeasurements) { if (callback) callback(null); return; }
-    loadMeasurements(function (error) {
-      if (error) { if (callback) callback(error); return; }
-      storage.saveMeasurements(samples.slice(-100), callback || function () {});
-    });
+    metrics.flush(callback || function () {});
   }
 
   function measureCurrent(callback) {
@@ -356,6 +389,19 @@
       fn(activeEngine, value, callback);
     });
   }
+
+  byId('measurements-prev').onclick = function () {
+    if (measurementPage > 0) {
+      measurementPage -= 1;
+      showMeasurements();
+    }
+  };
+  byId('measurements-next').onclick = function () {
+    if ((measurementPage + 1) * measurementPageSize < measurementRows.length) {
+      measurementPage += 1;
+      showMeasurements();
+    }
+  };
 
   byId('status-button').onclick = function () {
     clearCleanup();
@@ -464,7 +510,7 @@
         event.preventDefault();
         return;
       }
-      var controls = document.querySelectorAll('#variant, #rows, #fault, #batch, #actions button');
+      var controls = document.querySelectorAll('#variant, #rows, #fault, #batch, #actions button, #measurement-pages button');
       var enabled = [], i, current = -1, direction = (event.keyCode === 37 || event.keyCode === 38) ? -1 : 1;
       for (i = 0; i < controls.length; i += 1) if (!controls[i].disabled) enabled.push(controls[i]);
       for (i = 0; i < enabled.length; i += 1) if (enabled[i] === document.activeElement) current = i;

@@ -33,20 +33,68 @@ Produktivcode, Produktivschema, Workflows, Signierung oder Release.
 
 ## Messwertisolierung
 
-Ein separater Messwertimplementierungspfad erfordert einen wirklich
-synchronen, dauerhaft speichernden Adapter. Er ist nicht mit der
-asynchronen IndexedDB-Kontrollspeicherung verbunden. Keine Integration
-behauptet daher Persistenz oder echte Überschneidung.
+`metrics.js` wird innerhalb der Paketwurzel geladen. Das Modul serialisiert
+Einträge je Lauf und persistiert sie über asynchrone Adapter-Callbacks in der
+eigenen Kontroll-DB. Der Schreib-Callback läuft erst nach `transaction.oncomplete`;
+bei Abort oder Quota bleibt der vorherige gespeicherte Wert maßgeblich.
+Leerlauf-, Schreib- und sonstige Stichproben haben getrennte, begrenzte Buckets.
+Jeder Bucket hält höchstens 128 Werte; neuere Leerlaufwerte verdrängen keine
+Schreibwerte. Zusammenfassungen zeigen Anzahl, Median, p95, Ausreißer, Fehler,
+fehlende und verdrängte Stichproben. Acht Zeilen pro Seite sind über
+Fernbedienungs-OK aufrufbare Zurück-/Weiter-Schaltflächen blätterbar.
+Vorhandene alte Messwerte werden beim ersten neuen Schreiben als begrenzter
+Legacy-Lauf übernommen. Die alte Darstellung wurde nicht mehr auf 100 globale
+Zeilen gekürzt.
+
+Der Node-UI-Test führt die echte `app.js` mit dem Metrikmodul aus und prüft
+110 Leerlaufwerte sowie erneutes Öffnen über einen persistenten Speicheradapter.
+Der zusätzliche Browser-Test führt die echte App in einem iframe mit nativer
+Chromium-IndexedDB aus und prüft Commit, Reload und Anzeige. Er verändert keine
+Produktdatenbanken und löscht keine Laborbestände.
 
 ## Lokale Prüfungen
 
 ```sh
-node --test labs/phase-6c2-idb/tests/host.test.js
-node --test labs/phase-6c2-idb/tests/ui.test.js
+node --expose-internals --test labs/phase-6c2-idb/tests/*.test.js
 node --expose-internals labs/phase-6c2-idb/tests/validate.js
 node scripts/prepare-release.js --check
 python3 -c "import xml.etree.ElementTree as ET; ET.parse('labs/phase-6c2-idb/app/config.xml')"
 ```
+
+Ergebnisse dieses Stands: **55/55 Node-Tests bestanden**; ES5- und
+Isolationsvalidator bestanden; Release-Allowlist-Check bestanden;
+Labor-Manifest erfolgreich geparst.
+
+### Echter Browser: UI- und Persistenzlauf
+
+Für einen frischen, isolierten Browserkontext (Node/Hostserver-Terminal):
+
+```sh
+python3 -m http.server 8765 --bind 127.0.0.1
+```
+
+In einem zweiten Terminal eine leere temporäre Chromium-Profilmappe verwenden:
+
+```sh
+profile="$(mktemp -d /tmp/phase-6c2-chromium.XXXXXX)"
+chromium --user-data-dir="$profile" --no-first-run \
+  http://127.0.0.1:8765/labs/phase-6c2-idb/tests/browser-ui-metrics.html
+```
+
+Der Chromium-Test verlangt eine verfügbare Datenbankinventur und bricht ab,
+wenn die Origin bereits irgendeine IndexedDB-Datenbank enthält; sie führt
+keine Löschung aus. Bei
+`PASS real app UI + IndexedDB` sind 110 Leerlaufereignisse gespeichert, die
+App wurde neu geladen und die Messwertansicht hat sie erneut angezeigt. Die
+temporäre Profilmappe nach dem Beenden des Browsers außerhalb des Testlaufs
+entfernen. Dieser Chromium-Lauf ist kein Tizen-/TV-Nachweis.
+
+Tatsächlicher Playwright-Lauf in einer frischen Origin (`127.0.0.1:8768`):
+`PASS real app UI + IndexedDB: 110 idle samples committed, page reloaded,
+and the persisted summary reappeared.` Lauf-ID
+`idle-boot-mxz44ic4-32ggr`; danach zeigte die wieder geöffnete UI Anzahl 110,
+Median 22 ms, p95 30 ms, 0 Fehler und 0 fehlende Werte. Diese Hostwerte
+demonstrieren nur Persistenz und Anzeige, nicht TV-Leistung.
 
 ### Chromium-Befund
 

@@ -57,8 +57,13 @@ assert.deepEqual(
 );
 assert.deepEqual(
   [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(match => match[1]).sort(),
-  ['app.js', 'core.js', 'lab.css', 'storage.js']
+  ['app.js', 'core.js', 'lab.css', 'metrics.js', 'storage.js']
 );
+assert.match(html, /id="measurements-prev"/);
+assert.match(html, /id="measurements-next"/);
+assert.match(fs.readFileSync(path.join(root, 'app/app.js'), 'utf8'),
+  /Phase6C2Metrics\.createAsyncMetrics/);
+assert.doesNotMatch(fs.readFileSync(path.join(root, 'app/app.js'), 'utf8'), /slice\(-100\)/);
 const packaged = fs.readdirSync(path.join(root, 'app')).sort();
 assert.deepEqual(packaged, ['app.js', 'config.xml', 'core.js', 'index.html', 'lab.css', 'metrics.js', 'storage.js']);
 assert.equal(fs.existsSync(path.join(root, 'app/tests')), false);

@@ -70,10 +70,16 @@
       <h2>Messwerte</h2>
       <p id="measurement-note">Hostmessungen und TV-Messungen sind nicht austauschbar. Zugriffspfade während des Schreibens: offen (nicht gemessen). Für A/B beide Varianten mit gleicher Stufe und Reihenfolge A/B sowie B/A getrennt durchlaufen.</p>
       <div id="measurements" aria-live="polite">Noch keine Messung.</div>
+      <nav id="measurement-pages" aria-label="Messwertseiten">
+        <button id="measurements-prev" type="button" disabled>Messwerte zurück</button>
+        <span id="measurements-page">1 / 1</span>
+        <button id="measurements-next" type="button" disabled>Messwerte weiter</button>
+      </nav>
     </section>
   </main>
   <script src="core.js"></script>
   <script src="storage.js"></script>
+  <script src="metrics.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

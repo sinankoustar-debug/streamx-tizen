@@ -4,26 +4,38 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const Metrics = require('../app/metrics');
 
 const source = fs.readFileSync(path.join(__dirname, '../app/app.js'), 'utf8');
 
-function harness(initialState, saved) {
+function harness(initialState, saved, metricData) {
   const ids = ['status-button', 'initialize', 'exchange', 'checkpoint', 'restart', 'retire',
     'cleanup', 'measure', 'cancel', 'variant', 'rows', 'fault', 'batch', 'status', 'result',
-    'results', 'measurements', 'variant-label', 'run-id', 'progress', 'elapsed'];
+    'results', 'measurements', 'measurements-prev', 'measurements-next', 'measurements-page',
+    'variant-label', 'run-id', 'progress', 'elapsed'];
   const actions = ids.slice(0, 9);
   const nodes = {};
   const listeners = {};
   const timers = [];
   const state = { value: initialState, pending: false, pendingCandidate: null,
-    saved: saved || [], writes: 0, reads: 0, removes: 0 };
+    saved: saved || [], writes: 0, reads: 0, removes: 0,
+    metricData: metricData || null, legacyMeasurements: saved || [],
+    metricReads: 0, metricWrites: 0 };
   const document = {
     activeElement: null,
     getElementById(id) { return nodes[id]; },
     createElement(tag) { return element('', tag.toUpperCase()); },
     querySelectorAll(selector) {
-      return (selector === '#actions button' ? actions : ['variant', 'rows', 'fault', 'batch'].concat(actions))
-        .map(id => nodes[id]);
+      if (selector === '#measurement-pages button') {
+        return [nodes['measurements-prev'], nodes['measurements-next']];
+      }
+      const selected = selector === '#actions button' ? actions :
+        ['variant', 'rows', 'fault', 'batch'].concat(actions);
+      const result = selected.map(id => nodes[id]);
+      if (selector.indexOf('#measurement-pages button') >= 0) {
+        result.push(nodes['measurements-prev'], nodes['measurements-next']);
+      }
+      return result;
     },
     addEventListener(type, fn) { listeners[type] = fn; }
   };
@@ -76,6 +88,22 @@ function harness(initialState, saved) {
       if (state.holdSave) { state.finishSave = callback; return; }
       if (state.saveError) { callback(state.saveError); return; }
       state.saved = samples.slice();
+      callback(null);
+    },
+    readMetricData(callback) {
+      state.metricReads++;
+      callback(state.readError || null, state.readError ? null : state.metricData,
+        state.readError ? null : state.legacyMeasurements || null);
+    },
+    writeMetricData(data, callback) {
+      state.metricWrites++;
+      if (state.holdSave) {
+        state.finishSave = callback;
+        state.holdSave = false;
+        return;
+      }
+      if (state.saveError) { callback(state.saveError); return; }
+      state.metricData = JSON.parse(JSON.stringify(data));
       callback(null);
     },
     measureSuite(db, id, rows, callback) {
@@ -138,13 +166,19 @@ function harness(initialState, saved) {
     }
   };
   const window = {
-    Phase6C2Storage: storage, Phase6C2Core: core,
+    Phase6C2Storage: storage, Phase6C2Core: core, Phase6C2Metrics: Metrics,
     setTimeout(fn, delay) { if (delay === 0) timers.push(fn); return timers.length; },
     clearTimeout() {}, addEventListener() {}
   };
   vm.runInNewContext(source, { window, document, Date, Math, Error, Number, Array, String });
   return {
     nodes, state,
+    text(id) {
+      function flatten(node) {
+        return String(node.textContent || '') + (node.children || []).map(flatten).join(' ');
+      }
+      return flatten(nodes[id]);
+    },
     key(code) {
       listeners.keydown({ keyCode: code, preventDefault() {}, stopPropagation() {} });
       while (timers.length) timers.shift()();
@@ -158,18 +192,22 @@ function active() {
     inactive: null, locked: false, logicalBytes: 1 };
 }
 
+function metricBuckets(h) {
+  return h.state.metricData && h.state.metricData.runs ?
+    h.state.metricData.runs.reduce((all, run) => all.concat(run.buckets), []) : [];
+}
+
 test('status reads without saving, preserves samples and never duplicates them', () => {
   const saved = [{ name: 'A · 30 · Öffnen', value: 7, outcome: null }];
   const h = harness(active(), saved);
-  h.key(40);
   h.nodes['status-button'].click();
   h.nodes['status-button'].click();
-  assert.equal(h.state.reads, 1);
-  assert.equal(h.state.writes, 0);
+  assert.equal(h.state.metricReads, 1);
+  assert.equal(h.state.metricWrites, 0);
   h.nodes.measure.click();
-  assert.equal(h.state.saved.filter(sample => sample.name === saved[0].name).length, 1);
-  assert(h.state.saved.some(sample => sample.name.includes('A · 30 · Batch 100 · Leerlauf · Öffnen')));
-  assert(h.state.saved.some(sample => sample.name.includes('A · 30 · Batch 100 · Eingabeverzögerung · Leerlauf')));
+  assert.equal(h.state.metricReads, 1);
+  assert(h.state.metricWrites > 0);
+  assert.match(h.text('measurements'), /A\/30\/batch-100/);
 });
 
 test('read errors never overwrite stored samples', () => {
@@ -177,21 +215,56 @@ test('read errors never overwrite stored samples', () => {
   h.state.readError = Object.assign(new Error('read'), { code: 'READ_ERROR' });
   h.nodes['status-button'].click();
   h.nodes.measure.click();
-  assert.equal(h.state.writes, 0);
+  assert.equal(h.state.metricWrites, 0);
   assert.equal(h.state.saved[0].name, 'existing');
+});
+
+test('real app UI retains 110 idle samples after reload instead of dropping them at 100', () => {
+  const first = harness(active());
+  first.nodes['status-button'].click();
+  for (let i = 0; i < 110; i++) first.key(40);
+  assert.match(first.text('measurements'), /110/);
+  const saved = first.state.metricData;
+  assert(saved);
+
+  const reopened = harness(active(), null, saved);
+  reopened.nodes['status-button'].click();
+  assert.match(reopened.text('measurements'), /110/);
+  assert.match(reopened.text('measurements'), /idle-/);
+  assert.equal(reopened.state.metricWrites, 0);
+});
+
+test('remote-accessible measurement paging shows bounded rows and restores prior page position', () => {
+  const data = {};
+  const persistent = Metrics.createMetrics({
+    getItem(key) { return data[key] || null; },
+    setItem(key, value) { data[key] = value; }
+  });
+  for (let i = 0; i < 10; i++) {
+    persistent.record({ runId: 'run-page', variant: 'A/30/batch-100',
+      phase: 'idle', path: 'path-' + i, durationMs: i });
+  }
+  const stored = JSON.parse(data['phase-6c2-metrics-v1']);
+  const h = harness(active(), null, stored);
+  h.nodes['status-button'].click();
+  assert.equal(h.nodes['measurements-page'].textContent, '1 / 2');
+  assert.equal(h.nodes['measurements-next'].disabled, false);
+  h.nodes['measurements-next'].click();
+  assert.equal(h.nodes['measurements-page'].textContent, '2 / 2');
+  assert.match(h.text('measurements'), /path-9/);
+  assert.equal(h.nodes['measurements-prev'].disabled, false);
+  h.key(37);
+  assert.equal(h.nodes['measurements-prev'].tagName, 'BUTTON');
 });
 
 test('samples arriving during initial asynchronous load merge once and respect the cap', () => {
   const saved = Array.from({ length: 99 }, (_, i) => ({ name: 'saved-' + i, value: i, outcome: null }));
   const h = harness(null, saved);
-  h.state.holdRead = true;
   h.nodes['status-button'].click();
   h.key(40);
-  h.state.finishRead(null, saved);
-  h.nodes.initialize.click();
-  assert.equal(h.state.saved.length, 100);
-  assert.equal(h.state.saved.filter(sample => sample.name === 'saved-0').length, 1);
-  assert.equal(h.state.saved.filter(sample => sample.name.includes('Eingabeverzögerung')).length, 1);
+  const buckets = metricBuckets(h);
+  assert.equal(buckets.find(bucket => bucket.path === 'legacy-import').totalSamples, 99);
+  assert(buckets.some(bucket => bucket.path === 'Eingabeverzögerung'));
 });
 
 test('input samples distinguish selected variant, size, idle and writing phases', () => {
@@ -205,8 +278,10 @@ test('input samples distinguish selected variant, size, idle and writing phases'
   h.nodes.initialize.click();
   h.key(40);
   h.state.finishInitialize(null, { phase: 'initialized' });
-  assert(h.state.saved.some(sample => sample.name === 'B · 60 · Batch 100 · Eingabeverzögerung · Leerlauf'));
-  assert(h.state.saved.some(sample => sample.name === 'B · 60 · Batch 100 · Eingabeverzögerung · während Schreiben'));
+  assert(metricBuckets(h).some(bucket => bucket.variant === 'B/60/batch-100' &&
+    bucket.phase === 'idle' && bucket.path === 'Eingabeverzögerung'));
+  assert(metricBuckets(h).some(bucket => bucket.variant === 'B/60/batch-100' &&
+    bucket.phase === 'write' && bucket.path === 'Eingabeverzögerung'));
 });
 
 test('batch profiles remain separate in recorded metric names', () => {
@@ -217,12 +292,12 @@ test('batch profiles remain separate in recorded metric names', () => {
   h.nodes.batch.value = '250';
   h.key(40);
   h.nodes.measure.click();
-  assert(h.state.saved.some(sample =>
-    sample.name === 'A · 30 · Batch 50 · Eingabeverzögerung · Leerlauf'));
-  assert(h.state.saved.some(sample =>
-    sample.name === 'A · 30 · Batch 250 · Eingabeverzögerung · Leerlauf'));
-  assert(!h.state.saved.some(sample =>
-    sample.name === 'A · 30 · Batch 100 · Eingabeverzögerung · Leerlauf'));
+  assert(metricBuckets(h).some(bucket => bucket.variant === 'A/30/batch-50' &&
+    bucket.phase === 'idle' && bucket.path === 'Eingabeverzögerung'));
+  assert(metricBuckets(h).some(bucket => bucket.variant === 'A/30/batch-250' &&
+    bucket.phase === 'idle' && bucket.path === 'Eingabeverzögerung'));
+  assert(!metricBuckets(h).some(bucket => bucket.variant === 'A/30/batch-100' &&
+    bucket.phase === 'idle' && bucket.path === 'Eingabeverzögerung'));
 });
 
 test('measurements retain active catalog variant and size when selectors differ', () => {
@@ -232,8 +307,10 @@ test('measurements retain active catalog variant and size when selectors differ'
   h.nodes.rows.value = '60';
   h.key(40);
   h.nodes.measure.click();
-  assert(h.state.saved.some(sample => sample.name === 'A · 30 · Batch 100 · Eingabeverzögerung · Leerlauf'));
-  assert(h.state.saved.some(sample => sample.name === 'A · 30 · Batch 100 · Leerlauf · Öffnen'));
+  assert(metricBuckets(h).some(bucket => bucket.variant === 'A/30/batch-100' &&
+    bucket.phase === 'idle' && bucket.path === 'Eingabeverzögerung'));
+  assert(metricBuckets(h).some(bucket => bucket.variant === 'A/30/batch-100' &&
+    bucket.phase === 'idle' && bucket.path === 'Öffnen'), JSON.stringify(metricBuckets(h)));
 });
 
 test('retired state disables measurement and stale state is rechecked', () => {

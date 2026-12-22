@@ -4,7 +4,13 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const Core = require('../app/core');
+const Storage = require('../app/storage');
 const Catalog = require('../../../js/catalog');
+
+test('real storage adapter exposes durable metric read and write operations', () => {
+  assert.equal(typeof Storage.readMetricData, 'function');
+  assert.equal(typeof Storage.writeMetricData, 'function');
+});
 
 function clone(value) {
   return value === undefined ? undefined : JSON.parse(JSON.stringify(value));

@@ -10,7 +10,7 @@
 
   var MAX_RUNS = 8;
   var MAX_BUCKETS = 32;
-  var MAX_SAMPLES = 64;
+  var MAX_SAMPLES = 128;
   var MAX_COUNTER = 1000000000;
   var MAX_DURATION = 86400000;
   var MAX_BYTES = 2000000;
@@ -103,7 +103,7 @@
         typeof adapter.setItem !== 'function') throw new Error('Invalid metrics adapter');
     var maxRuns = limit(options.maxRuns, MAX_RUNS, MAX_RUNS);
     var maxBuckets = limit(options.maxBucketsPerPhase, MAX_BUCKETS, MAX_BUCKETS);
-    var maxSamples = limit(options.maxSamplesPerBucket, 32, MAX_SAMPLES);
+    var maxSamples = limit(options.maxSamplesPerBucket, MAX_SAMPLES, MAX_SAMPLES);
     var key = options.key === undefined ? DEFAULT_KEY : options.key;
     if (!label(key)) throw new Error('Invalid metrics key');
 
@@ -208,8 +208,217 @@
       return false;
     }
 
-    return { record: record, getSummary: getSummary, clearRun: clearRun };
+    return {
+      record: record,
+      getSummary: getSummary,
+      clearRun: clearRun,
+      getRunIds: function () {
+        return load().runs.map(function (run) { return run.runId; });
+      }
+    };
   }
 
-  return { createMetrics: createMetrics };
+  function legacyData(samples) {
+    var data = { version: 1, runs: [] };
+    var i, j, sample, parts, variant, phase, path, bucket, run, prefix, count;
+    for (i = 0; i < samples.length; i += 1) {
+      sample = samples[i];
+      if (!sample || typeof sample.name !== 'string' ||
+          !duration(sample.value)) continue;
+      parts = sample.name.split(' · ');
+      variant = parts[0] || 'legacy';
+      phase = sample.name.indexOf('während Schreiben') >= 0 ? 'write' :
+        (sample.name.indexOf('Leerlauf') >= 0 ? 'idle' : 'other');
+      if (/^([AB])$/.test(variant) && /^\d+$/.test(parts[1] || '')) {
+        prefix = variant + ' · ' + parts[1] + (parts[2] ? ' · ' + parts[2] : '');
+        path = sample.name.slice(prefix.length).replace(/^\s*·\s*/, '') || 'legacy';
+      } else {
+        prefix = 'legacy';
+        path = 'legacy-import';
+      }
+      if (prefix.length > 80) prefix = prefix.slice(0, 80);
+      if (path.length > 80) path = path.slice(0, 80);
+      run = findRun(data, 'legacy-import');
+      if (!run) {
+        run = { runId: 'legacy-import', buckets: [] };
+        data.runs.push(run);
+      }
+      bucket = findBucket(run, prefix, phase, path);
+      if (!bucket) {
+        count = 0;
+        for (j = 0; j < run.buckets.length; j += 1) {
+          if (category(run.buckets[j].phase) === category(phase)) count += 1;
+        }
+        if (count >= MAX_BUCKETS - 1) {
+          prefix = 'legacy-overflow';
+          path = 'legacy-overflow';
+          bucket = findBucket(run, prefix, phase, path);
+        }
+      }
+      if (!bucket) {
+        bucket = { variant: prefix, phase: phase, path: path, samples: [],
+          totalSamples: 0, dropped: 0, errors: 0, missing: 0 };
+        run.buckets.push(bucket);
+      }
+      if (bucket.samples.length >= MAX_SAMPLES) {
+        bucket.samples.shift();
+        bucket.dropped += 1;
+      }
+      bucket.samples.push(sample.value);
+      bucket.totalSamples += 1;
+      if (sample.outcome === 'error' || sample.outcome === 'abort') bucket.errors += 1;
+      if (sample.outcome === 'missing') bucket.missing += 1;
+    }
+    return data;
+  }
+
+  function createAsyncMetrics(adapter, options) {
+    if (!adapter || typeof adapter.read !== 'function' ||
+        typeof adapter.write !== 'function') throw new Error('Invalid async metrics adapter');
+    options = options || {};
+    var raw = null;
+    var metrics = null;
+    var loaded = false;
+    var loading = false;
+    var waiters = [];
+    var queue = [];
+    var writing = false;
+    var lastError = null;
+    var storageFailure = null;
+    var memory = Object.create(null);
+    var localAdapter = {
+      getItem: function (key) {
+        return Object.prototype.hasOwnProperty.call(memory, key) ? memory[key] : null;
+      },
+      setItem: function (key, value) { memory[key] = value; }
+    };
+
+    function ensure(callback) {
+      if (storageFailure) { callback(storageFailure); return; }
+      if (loaded) { callback(null); return; }
+      waiters.push(callback);
+      if (loading) return;
+      loading = true;
+      adapter.read(function (readError, stored, legacy) {
+        var callbacks = waiters;
+        var i;
+        waiters = [];
+        loading = false;
+        if (!readError) {
+          try {
+            var value = stored || legacyData(Array.isArray(legacy) ? legacy : []);
+            if (!stored && legacy) memory[DEFAULT_KEY] = JSON.stringify(value);
+            if (stored) memory[DEFAULT_KEY] = JSON.stringify(stored);
+            metrics = createMetrics(localAdapter, options);
+            loaded = true;
+          } catch (validationError) {
+            readError = validationError;
+          }
+        }
+        if (readError) storageFailure = readError;
+        for (i = 0; i < callbacks.length; i += 1) callbacks[i](readError || null);
+      });
+    }
+
+    function drain() {
+      if (writing || !queue.length) return;
+      writing = true;
+      ensure(function (loadError) {
+        if (loadError) {
+          var failed = queue.shift();
+          lastError = loadError;
+          writing = false;
+          failed.callback(loadError);
+          drain();
+          return;
+        }
+        var job = queue[0];
+        if (storageFailure && job.type !== 'flush') {
+          queue.shift();
+          lastError = storageFailure;
+          writing = false;
+          job.callback(storageFailure);
+          drain();
+          return;
+        }
+        if (job.type === 'flush') {
+          queue.shift();
+          writing = false;
+          var flushError = lastError;
+          lastError = null;
+          job.callback(flushError);
+          drain();
+          return;
+        }
+        var before = memory[DEFAULT_KEY] || null;
+        try {
+          if (job.type === 'record') metrics.record(job.value);
+          else if (job.type === 'clear') metrics.clearRun(job.value);
+          var candidate = JSON.parse(memory[DEFAULT_KEY] || '{"version":1,"runs":[]}');
+          adapter.write(candidate, function (writeError) {
+            if (writeError) {
+              storageFailure = writeError;
+              lastError = writeError;
+              if (before === null) delete memory[DEFAULT_KEY];
+              else memory[DEFAULT_KEY] = before;
+            }
+            queue.shift();
+            writing = false;
+            job.callback(writeError || null);
+            drain();
+          });
+        } catch (mutationError) {
+          lastError = mutationError;
+          if (before === null) delete memory[DEFAULT_KEY];
+          else memory[DEFAULT_KEY] = before;
+          queue.shift();
+          writing = false;
+          job.callback(mutationError);
+          drain();
+        }
+      });
+    }
+
+    function enqueue(type, value, callback) {
+      queue.push({ type: type, value: value, callback: callback || function () {} });
+      drain();
+    }
+
+    function getSummary(runId, callback) {
+      ensure(function (loadError) {
+        if (loadError) { callback(loadError); return; }
+        try { callback(null, metrics.getSummary(runId)); }
+        catch (summaryError) { callback(summaryError); }
+      });
+    }
+
+    function getAllSummaries(callback) {
+      ensure(function (loadError) {
+        if (loadError) { callback(loadError); return; }
+        try {
+          var ids = metrics.getRunIds();
+          var result = [];
+          var i, j;
+          for (i = 0; i < ids.length; i += 1) {
+            var summaries = metrics.getSummary(ids[i]);
+            for (j = 0; j < summaries.length; j += 1) result.push(summaries[j]);
+          }
+          callback(null, result);
+        } catch (summaryError) { callback(summaryError); }
+      });
+    }
+
+    return {
+      record: function (entry, callback) { enqueue('record', entry, callback); },
+      getSummary: getSummary,
+      getAllSummaries: getAllSummaries,
+      clearRun: function (runId, callback) { enqueue('clear', runId, callback); },
+      flush: function (callback) {
+        queue.push({ type: 'flush', callback: callback || function () {} });
+        drain();
+      }
+    };
+  }
+
+  return { createMetrics: createMetrics, createAsyncMetrics: createAsyncMetrics };
 }));

@@ -14,6 +14,23 @@ function adapter() {
   };
 }
 
+function asyncAdapter() {
+  const state = { value: null, writes: 0 };
+  return {
+    state,
+    read(callback) {
+      setImmediate(() => callback(null, state.value, null));
+    },
+    write(value, callback) {
+      setImmediate(() => {
+        state.value = JSON.parse(JSON.stringify(value));
+        state.writes++;
+        callback(null);
+      });
+    }
+  };
+}
+
 function entry(overrides) {
   return Object.assign({ runId: 'run-1', variant: 'A', phase: 'write',
     path: 'group', durationMs: 1 }, overrides);
@@ -135,4 +152,67 @@ test('validates hard bounds and exposes ES5 browser global', () => {
   const context = {};
   vm.runInNewContext(source, context);
   assert.equal(typeof context.Phase6C2Metrics.createMetrics, 'function');
+});
+
+test('async IDB adapter confirms each write and preserves over 100 idle values across reopen', async () => {
+  const store = asyncAdapter();
+  const metrics = Metrics.createAsyncMetrics(store);
+  const record = value => new Promise((resolve, reject) => {
+    metrics.record(entry(value), error => error ? reject(error) : resolve());
+  });
+  await record({ phase: 'write', path: 'input', durationMs: 41 });
+  for (let i = 0; i < 110; i++) {
+    await record({ phase: 'idle', path: 'input', durationMs: i });
+  }
+  assert.equal(store.state.writes, 111);
+  const restored = Metrics.createAsyncMetrics(store);
+  const summaries = await new Promise((resolve, reject) => {
+    restored.getAllSummaries((error, result) => error ? reject(error) : resolve(result));
+  });
+  const idle = summaries.find(item => item.phase === 'idle');
+  const writing = summaries.find(item => item.phase === 'write');
+  assert.equal(idle.count, 110);
+  assert.equal(idle.totalSamples, 110);
+  assert.equal(idle.dropped, 0);
+  assert.deepEqual(idle.samples, Array.from({ length: 110 }, (_, index) => index));
+  assert.equal(writing.count, 1);
+  assert.equal(writing.samples[0], 41);
+});
+
+test('legacy migration bounds excess buckets and preserves valid sample counts', async () => {
+  const legacy = Array.from({ length: 40 }, (_, index) => ({
+    name: 'A · 30 · Batch 100 · Leerlauf · Pfad-' + index,
+    value: index,
+    outcome: null
+  }));
+  const store = asyncAdapter();
+  store.read = callback => setImmediate(() => callback(null, null, legacy));
+  const metrics = Metrics.createAsyncMetrics(store);
+  const summaries = await new Promise((resolve, reject) => {
+    metrics.getAllSummaries((error, result) => error ? reject(error) : resolve(result));
+  });
+  assert(summaries.length <= 32);
+  assert.equal(summaries.reduce((total, item) => total + item.totalSamples, 0), 40);
+  assert.equal(summaries.reduce((total, item) => total + item.dropped, 0), 0);
+  assert(summaries.some(item => item.variant === 'legacy-overflow'));
+});
+
+test('async writes are serialized, flush waits for commit, and failures retain prior state', async () => {
+  const store = asyncAdapter();
+  const metrics = Metrics.createAsyncMetrics(store);
+  const add = value => new Promise((resolve, reject) => {
+    metrics.record(entry({ durationMs: value }), error => error ? reject(error) : resolve());
+  });
+  await Promise.all([add(1), add(2), add(3)]);
+  await new Promise((resolve, reject) => metrics.flush(error => error ? reject(error) : resolve()));
+  const before = JSON.stringify(store.state.value);
+  const failing = Metrics.createAsyncMetrics({
+    read(callback) { callback(null, store.state.value); },
+    write(value, callback) { callback(new Error('IDB_COMMIT_FAILED')); }
+  });
+  await new Promise(resolve => failing.record(entry({ durationMs: 4 }), error => {
+    assert.match(error.message, /IDB_COMMIT_FAILED/);
+    resolve();
+  }));
+  assert.equal(JSON.stringify(store.state.value), before);
 });
