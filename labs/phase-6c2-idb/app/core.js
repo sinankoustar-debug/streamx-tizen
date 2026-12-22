@@ -412,7 +412,11 @@
                 finish(op, null, { phase: 'published', state: next });
               });
             });
-          });
+          }, typeof options.onWriteBatch === 'function' ? function (event) {
+            if (operation === op && !op.done && !op.cancelled) {
+              options.onWriteBatch(event);
+            }
+          } : null);
         });
       });
     }

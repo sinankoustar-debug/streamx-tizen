@@ -26,6 +26,16 @@ Produktivcode, Produktivschema, Workflows, Signierung oder Release.
 - Keine belastbare gemeinsame Überlappungs-Messung: vorhandene Eingabezeiten
   kennzeichnen nur Kandidatenfenster; echte Überschneidung ist nicht behauptet.
   Frühere 6C.1-Werte werden nicht wiederholt oder als 6C.2-Ergebnisse ausgegeben.
+- Teilstand Priorität 2: Ein optionaler `onWriteBatch`-Beobachter erhält beim
+  Wechsel für Daten-, Metadaten- und Abschlussbatches Anforderungszeitpunkt,
+  ersten erfolgreichen Request und Abschlusszustand/-zeitpunkt. Die Zeitbasis
+  ist `performance.now()`; ohne diese API sind Zeiten `null`. Ein fehlender
+  erster Erfolg bleibt ebenfalls `null`; unklare Abschlüsse sind kein Abort.
+  Nach Abbruch oder Ende des Wechsels verwirft der Core verspätete Ereignisse.
+  Die UI verwendet diesen Beobachter noch nicht. Leseintervalle,
+  Eingabeverzögerung, Klassifikation, Messaufwand und dauerhafte Anzeige
+  während des Wechsels fehlen weiterhin; aus diesen Batchereignissen allein
+  lässt sich keine parallele Ausführung folgern.
 - Der Quickcheck/Quarantäne-Prototyp wurde entfernt, weil Pointerprüfung und
   Sperre nicht atomar ohne TOCTOU waren. Kein schneller Start- oder
   Quarantäneversprechen bleibt bestehen.
@@ -84,9 +94,12 @@ node scripts/prepare-release.js --check
 python3 -c "import xml.etree.ElementTree as ET; ET.parse('labs/phase-6c2-idb/app/config.xml')"
 ```
 
-Ergebnisse dieses Stands: **65/65 Node-Tests bestanden**; ES5- und
-Isolationsvalidator bestanden; Release-Allowlist-Check bestanden;
-Labor-Manifest erfolgreich geparst.
+Ergebnisse dieses Stands: **66/66 Node-Tests bestanden** und ES5-/
+Isolationsvalidator bestanden (Node 24.22.1); Release-Allowlist und
+Manifest-XML bestanden. Auf getrennten frischen Chromium-Origins bestätigte
+`browser-cancel.html` erfolgreiche Batchereignisse und Abbruchregressionen,
+`browser-ui-metrics.html` 110 gespeicherte Leerlaufwerte nach Reload.
+Dies ist kein TV-Nachweis.
 
 ### Echter Browser: UI- und Persistenzlauf
 

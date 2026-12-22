@@ -183,13 +183,13 @@
 
   function transaction(db, stores, mode, body, callback) {
     var tx, finished = false, timer, requestError = null, timedOut = false;
-    function finish(err, result) {
+    function finish(err, result, outcome) {
       if (finished) return;
       finished = true;
       if (timer) root.clearTimeout(timer);
       var index = activeTransactions.indexOf(tx);
       if (index >= 0) activeTransactions.splice(index, 1);
-      callback(err || null, result);
+      callback(err || null, result, outcome);
     }
     try {
       tx = db.transaction(stores, mode);
@@ -197,25 +197,25 @@
       timer = root.setTimeout(function () {
         timedOut = true;
         try { tx.abort(); }
-        catch (ignore) { finish(error('IDB_COMMIT_UNCERTAIN')); }
+        catch (ignore) { finish(error('IDB_COMMIT_UNCERTAIN'), null, 'uncertain'); }
       }, 10000);
-      tx.oncomplete = function () { finish(null); };
+      tx.oncomplete = function () { finish(null, null, 'complete'); };
       tx.onerror = function (event) {
         var targetError = event && event.target && event.target.error;
         if (targetError) requestError = safe(targetError, 'IDB_TRANSACTION_FAILED');
       };
       tx.onabort = function () {
         finish(timedOut ? error('IDB_TRANSACTION_TIMEOUT') :
-          (requestError || safe(tx.error, 'IDB_TRANSACTION_ABORTED')));
+          (requestError || safe(tx.error, 'IDB_TRANSACTION_ABORTED')), null, 'abort');
       };
       body(tx);
     } catch (transactionError) {
       if (tx) {
         requestError = safe(transactionError, 'IDB_TRANSACTION_FAILED');
         try { tx.abort(); }
-        catch (ignoreAbort) { finish(error('IDB_COMMIT_UNCERTAIN')); }
+        catch (ignoreAbort) { finish(error('IDB_COMMIT_UNCERTAIN'), null, 'uncertain'); }
       } else {
-        finish(safe(transactionError, 'IDB_TRANSACTION_FAILED'));
+        finish(safe(transactionError, 'IDB_TRANSACTION_FAILED'), null, 'not-started');
       }
     }
   }
@@ -379,7 +379,7 @@
     };
   }
 
-  function write(dbName, source, batchSize, onProgress, fault, operationId, callback) {
+  function write(dbName, source, batchSize, onProgress, fault, operationId, callback, onBatch) {
     if (!Core.allowedCatalogName(dbName === Core.DATABASES.A.mono ? 'A' : 'B', dbName) ||
         !source || !Core.isSize(source.rows) || typeof source.id !== 'string' ||
         typeof source.cycle !== 'number' || batchSize < 1 || batchSize > 250) {
@@ -417,6 +417,29 @@
             finishWrite(error('LAB_CANCELLED'));
             return true;
           }
+          function writeTransaction(stores, kind, body, done) {
+            var clock = onBatch && root.performance && typeof root.performance.now === 'function' ?
+              root.performance : null;
+            var requested = clock && clock.now(), first = null;
+            transaction(db, stores, 'readwrite', function (tx) {
+              body(tx, function (request) {
+                if (!onBatch) return;
+                request.onsuccess = function () {
+                  if (first === null && clock) first = clock.now();
+                };
+              });
+            }, function (txError, ignored, outcome) {
+              if (onBatch) {
+                var finished = clock && clock.now();
+                try {
+                  onBatch({ kind: kind, requested: requested, first: first,
+                    finished: finished, outcome: outcome,
+                    cancelled: !!cancelled[operationId] });
+                } catch (ignore) {}
+              }
+              done(txError);
+            });
+          }
           function writeMetadata() {
             if (checkCancelled()) return;
             while (groupType < types.length && metadataBatch.length < batchSize) {
@@ -430,13 +453,13 @@
               }
             }
             if (!metadataBatch.length) {
-              transaction(db, ['appState'], 'readwrite', function (tx) {
-                tx.objectStore('appState').put({
+              writeTransaction(['appState'], 'candidate-complete', function (tx, mark) {
+                mark(tx.objectStore('appState').put({
                   key: 'candidate:' + source.id, id: source.id, db: dbName,
                   cycle: source.cycle,
                   owner: OWNER, expectedCount: source.rows, committedCount: source.rows,
                   status: 'complete'
-                });
+                }));
               }, function (metaError) {
                 if (!metaError && onProgress) onProgress(source.rows + metadataTotal,
                   source.rows + metadataTotal);
@@ -446,9 +469,12 @@
             }
             var current = metadataBatch;
             metadataBatch = [];
-            transaction(db, ['catalogMeta'], 'readwrite', function (tx) {
+            writeTransaction(['catalogMeta'], 'metadata', function (tx, mark) {
               var store = tx.objectStore('catalogMeta'), i;
-              for (i = 0; i < current.length; i += 1) store.put(current[i]);
+              for (i = 0; i < current.length; i += 1) {
+                var request = store.put(current[i]);
+                if (i === 0) mark(request);
+              }
             }, function (metaError) {
               if (metaError) { finishWrite(metaError); return; }
               metadataWritten += current.length;
@@ -462,13 +488,13 @@
               movies: Core.groupCount(source.rows, 'movies'),
               series: Core.groupCount(source.rows, 'series')
             };
-            transaction(db, ['catalogMeta'], 'readwrite', function (tx) {
-              tx.objectStore('catalogMeta').put({
+            writeTransaction(['catalogMeta'], 'catalog-metadata', function (tx, mark) {
+              mark(tx.objectStore('catalogMeta').put({
                 key: ['catalog', source.id], kind: 'catalog', catalogId: source.id,
                 formatVersion: Core.LIMITS.formatVersion, status: 'complete',
                 expectedCount: source.rows, committedCount: source.rows,
                 counts: counts, groupCounts: groupCounts, revision: 1
-              });
+              }));
             }, function (metaError) {
               if (metaError) { finishWrite(metaError); return; }
               writeMetadata();
@@ -478,11 +504,12 @@
             if (checkCancelled()) return;
             if (offset >= source.rows) { writeCatalogMeta(); return; }
             var start = offset, end = Math.min(source.rows, offset + batchSize);
-            transaction(db, ['catalogEntries', 'appState'], 'readwrite', function (tx) {
+            writeTransaction(['catalogEntries', 'appState'], 'entries', function (tx, mark) {
               var entries = tx.objectStore('catalogEntries'), appState = tx.objectStore('appState');
               var i;
               for (i = start; i < end; i += 1) {
-                entries.put(Core.catalogRecord(i, source.id, source.cycle));
+                var request = entries.put(Core.catalogRecord(i, source.id, source.cycle));
+                if (i === start) mark(request);
               }
               appState.put({
                 key: 'candidate:' + source.id, id: source.id, db: dbName,

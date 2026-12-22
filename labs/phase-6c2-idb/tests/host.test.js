@@ -656,6 +656,31 @@ test('a late write callback after cancellation cannot publish a stale catalog', 
   assert.equal(storage.calls.published, 0);
 });
 
+test('exchange batch observers ignore events after cancellation and settlement', async () => {
+  const storage = memoryStorage();
+  await run(callback => engine(storage, 'batch-base').initialize('A', 'A', 30, callback));
+  const events = [];
+  let observe, complete;
+  storage.write = function (db, source, batchSize, progress, fault, operationId, callback, onBatch) {
+    observe = onBatch;
+    complete = callback;
+  };
+  const app = Core.create(storage, { bootId: 'batch-observer',
+    onWriteBatch(event) { events.push(event); }, setTimeout: () => 1, clearTimeout() {} });
+  const pending = run(callback => app.exchange('A', 'A', 30, callback));
+  observe({ outcome: 'complete' });
+  assert.equal(events.length, 1);
+  assert.equal(app.cancel(), true);
+  observe({ outcome: 'abort' });
+  complete(Object.assign(new Error('cancelled'), { code: 'LAB_CANCELLED' }));
+  await assert.rejects(pending, error => error.code === 'LAB_CANCELLED');
+  observe({ outcome: 'complete' });
+  assert.equal(events.length, 1);
+  const inventory = await new Promise(resolve => storage.inspect((error, value) => resolve(value)));
+  assert.equal(inventory.state.active.id, 'phase6c2-A-g0');
+  assert.equal(storage.calls.published, 1);
+});
+
 test('late native-style write errors settle only after cancellation and never publish', async () => {
   const storage = memoryStorage();
   let lateError;

@@ -33,8 +33,8 @@
     });
   }
 
-  function engine(bootId) {
-    return Core.create(Storage, { bootId: bootId });
+  function engine(bootId, onWriteBatch) {
+    return Core.create(Storage, { bootId: bootId, onWriteBatch: onWriteBatch });
   }
 
   function assert(value, message) {
@@ -43,7 +43,8 @@
 
   function run() {
     stage = 'initialize 50k';
-    var before = engine('browser-quota-before');
+    var batches = [];
+    var before = engine('browser-quota-before', function (event) { batches.push(event); });
     return action(before, 'initialize', ['A', 'A', 50000]).then(function () {
       stage = 'native quota exchange';
       var originalPut = IDBObjectStore.prototype.put;
@@ -62,6 +63,8 @@
         IDBObjectStore.prototype.put = originalPut;
         assert(quotaError.code === 'NATIVE_QUOTA', 'native quota was not preserved: ' + quotaError.code);
         assert(putCount === 1301, 'quota injection did not occur after 1,300 committed puts');
+        assert(batches.some(function (event) { return event.outcome === 'abort'; }),
+          'aborted batch was not reported as an abort');
         return inspect();
       });
     }).then(function (inventory) {
