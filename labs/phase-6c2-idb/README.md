@@ -1,0 +1,82 @@
+# Phase 6C.2 – isoliertes IndexedDB-Prototyp-Labor
+
+**UNVOLLSTÄNDIG – NICHT FÜR TV-VERSUCHS-/FREIGABEZWECKE**
+
+Eigenständiges, offline lauffähiges Labor unter `labs/phase-6c2-idb/`.
+Es verwendet eigene 6C.2-App-/Paket-ID, feste Allowlist und ausschließlich
+deterministische synthetische Daten. Es ändert weder 6C.1 noch
+Produktivcode, Produktivschema, Workflows, Signierung oder Release.
+
+## Implementierter Kern
+
+- 50.000er maximale Stufe, fest begrenzte Stufen 30/60/120/240/50.000,
+  Batchprofile 50/100/250 und dieselbe 384-MiB-logische-Grenze aus 6C.1.
+- Konservativ vorgewählter 30er-Lauf; 50.000 bleibt manuell auswählbar.
+- Vollständige Kandidatenvalidierung vor Veröffentlichung, atomare
+  Kontrollzeiger-Veröffentlichung, Quota-/Fehlerstopp, Neustartprüfung,
+  bestätigte inaktive Bereinigung und Sperre bei Teillöschung.
+- Eigene ES5-IDB-Core-/Storage-/UI-Module und feste Datenbanknamen.
+- Kein Startlauf, kein Netzwerkzugriff, keine Provider-URL und keine AVPlay-
+  Nutzung.
+
+## Noch nicht abgeschlossen
+
+- Keine belastbare gemeinsame Überlappungs-Messung: vorhandene Eingabezeiten
+  kennzeichnen nur Kandidatenfenster; echte Überschneidung ist nicht behauptet.
+  Frühere 6C.1-Werte werden nicht wiederholt oder als 6C.2-Ergebnisse ausgegeben.
+- Der Quickcheck/Quarantäne-Prototyp wurde entfernt, weil Pointerprüfung und
+  Sperre nicht atomar ohne TOCTOU waren. Kein schneller Start- oder
+  Quarantäneversprechen bleibt bestehen.
+- Kein echter Tizen-TV-, native-Quota-, Dauerlauf-, A/B/A-Reihenfolgen- oder
+  Abschluss-/Wiederanlauf-Nachweis.
+- Der Tizen-CLI-Build ist nicht verfügbar.
+
+## Messwertisolierung
+
+Ein separater Messwertimplementierungspfad erfordert einen wirklich
+synchronen, dauerhaft speichernden Adapter. Er ist nicht mit der
+asynchronen IndexedDB-Kontrollspeicherung verbunden. Keine Integration
+behauptet daher Persistenz oder echte Überschneidung.
+
+## Lokale Prüfungen
+
+```sh
+node --test labs/phase-6c2-idb/tests/host.test.js
+node --test labs/phase-6c2-idb/tests/ui.test.js
+node --expose-internals labs/phase-6c2-idb/tests/validate.js
+node scripts/prepare-release.js --check
+python3 -c "import xml.etree.ElementTree as ET; ET.parse('labs/phase-6c2-idb/app/config.xml')"
+```
+
+### Chromium-Befund
+
+Ein Playwright-Browserlauf von `tests/browser.html` meldete **PASS** für
+den synthetischen 50.000+50.000-Datensatz-Lauf und die injizierte
+Quota-Recovery. Eine Wiederholung im selben Browserprofil scheiterte mit
+`LAB_RESTOCK_REQUIRED`, weil Laborbestand vom vorigen Lauf verblieb. Das ist
+kein Nachweis für Tizen oder den physischen TV.
+
+Ausgeführt wurde ein lokaler Server vom Repository-Hauptverzeichnis:
+
+```sh
+python3 -m http.server 8765 --bind 127.0.0.1
+```
+
+Die Seite `http://127.0.0.1:8765/labs/phase-6c2-idb/tests/browser.html`
+wurde über das verfügbare Playwright-Browserwerkzeug geöffnet und das
+Ergebnis aus `#result` gelesen. Ein eigenständiger Playwright-CLI-Befehl
+oder ein reproduzierbares Skript für diesen Lauf liegt nicht vor.
+
+Der folgende direkte Aufruf gab `RUNNING` aus, bevor der Test abgeschlossen
+war; er ist kein bestandener Test:
+
+```sh
+timeout 300s /usr/bin/chromium --headless --no-sandbox --disable-gpu --dump-dom http://127.0.0.1:8765/labs/phase-6c2-idb/tests/browser.html 2>/dev/null | tail -n 8
+```
+
+Der folgende Virtual-Time-Aufruf führte zu `IDB_OPEN_TIMEOUT`; dieser
+beschleunigte Zeitmodus belegt keinen nativen IDB-Fehler:
+
+```sh
+timeout 180s /usr/bin/chromium --headless --no-sandbox --disable-gpu --virtual-time-budget=180000 --dump-dom http://127.0.0.1:8765/labs/phase-6c2-idb/tests/browser.html 2>/dev/null | tail -n 8
+```

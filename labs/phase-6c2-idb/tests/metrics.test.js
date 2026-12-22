@@ -1,0 +1,138 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const Metrics = require('../app/metrics');
+
+function adapter() {
+  const data = Object.create(null);
+  return {
+    data,
+    getItem(key) { return Object.prototype.hasOwnProperty.call(data, key) ? data[key] : null; },
+    setItem(key, value) { data[key] = value; }
+  };
+}
+
+function entry(overrides) {
+  return Object.assign({ runId: 'run-1', variant: 'A', phase: 'write',
+    path: 'group', durationMs: 1 }, overrides);
+}
+
+test('summary uses retained values, nearest-rank p95, even median and >2x outliers', () => {
+  const metrics = Metrics.createMetrics(adapter());
+  [1, 2, 3, 10].forEach(value => metrics.record(entry({ durationMs: value })));
+  metrics.record(entry({ durationMs: null, failed: true }));
+  metrics.record(entry({ durationMs: null, missing: true }));
+  const summary = metrics.getSummary('run-1')[0];
+  assert.deepEqual(summary.samples, [1, 2, 3, 10]);
+  assert.equal(summary.count, 4);
+  assert.equal(summary.median, 2.5);
+  assert.equal(summary.p95, 10);
+  assert.equal(summary.outliers, 1);
+  assert.deepEqual(summary.outlierValues, [10]);
+  assert.equal(summary.errors, 1);
+  assert.equal(summary.failures, 1);
+  assert.equal(summary.missing, 1);
+  assert.equal(summary.totalSamples, 4);
+  assert.equal(summary.dropped, 0);
+  summary.samples.push(999);
+  assert.deepEqual(metrics.getSummary('run-1')[0].samples, [1, 2, 3, 10]);
+});
+
+test('empty samples have null statistics and zero median has an explicit outlier rule', () => {
+  const metrics = Metrics.createMetrics(adapter());
+  metrics.record(entry({ durationMs: null, missing: true }));
+  assert.deepEqual(
+    [metrics.getSummary('run-1')[0].count, metrics.getSummary('run-1')[0].median,
+      metrics.getSummary('run-1')[0].p95], [0, null, null]);
+  [0, 0, 1].forEach(value => metrics.record(entry({ durationMs: value })));
+  const summary = metrics.getSummary('run-1')[0];
+  assert.equal(summary.median, 0);
+  assert.deepEqual(summary.outlierValues, [1]);
+});
+
+test('durable keyed runs and independent phase, variant and path buckets', () => {
+  const store = adapter();
+  const metrics = Metrics.createMetrics(store, { maxSamplesPerBucket: 2 });
+  metrics.record(entry({ durationMs: 7 }));
+  metrics.record(entry({ phase: 'idle', durationMs: 20 }));
+  metrics.record(entry({ variant: 'B', durationMs: 30 }));
+  metrics.record(entry({ path: 'open', durationMs: 40 }));
+  metrics.record(entry({ runId: 'run-2', durationMs: 50 }));
+  for (let i = 0; i < 10; i += 1) metrics.record(entry({ phase: 'idle', durationMs: i }));
+  const restored = Metrics.createMetrics(store, { maxSamplesPerBucket: 2 });
+  const a = restored.getSummary('run-1');
+  assert.equal(a.length, 4);
+  assert.deepEqual(a.find(item => item.phase === 'write' && item.variant === 'A' &&
+    item.path === 'group').samples, [7]);
+  const idle = a.find(item => item.phase === 'idle');
+  assert.deepEqual(idle.samples, [8, 9]);
+  assert.equal(idle.totalSamples, 11);
+  assert.equal(idle.dropped, 9);
+  assert.equal(restored.getSummary('run-2')[0].samples[0], 50);
+  assert.equal(restored.clearRun('run-1'), true);
+  assert.deepEqual(metrics.getSummary('run-1'), []);
+  assert.equal(metrics.getSummary('run-2')[0].samples[0], 50);
+  assert.equal(restored.clearRun('run-1'), false);
+});
+
+test('capacity rejects rather than evicts and reserves writing independently of idle', () => {
+  const metrics = Metrics.createMetrics(adapter(), {
+    maxRuns: 1, maxBucketsPerPhase: 1, maxSamplesPerBucket: 1
+  });
+  metrics.record(entry({ phase: 'idle' }));
+  assert.throws(() => metrics.record(entry({ phase: 'idle', path: 'open' })), /bucket limit/);
+  metrics.record(entry({ phase: 'write', durationMs: 5 }));
+  metrics.record(entry({ phase: 'other', durationMs: 9 }));
+  assert.throws(() => metrics.record(entry({ phase: 'writing', path: 'open' })), /bucket limit/);
+  assert.throws(() => metrics.record(entry({ runId: 'run-2' })), /run limit/);
+  assert.equal(metrics.getSummary('run-1').find(item => item.phase === 'write').samples[0], 5);
+  metrics.record(entry({ durationMs: 6, failed: true }));
+  const writing = metrics.getSummary('run-1').find(item => item.phase === 'write');
+  assert.deepEqual(writing.samples, [6]);
+  assert.equal(writing.dropped, 1);
+  assert.equal(writing.failures, 1);
+});
+
+test('bad input, corrupt storage, read and write failures never replace saved data', () => {
+  const store = adapter();
+  const metrics = Metrics.createMetrics(store);
+  metrics.record(entry());
+  const saved = store.data['phase-6c2-metrics-v1'];
+  [NaN, Infinity, -1, 86400001].forEach(value =>
+    assert.throws(() => metrics.record(entry({ durationMs: value })), /Invalid/));
+  assert.throws(() => metrics.record(entry({ durationMs: null })), /Invalid/);
+  assert.throws(() => metrics.record(entry({ runId: '' })), /Invalid/);
+  assert.throws(() => metrics.record(entry({ failed: 'yes' })), /Invalid/);
+  assert.equal(store.data['phase-6c2-metrics-v1'], saved);
+  store.data['phase-6c2-metrics-v1'] = '{bad';
+  assert.throws(() => metrics.record(entry()), SyntaxError);
+  assert.equal(store.data['phase-6c2-metrics-v1'], '{bad');
+  store.data['phase-6c2-metrics-v1'] = JSON.stringify({
+    version: 1, runs: [{ runId: 'bad', buckets: [{
+      variant: 'A', phase: 'write', path: 'group', samples: [1],
+      totalSamples: 0, dropped: 0, errors: 0, missing: 0
+    }] }]
+  });
+  assert.throws(() => metrics.getSummary('bad'), /Invalid metrics data/);
+  store.data['phase-6c2-metrics-v1'] = saved;
+  const readFail = Metrics.createMetrics({ getItem() { throw new Error('read'); }, setItem() {
+    assert.fail('must not write after read failure');
+  } });
+  assert.throws(() => readFail.record(entry()), /read/);
+  const writeFail = Metrics.createMetrics({ getItem: store.getItem, setItem() { throw new Error('quota'); } });
+  assert.throws(() => writeFail.record(entry()), /quota/);
+  assert.equal(store.data['phase-6c2-metrics-v1'], saved);
+});
+
+test('validates hard bounds and exposes ES5 browser global', () => {
+  assert.throws(() => Metrics.createMetrics(adapter(), { maxRuns: 9 }), /Invalid metrics limit/);
+  assert.throws(() => Metrics.createMetrics(adapter(), { maxSamplesPerBucket: 0 }), /Invalid metrics limit/);
+  const source = fs.readFileSync(require.resolve('../app/metrics'), 'utf8');
+  const acorn = require('internal/deps/acorn/acorn/dist/acorn');
+  acorn.parse(source, { ecmaVersion: 5 });
+  const context = {};
+  vm.runInNewContext(source, context);
+  assert.equal(typeof context.Phase6C2Metrics.createMetrics, 'function');
+});
