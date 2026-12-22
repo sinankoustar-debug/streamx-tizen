@@ -33,6 +33,37 @@
     }
   }
 
+  function revisionInstance() {
+    try {
+      if (!root.crypto || typeof root.crypto.getRandomValues !== 'function' ||
+          typeof root.Uint8Array !== 'function') return null;
+      var bytes = new root.Uint8Array(16), result = '', i;
+      root.crypto.getRandomValues(bytes);
+      for (i = 0; i < bytes.length; i += 1) result += ('0' + bytes[i].toString(16)).slice(-2);
+      return result;
+    } catch (ignore) { return null; }
+  }
+
+  function advanceRevision(store) {
+    var stateRequest = store.get('state'), revisionRequest = store.get('catalogRevision');
+    var stateDone = false, revisionDone = false;
+    function advance() {
+      if (!stateDone || !revisionDone) return;
+      var record = revisionRequest.result, value = record && record.value;
+      if (!stateRequest.result || !value || typeof value.instance !== 'string' ||
+          !/^[0-9a-f]{32}$/.test(value.instance) ||
+          typeof value.sequence !== 'number' || !isFinite(value.sequence) ||
+          Math.floor(value.sequence) !== value.sequence || value.sequence < 0 ||
+          value.sequence >= 9007199254740991) {
+        if (record) store.put({ key: 'catalogRevision', value: null });
+        return;
+      }
+      store.put({ key: 'catalogRevision', value: { instance: value.instance, sequence: value.sequence + 1 } });
+    }
+    stateRequest.onsuccess = function () { stateDone = true; advance(); };
+    revisionRequest.onsuccess = function () { revisionDone = true; advance(); };
+  }
+
   function schema(db, transaction, control) {
     var meta, entries, owner;
     if (control) {
@@ -40,6 +71,8 @@
       owner = db.createObjectStore('labControl', { keyPath: 'key' });
       owner.put({ key: 'owner', value: OWNER });
       owner.put({ key: 'state', value: null });
+      var instance = revisionInstance();
+      if (instance) owner.put({ key: 'catalogRevision', value: { instance: instance, sequence: 0 } });
       return;
     }
     if (db.objectStoreNames.length) throw error('CATALOG_SCHEMA_UNSUPPORTED');
@@ -238,7 +271,9 @@
     open(CONTROL, true, function (openError, db) {
       if (openError) { callback(openError); return; }
       transaction(db, ['labControl'], 'readwrite', function (tx) {
-        tx.objectStore('labControl').put({ key: 'state', value: state || null });
+        var store = tx.objectStore('labControl');
+        advanceRevision(store);
+        store.put({ key: 'state', value: state || null });
       }, function (txError) {
         close(db);
         callback(txError);
@@ -1197,6 +1232,7 @@
                 try { tx.abort(); } catch (ignore) {}
                 return;
               }
+              advanceRevision(store);
               store.put({ key: 'state', value: expectedState || null });
             };
           }, function (commitError) {

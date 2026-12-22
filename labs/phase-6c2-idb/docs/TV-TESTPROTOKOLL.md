@@ -17,6 +17,10 @@ keine physische Parallelität. Beim Wechsel wird die Verzögerung vom
 keydown-Handler bis zum Timer-Callback gegen abgeschlossene Schreibintervalle
 abgeglichen; das ist keine gesamte Fernbedienungslatenz. Die Voraussetzungen
 für einen TV-Lauf sind damit nicht erfüllt.
+Ein neuer Revisionsdatensatz ist lediglich eine hostseitig geprüfte Grundlage;
+ein sicherer lesender Schnellstart und die Konfliktprüfung konkurrierender
+Zustandswechsel fehlen. Tizen-Unterstützung der Zufallsquelle ist unbestätigt;
+ohne sie wird keine verwendbare Kennung erzeugt.
 
 ## Ziel und Vergleich
 

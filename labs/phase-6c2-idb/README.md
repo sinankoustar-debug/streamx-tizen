@@ -49,6 +49,19 @@ Produktivcode, Produktivschema, Workflows, Signierung oder Release.
 - Der Quickcheck/Quarantäne-Prototyp wurde entfernt, weil Pointerprüfung und
   Sperre nicht atomar ohne TOCTOU waren. Kein schneller Start- oder
   Quarantäneversprechen bleibt bestehen.
+- Teilstand für den zukünftigen Schnellstart: Neue Kontroll-DBs erhalten bei
+  verfügbarer `crypto.getRandomValues`-API eine zufällige 128-Bit-Instanzkennung
+  und einen Zähler. Zustandswechsel einschließlich Leerung und leerer
+  Kandidatenwiederherstellung lesen Zustand und Revision und schreiben beides
+  in derselben IDB-Transaktion; Messwerte ändern den Zähler nicht. Fehlen
+  Zustand, Kennung oder Zufallsquelle, oder ist der Zähler ungültig bzw.
+  ausgeschöpft, gibt es keine verwendbare Revision. Altbestände erhalten keine
+  nachträgliche Kennung. Zufällige Instanzkennungen haben ein sehr kleines,
+  aber nicht mathematisch ausgeschlossenes Kollisionsrisiko.
+  **Noch keine Schnellstartaktion:** Ein Vergleich erwarteter Revisionen bei
+  konkurrierenden Zustandswechseln und der lesende Vorher-/Nachher-Nachweis
+  fehlen. Auch Katalogdaten und Kontroll-DB sind nicht gemeinsam atomar.
+  Die Revision allein ist kein Integritäts- oder Neustartnachweis.
 - Kein echter Tizen-TV-, native-Quota-, Dauerlauf-, A/B/A-Reihenfolgen- oder
   Abschluss-/Wiederanlauf-Nachweis.
 - Der Tizen-CLI-Build ist nicht verfügbar.
@@ -119,6 +132,16 @@ einer Kandidatenprobe und vollständiger Indexprüfung zweier
 50.000er-Kataloge. Dies sind keine TV-Nachweise.
 
 ### Echter Browser: UI- und Persistenzlauf
+
+`tests/browser-revision.html` ist ein zusätzlicher Hosttest für ABA,
+Transaktionsabbruch, messwertneutrale Revision, Leerung, Neuaufbau,
+Altbestand und Überlauf. Er verweigert nichtleere Origins und löscht
+innerhalb seiner frischen Test-Origin seine selbst erzeugte Kontroll-DB.
+Nie in einer Origin mit benötigten Daten ausführen. Chromium/Playwright
+bestanden; `browser-empty.html`, `browser-cancel.html` und
+`browser-ui-metrics.html` bestanden ebenfalls auf getrennten frischen Origins.
+Ein Chromium-Headless-Aufruf mit `--virtual-time-budget=30000` lief dagegen
+in IDB-Zeitüberschreitungen; diese Methode ist kein erfolgreicher Nachweis.
 
 Für einen frischen, isolierten Browserkontext (Node/Hostserver-Terminal):
 
