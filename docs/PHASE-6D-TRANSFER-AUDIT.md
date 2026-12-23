@@ -198,15 +198,17 @@ Transaktions-`complete`:
 | IDB-Modell | ja | nein; Writer-`complete` zuerst | Das Modell reiht Transaktionen global ein; keine Ausführungsoverlap-Evidenz. |
 | Native Chromium | ja | ja; Read-Result vor Writer-`complete` | Beobachtetes Resultat während offener, disjunkter Schreibtransaktion auf diesem Host. Keine Aussage über dieselbe Store-Scope, interne Queuezeit oder TV-IDB. |
 
-Beobachtete Reihenfolge im deterministischen Lauf:
+Beobachtete Reihenfolge der Ereignisarten in lokalen Läufen:
 
 - Modell: `write.request-issued` → `write.first-result-delivered` →
   `read.request-issued` → `write.transaction.complete` →
   `read.result-delivered` → `read.transaction.complete`.
 - Chromium: `write.request-issued` → `write.first-result-delivered` →
-  `read.request-issued` → `read.result-delivered` (2/2.000 Writes) →
-  `read.transaction.complete` (3/2.000 Writes) →
-  `write.transaction.complete` (2.000/2.000 Writes).
+  `read.request-issued` → `read.result-delivered` (observed at 1–2/2.000
+  Writes) → `read.transaction.complete` (2–3/2.000 Writes) →
+  `write.transaction.complete` (2.000/2.000 Writes). The exact count is
+  scheduler-dependent; only the event ordering and `writerTerminal` state
+  are asserted.
 
 Reproduzierbar vom Repository-Root (Node 22 für CI, installierter Chrome):
 `node scripts/catalog-overlap-model-smoke.js`
@@ -217,8 +219,8 @@ im `native-catalog`-Job aus. Diese Smoke-Läufe sind keine wiederholten
 Benchmarks und liefern keine Median-/p95-Rangfolge.
 
 Lokaler Durchlauf auf diesen Skriptänderungen: Modell-2k PASS; Chromium-2k
-PASS mit Read-Result bei 2/2.000 Schreibrequests und Reader-`complete` bei
-3/2.000; bestehender nativer 3×50k-Sicherheitsablauf PASS (erster und
+PASS in zwei invocations (Read-Result bei 1/2.000 und 2/2.000 Writes);
+bestehender nativer 3×50k-Sicherheitsablauf PASS (erster und
 zweiter Katalog, Abbruch, bestätigte Löschung in 200 Blöcken, Reopen,
 Vollprüfung, Suche und Größenbericht). Der 3×50k-Ablauf bleibt Host-Chrome,
 nicht TV-Evidenz. Neue-SHA-CI ist nach Commit gesondert zu prüfen.
