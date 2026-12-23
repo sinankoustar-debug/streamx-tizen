@@ -129,3 +129,122 @@ Löschbestätigung bleiben bestehen. Reale Quota und Crashbeständigkeit sind
 unbekannt; die Freigabe bleibt gesperrt. Kein TV, Merge oder Release im
 Rahmen dieser Bestandsaufnahme. Quell-Rückweg vor Installation ist der
 unveränderte Basisbranch, keine Gerätedatensicherung.
+
+## 7.3a – Architekturentscheidung zur Serien-Wartebedingung
+
+Untersuchter Stand `65143429144089fb532fae676e7f3243aeaeed37`. Die obige
+Aussage „Nur 7.0 ist beauftragt“ beschreibt den damaligen Stand; inzwischen
+ist **auch diese Bewertung 7.3a** beauftragt, nicht jedoch 7.3b.
+
+### Daten, Identität und bisherige Garantien
+
+- [`idb-store.js:50–56`](../js/idb-store.js) definiert `byType`
+  `(catalogId,type,sequence)`, `byGroup`
+  `(catalogId,type,groupId,sequence)` und `byIdentity`
+  `(catalogId,stableId)`. Keiner dieser Indizes enthält den abgeleiteten
+  Serientitel oder Staffel-/Folgenzahlen. `byIdentity` identifiziert einzelne
+  Einträge, nicht alle Folgen eines Titels. M3U-Klassifikation und
+  Titelableitung sind getrennt: [`m3u-parser.js`](../js/m3u-parser.js)
+  klassifiziert den Bereich, [`series-browser.js:6–12`](../js/series-browser.js)
+  erkennt genau ein Episodenmuster und normalisiert den Titel; nicht erkannte
+  oder mehrdeutige Einträge bleiben einzeln abspielbare `direct`-Einträge.
+- Der laufende Index aggregiert nach `groupId + '|' + info.key` in
+  Katalogreihenfolge; erster Treffer bestimmt Titelposition und Referenz.
+  Pro Scan werden bis zu 250 Einträge angefordert und jeder Datensatz
+  verarbeitet; `page.done` beendet die Gesamtableitung
+  ([`series-browser.js:18–45`](../js/series-browser.js)). Vorläufige
+  Titelseiten sind möglich, weil ihre Erstvorkommens-Reihenfolge stabil ist;
+  sie sind nicht als vollständig gekennzeichnet. Bei Staffel/Folge/Restore
+  wird auf den gesamten Index gewartet
+  ([`series-browser.js:87–94,123–151`](../js/series-browser.js)).
+- [`series-progressive.test.js:109–115`](../tests/series-progressive.test.js)
+  zeigt verschachtelte späte Folgen: Ein früh sichtbarer Titel hat nach drei
+  weiteren Reads noch keine vollständige Hierarchie. Leere/Ende oder ein
+  Titelpräfix beweisen daher keine Vollständigkeit. Staffelnummern werden
+  numerisch sortiert, Folgen nach Nummer und dann Sequenz; doppelte
+  Folgennummern bleiben erhalten
+  ([`series-browser.js:115–116`](../js/series-browser.js),
+  [`series-startup.test.js`](../tests/series-startup.test.js)).
+- `detach` verwirft veraltete Antworten, behält aber den gemeinsamen Scan;
+  `reset`/`cancel` brechen ihn ab. Request-Seriennummer, Job-Identität und
+  Katalog-ID schützen Antworten. Fehler nach vorläufiger Anzeige und
+  Index-Limits werden gesondert behandelt; bei Limit werden vorläufige
+  Titelanker nicht als Rohsequenzen umgedeutet
+  ([`series-browser.js:17–33,61–68,160–163`](../js/series-browser.js);
+  [`series-progressive.test.js:118–147`](../tests/series-progressive.test.js)).
+  Restore löst anhand Referenz/Digest und abgeschlossener Sortierung auch
+  Elternpositionen und Fokus auf, nicht nur den aktuellen Titel.
+
+### Alternativen ohne Schemawechsel
+
+| Option | Vollständigkeitsgrenze und Aufwand | Möglicher Nutzen und Risiken |
+| --- | --- | --- |
+| **A: bestehendes Warten** | Gesamt-`byType`-Scan bis `done`, heutige Fehler-/Limitbehandlung und gemeinsamer Index. Kein Implementierungsaufwand. | Bereits durch Hosttests abgesichert; Hierarchie und Restore warten auch auf andere Gruppen. Keine nachgewiesene TV-Latenz. |
+| **B: zusätzlicher gruppenbegrenzter Vollscan, Entwurf** | `byGroup` liest die **gesamte** gewählte Gruppe bis `done`; jede Zeile wird mit exakt demselben `episode()` und Gruppierungsschlüssel wie bisher geprüft. Die 250er-/1000er-Grenzen, Validierung und `getEntries` mit höchstens 100 bekannten Sequenzen bleiben erhalten ([`catalog-repository.js:490–550,586–600`](../js/catalog-repository.js)). Nur unter nachgewiesener Äquivalenz der Gruppierung und derselben aktiven Generation darf danach eine vollständige Titelhierarchie veröffentlicht werden. Mittlerer bis hoher Entwicklungs-/Testaufwand, keine Schätzung in Tagen. | Kann vor dem globalen Index enden, **wenn** die Gruppe kleiner ist und zusätzlicher Leseverkehr nicht dominiert; im Extrem umfasst sie alle Serien, parallel bedeutet dies doppelte Reads/Speicher und ggf. höhere Latenz. Bei unbekannter Gruppe, nicht exakt zuordenbarer Referenz, Fehler, Grenzwert oder nicht belegbarer Gleichwertigkeit auf A zurückfallen, niemals aus einem Präfix `done` ableiten. Nutzen und Gleichwertigkeit sind noch nicht gemessen bzw. bewiesen. |
+| **C: nur Teile anzeigen oder nach Rohname suchen** | Niedriger scheinbarer Aufwand, aber weder Episodennummer noch Suchbegriff garantieren das Ende einer Hierarchie. `searchName`/`searchGroup` sind Substringfilter, kein vollständiger Index des abgeleiteten Schlüssels. | **Verwerfen:** Späte/interleavte Folgen, mehrdeutige Titel und Namensnormalisierung können fehlen; ein vermeintlich endgültiges Ergebnis wäre falsch. |
+| **D: titelbezogener Index/Endmarker vorab** | Ein vollständiger, generationstreuer abgeleiteter Index könnte direkte Abfragen erlauben, muss aber zuerst vollständig erstellt, validiert und begrenzt werden. Ein persistenter Index würde Schema-/Integrationsfragen aufwerfen. | In dieser Phase nicht zulässig und kein bestehender Nachweis; ohne früheren vollständigen Aufbau kein früherer Vollständigkeitsbeweis. |
+
+Ein gruppenbegrenzter Scan ist **keine** vorhandene exakte Titelabfrage und
+seine `done`-Grenze beweist zunächst nur das Ende des gewählten Gruppenbereichs.
+Die Gleichheit zur heutigen globalen Aggregation muss für alle gültigen
+Gruppen-IDs und den tatsächlichen zusammengesetzten Schlüssel einschließlich
+etwaiger Schlüsselmehrdeutigkeiten geprüft werden; bei fehlendem Nachweis kein
+frühes Ergebnis. Gleichnamige Serien in verschiedenen Gruppen und
+unterschiedliche Schreibweisen dürfen nicht versehentlich zusammenfallen.
+Ein früh fertig gescannter Gruppenausschnitt beweist weder einen
+abgeschlossenen globalen Index noch den Abschluss oder die Integrität des
+unabhängigen aktiven Katalogaudits. Der bestehende Audit- und
+Invalidierungspfad bleibt unverändert.
+
+### Bedingungen für einen eventuell späteren Entwurf B
+
+Vor einer gesondert genehmigten Implementierung wären mindestens folgende
+Nachweise erforderlich; **keiner wird durch diese Analyse beansprucht**:
+
+1. Exakte Gleichheit zum abgeschlossenen globalen Ergebnis für verschachtelte,
+   späte und doppelte Folgen, Gruppen-/Schlüsselgrenzen, ungültige oder
+   mehrdeutige Namen, Cover/Erstreferenz und numerische Sortierung. Ein
+   fragmentierter oder fehlerhafter Scan darf nie ein vollständiges
+   Ergebnis, eine endgültige Anzahl oder leere Hierarchie ausgeben.
+2. Identische Restore-/Back-Anker und Fokus für Titel, Staffel und Episode
+   einschließlich fehlender Einträge/Digests; globale Titelpositionen dürfen
+   nicht aus einem nur gruppenlokalen Index geraten werden. Falls sie noch
+   nicht beweisbar sind, auf den bestehenden vollständigen Restore warten.
+3. Beide parallelen Jobs an Kataloggeneration, aktiven Katalog/URL-Paar und
+   Anfrage-/Kontextidentität binden; nach Wechsel, Reset, `detach`, Fehler,
+   spätem Callback oder Timeout weder altes Ergebnis noch falsche
+   Erfolgsmeldung veröffentlichen. Ein fehlgeschlagener Teilscan darf den
+   erfolgreichen globalen Scan nicht beschädigen und umgekehrt. Bei
+   Korruption gelten bestehende Quarantäne-/Auditregeln weiter.
+4. Vorab feste Grenzen für laufende Jobs, Referenzen, Speicher, pro Read und
+   Wartezeiten sowie Abbruch/Backpressure festlegen. Shared-Read-Gate und
+   Verhalten bei Limit erhalten; bei jeder Unsicherheit bestehender Pfad A.
+   Keine URLs oder rohe Identitäten neu persistieren.
+5. Vergleich mit demselben vollständigen Oracle und gezielten künstlichen
+   Verzögerungen/Fehlern; Gruppenscan kleiner, gleich groß und größer als der
+   Rest sowie Generationstausch und späte Antworten abdecken. Eine spätere
+   Bewertung darf nur tatsächlich erhobene Hostwerte nennen; für TV braucht
+   es gesonderte Freigabe und Messung. Kein 6D.3b-Harness.
+
+**Entscheidung:** A beibehalten; B ist eine prüfbare Hypothese, aber aktuell
+keine nachgewiesen sichere oder nützliche Alternative und kein
+Implementierungsauftrag. 7.1/7.2 bleiben ohne neuen reproduzierten Defekt
+unverändert. Kein Schemawechsel, keine Produktimplementierung.
+
+### Vorbereitung 7.4
+
+Nach etwaigen separat freigegebenen Änderungen auf demselben Kandidaten-SHA:
+bestehende Node-Suites für Serien, Navigation, Playback, Startup,
+Katalogwechsel/Quota und späte Commits sowie ES5-, Offline-, Manifest- und
+Release-Allowlist-Checks gemäß
+[Validierungsworkflow](../.github/workflows/validate.yml) ausführen.
+Insbesondere F01–F11, Serien-Stale-/Limit-/Restore-Szenarien und aktiven
+Playback-Erhalt im Stub zuordnen; CI-Ergebnisse und jeden Fehlschlag/Skip
+separat dokumentieren. Eine physische TV-Abnahme folgt nur nach gesonderter
+Entscheidung; kein Test darf reale Nutzerdaten protokollieren.
+
+Für diese Bewertung lokal:
+`node --test --test-concurrency=1 tests/series-progressive.test.js tests/series-startup.test.js`
+vom Repositorywurzelverzeichnis mit Node `v24.22.1`: **75 bestanden,
+0 fehlgeschlagen, 0 übersprungen**. Modell-/Stubtests beweisen keine
+TV-Leistung oder AVPlay-Verhalten. Kein neuer Harness.
