@@ -76,7 +76,7 @@
       return request;
     };
     ['open', 'create', 'snapshot', 'readFirstPage', 'verifyRestart', 'verifyCandidate',
-      'switchPointer', 'reserveWrite', 'recover', 'release', 'reserveCleanup',
+      'switchPointer', 'reserveWrite', 'writeBatch', 'recover', 'release', 'reserveCleanup',
       'cleanupBatch', 'finishCleanup'].forEach(function (name) {
       var method = w.Phase6C2FencedIDB.Owner.prototype[name];
       w.Phase6C2FencedIDB.Owner.prototype[name] = function () {
@@ -231,6 +231,22 @@
   }).then(function (rows) {
     assert(rows.some(function (row) { return JSON.stringify(row) === savedRun; }),
       'exact quick metric survives new document');
+    stage = 'occupied inactive generation blocks unsafe role reversal';
+    audit.methods = [];
+    return action('owner-prepare');
+  }).then(function () {
+    assert(text().indexOf('TARGET_NOT_EMPTY') >= 0,
+      'second preparation refuses to reuse occupied inactive generation without restart evidence');
+    assert(audit.methods.indexOf('writeBatch') < 0 && audit.methods.indexOf('switchPointer') < 0 &&
+      audit.methods.indexOf('reserveCleanup') < 0, 'refusal performs no write, publication or cleanup');
+    return load();
+  }).then(function () {
+    audit.methods = []; audit.transactions = []; audit.visited = 0;
+    return action('owner-quick');
+  }).then(function () {
+    quickAudit();
+    assert(doc().getElementById('owner-list').children.length === 49 &&
+      text().indexOf('Metadatenzahl 50000') >= 0, 'active catalog unchanged after refused role reversal');
     stage = 'tail corruption is not claimed as full proof';
     return rawMutation('generationB', function (store) { store.put({ key: 80, value: 'corrupt' }); });
   }).then(function () {
@@ -350,7 +366,50 @@
       assert(after.length === 64, 'hard metric bound');
       assert(JSON.stringify(after.filter(function (row) { return row.id.indexOf('capacity-') !== 0; })) ===
         originalRows, 'all prior runs retained exactly, no eviction');
-      return abMetrics();
+      stage = 'full capacity permits unrecorded verification';
+      audit.methods = [];
+      click('owner-verify');
+      return wait(function () {
+        return !doc().getElementById('owner-prepare').disabled &&
+          text().indexOf('OHNE MESSWERT') >= 0 &&
+          text().indexOf('aktive Fixtures vollständig geprüft') >= 0;
+      }, 'unrecorded verification');
+    }).then(function () {
+      assert(audit.methods.join(',') === 'open,snapshot,verifyRestart',
+        'verification still runs at capacity without cleanup');
+      click('owner-metrics-refresh');
+      return wait(function () {
+        return !doc().getElementById('owner-metric-run').disabled;
+      }, 'select completed measurement');
+    }).then(function () {
+      var selected = doc().getElementById('owner-metric-run');
+      var target = before.filter(function (row) {
+        return row.status !== 'pending' && typeof row.incarnation === 'number';
+      })[0];
+      assert(!!target, 'at least one completed identified run is selectable');
+      selected.value = target.id;
+      selected.onchange();
+      doc().getElementById('owner-metric-remove').focus();
+      click('owner-metric-remove');
+      assert(doc().getElementById('owner-metric-confirm').textContent.indexOf(target.id) >= 0,
+        'first confirmation displays exact target');
+      key(10009, 'Escape');
+      return metricRows().then(function (rows) {
+        assert(rows.length === 64, 'Back preserves all runs');
+        click('owner-metric-remove');
+        click('owner-metric-remove');
+        return wait(function () {
+          return doc().getElementById('owner-capacity').textContent.indexOf('63/64') >= 0;
+        }, 'confirmed measurement removal').then(function () {
+          return metricRows();
+        }).then(function (remaining) {
+          assert(remaining.length === 63 && !remaining.some(function (row) { return row.id === target.id; }),
+            'only selected completed run removed after commit');
+          assert(remaining.filter(function (row) { return row.status === 'pending'; }).length > 0,
+            'pending measurements remain protected');
+          return abMetrics();
+        });
+      });
     });
   }).then(function (saved) {
     assert(saved === abBefore, 'A/B metrics still untouched after capacity and failures');

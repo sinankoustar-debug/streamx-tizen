@@ -805,7 +805,7 @@
         if (activeProbe && !ownerInput && inputFocus !== 'measurement-run') recordExchangeInput(activeProbe, beganMonotone);
         return;
       }
-      var controls = document.querySelectorAll('#variant, #rows, #fault, #batch, #actions button, #measurement-pages button, #measurement-run, #owner-experiment button, #owner-rows');
+      var controls = document.querySelectorAll('#variant, #rows, #fault, #batch, #actions button, #measurement-pages button, #measurement-run, #owner-experiment button, #owner-rows, #owner-metric-run');
       var enabled = [], i, current = -1, direction = (event.keyCode === 37 || event.keyCode === 38) ? -1 : 1;
       for (i = 0; i < controls.length; i += 1) if (!controls[i].disabled) enabled.push(controls[i]);
       for (i = 0; i < enabled.length; i += 1) if (enabled[i] === document.activeElement) current = i;

@@ -85,7 +85,7 @@
       <h2>Separates Fenced-IDB-Schnellstart-Experiment</h2>
       <p>Eigene Datenbank; A/B bleibt unverändert. Nur synthetische Fixtures. Kein TV-/Prozessneustartnachweis.
         Jede Aktion manuell, maximal 50.000 Fixtures, 50 pro Schreibbatch; Vollprüfungen scannen bis 50.000.
-        Kein automatischer Timeout, kein Cancel. Schließen bricht keine zugesagte Transaktion ab.</p>
+        Zeitlimit 15 Minuten je Aktion. Abbruch betrifft nur eigene Transaktionen; bereits bestätigte Änderungen bleiben bestehen.</p>
       <label for="owner-rows">Vorbereitung: Kataloggröße</label>
       <select id="owner-rows">
         <option value="30" selected>30</option><option value="60">60</option>
@@ -97,14 +97,20 @@
       <button id="owner-quick" type="button">Schnellstart: vorhandenen Bestand öffnen / erste Seite</button>
       <button id="owner-verify" type="button">Separater Vollscan des aktiven Bestands</button>
       <button id="owner-recover" type="button">Unterbrochene Reservierung freigeben (ohne Löschen)</button>
+      <button id="owner-cancel" type="button" disabled>Owner-Aktion abbrechen</button>
       <p id="owner-status" role="status" aria-live="polite">Nicht gestartet. Schnellstart erzeugt keinen Katalog, prüft höchstens 50 Records inklusive Lookahead plus Metadaten, keinen Restbestand. Keine Cleanup-Autorität.</p>
       <ol id="owner-list" aria-label="Begrenzt geprüfte Fixture-Seite"></ol>
       <h2>Separate persistente Owner-Messläufe</h2>
       <p>Zeiten ab Aktionswahl bis DOM-Liste bzw. wieder bedienbarer UI (Timer), keine Paint-/TV-Latenz.
         Öffnen misst nur den Komponenten-Open. Ohne monotone Uhr bleiben Zeiten offen.
-        Bei voller Kapazität kein neuer Lauf; vorhandene A/B- und Owner-Läufe bleiben erhalten.</p>
+        Bei voller Kapazität keine neue Messung; Vollprüfung und Recovery sind ohne Messwert möglich.
+        Vorhandene A/B- und Owner-Läufe bleiben erhalten.</p>
       <button id="owner-metrics-refresh" type="button">Owner-Messläufe lesen</button>
       <p id="owner-capacity">64 Laufplätze, separat von A/B; explizit lesen.</p>
+      <label for="owner-metric-run">Abgeschlossener Owner-Messlauf</label>
+      <select id="owner-metric-run" disabled></select>
+      <button id="owner-metric-remove" type="button" disabled>Owner-Messlauf entfernen</button>
+      <span id="owner-metric-confirm" role="status"></span>
       <ol id="owner-metrics" aria-label="Persistente Owner-Läufe"></ol>
     </section>
   </main>

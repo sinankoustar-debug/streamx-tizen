@@ -70,10 +70,12 @@ Seitenkonsistenz, nicht die tatsächliche Store-Gesamtzahl oder Tail-Integrität
 Die separaten synthetischen Vollscans in `verifyCandidate()` und
 `verifyRestart()` sind dafür kein Beweis über reale Katalogdaten.
 
-Es gibt keine öffentliche Cancel-API. Das Modul stellt keine Transaktions-
-Handles bereit und ruft `abort()` nur für die Transaktion auf, die genau diese
-Operation selbst angelegt hat. Das storniert keine andere offene oder parallel
-laufende Transaktion; `close()` ist kein Cancel-/Shutdown-Protokoll. Die
+Der ursprüngliche Komponentenstand hatte keine öffentliche Cancel-API. Der
+Nachtrag ergänzt einen eigentümergebundenen Abbruch: Das Modul stellt keine
+Transaktions-Handles bereit und ruft `abort()` nur für eigene Transaktionen
+auf. Das storniert keine andere offene oder parallel laufende Transaktion;
+`close()` ist kein Cancel-/Shutdown-Protokoll. Nicht abbrechbare offene
+IDB-Anfragen können die abschließende Zustandsklärung verzögern. Die
 Chromium-Regression lässt einen doppelten `add()` einen Batch abortieren und
 bestätigt anschließend einen erfolgreichen Snapshot über die zweite
 IndexedDB-Verbindung. Das belegt nur, dass dieser native Abort die eine

@@ -22,10 +22,94 @@
   function ensurePrivateState(owner) {
     var state = privateState(owner);
     if (!state) {
-      state = { owner: owner, db: null, restartProofs: [], openedExisting: false };
+      state = {
+        owner: owner, db: null, restartProofs: [], openedExisting: false,
+        generation: 0, cancelled: false, transactions: [], cancelWaiters: []
+      };
       ownerStates.push(state);
     }
     return state;
+  }
+
+  function operationGeneration(owner) {
+    var state = privateState(owner);
+    return state ? state.generation : -1;
+  }
+
+  function operationIsCurrent(owner, generation) {
+    var state = privateState(owner);
+    return !!state && !state.cancelled && state.generation === generation;
+  }
+
+  function settleOperation(state, operation, outcome) {
+    var index;
+    if (operation.settled) return;
+    operation.settled = true;
+    operation.outcome = outcome;
+    for (index = 0; index < state.transactions.length; index += 1) {
+      if (state.transactions[index] === operation) {
+        state.transactions.splice(index, 1);
+        break;
+      }
+    }
+    checkCancelWaiters(state);
+  }
+
+  function checkCancelWaiters(state) {
+    var index, waiter, i, pending, summary;
+    for (index = state.cancelWaiters.length - 1; index >= 0; index -= 1) {
+      waiter = state.cancelWaiters[index];
+      pending = false;
+      summary = { settled: true, aborted: false, ambiguous: false, publicationCommitted: false };
+      for (i = 0; i < waiter.transactions.length; i += 1) {
+        if (!waiter.transactions[i].settled) {
+          pending = true;
+          break;
+        }
+        if (waiter.transactions[i].outcome === 'aborted') summary.aborted = true;
+        if (waiter.transactions[i].outcome === 'complete' &&
+            waiter.transactions[i].label === 'publication') {
+          summary.publicationCommitted = true;
+        }
+        if (waiter.transactions[i].abortFailed &&
+            waiter.transactions[i].label !== 'publication') summary.ambiguous = true;
+      }
+      if (!pending) {
+        if (!waiter.readyScheduled) {
+          waiter.readyScheduled = true;
+          if (typeof root.setTimeout === 'function') {
+            (function (waiting, result) {
+              root.setTimeout(function () {
+                var position = state.cancelWaiters.indexOf(waiting);
+                if (position === -1) return;
+                state.cancelWaiters.splice(position, 1);
+                waiting.callback(null, result);
+              }, 0);
+            }(waiter, summary));
+          } else {
+            state.cancelWaiters.splice(index, 1);
+            waiter.callback(null, summary);
+          }
+        }
+      }
+    }
+  }
+
+  function trackOperation(owner, operation, label) {
+    var state = privateState(owner);
+    var record = { operation: operation, label: label || 'operation', settled: false,
+      outcome: null, abortFailed: false };
+    if (!state) return record;
+    state.transactions.push(record);
+    record.settle = function (outcome) { settleOperation(state, record, outcome); };
+    return record;
+  }
+
+  function trackTransaction(owner, tx, label) {
+    var record = trackOperation(owner, tx, label);
+    tx.addEventListener('complete', function () { record.settle('complete'); }, false);
+    tx.addEventListener('abort', function () { record.settle('aborted'); }, false);
+    return record;
   }
 
   function proofIndex(ownerState, proof) {
@@ -39,6 +123,7 @@
   function requireOpen(owner) {
     var state = privateState(owner);
     if (!state || !state.db) throw makeError('DB_NOT_OPEN');
+    if (state.cancelled) throw makeError('ACTION_CANCELLED');
     return state.db;
   }
 
@@ -46,6 +131,14 @@
     var error = new Error(message || code);
     error.code = code;
     return error;
+  }
+
+  function transactionError(tx, fallback) {
+    var error = tx && tx.error;
+    if (error && error.name === 'QuotaExceededError') {
+      return makeError('QUOTA_EXCEEDED', error.message);
+    }
+    return makeError(fallback, error && error.message);
   }
 
   function isTarget(target) {
@@ -134,7 +227,7 @@
 
   Owner.DATABASE = DATABASE;
 
-  function finishOpen(owner, db, callback, openedExisting) {
+  function finishOpen(owner, db, callback, openedExisting, generation, keepOpen) {
     var tx;
     var request;
     var stores = [CONTROL, STORE_A, STORE_B];
@@ -151,6 +244,7 @@
     }
     try {
       tx = db.transaction(stores, 'readonly');
+      trackTransaction(owner, tx, 'open');
       request = tx.objectStore(CONTROL).get('state');
     } catch (error) {
       db.close();
@@ -170,12 +264,16 @@
     }
     tx.oncomplete = function () {
       complete = true;
+      if (owner && !operationIsCurrent(owner, generation)) {
+        db.close();
+        return;
+      }
       if (!validState(request.result)) {
         db.close();
         callback(makeError('STATE_INVALID'));
         return;
       }
-      if (owner) {
+      if (owner && keepOpen !== false) {
         ensurePrivateState(owner).db = db;
         ensurePrivateState(owner).openedExisting = openedExisting;
       } else {
@@ -186,7 +284,7 @@
     tx.onabort = function () {
       if (complete) return;
       db.close();
-      callback(makeError('STATE_READ_ABORTED'));
+      if (!owner || operationIsCurrent(owner, generation)) callback(makeError('STATE_READ_ABORTED'));
     };
     tx.onerror = function () {};
   };
@@ -195,9 +293,13 @@
     var self = this;
     var request;
     var initialized = false;
+    var generation = operationGeneration(this);
+    var pending;
     ensurePrivateState(this);
+    generation = operationGeneration(this);
     try {
       request = root.indexedDB.open(DATABASE, VERSION);
+      pending = trackOperation(this, request, 'create-open');
     } catch (error) {
       callback(makeError('IDB_OPEN_FAILED', error.message));
       return;
@@ -208,6 +310,11 @@
       var control;
       var active;
       var instance;
+      if (!operationIsCurrent(self, generation)) {
+        try { tx.abort(); } catch (ignoreCancelled) {}
+        return;
+      }
+      trackTransaction(self, tx, 'create');
       if (event.oldVersion !== 0) {
         try { tx.abort(); } catch (ignore) {}
         return;
@@ -241,19 +348,28 @@
       }
     };
     request.onerror = function () {
-      callback(request._phase6c2Error ||
+      if (operationIsCurrent(self, generation)) callback(request._phase6c2Error ||
         makeError(request.error && request.error.name === 'VersionError' ?
           'SCHEMA_INVALID' : (initialized ? 'IDB_CREATE_FAILED' : 'DB_NOT_INITIALIZED'),
           request.error && request.error.message));
+      pending.settle('error');
     };
     request.onsuccess = function () {
-      if (!initialized) {
-        finishOpen(null, request.result, function (error) {
-          callback(error || makeError('DB_ALREADY_EXISTS'));
-        }, true);
+      if (!operationIsCurrent(self, generation)) {
+        request.result.close();
+        pending.settle('success');
         return;
       }
-      finishOpen(self, request.result, callback, false);
+      if (!initialized) {
+        finishOpen(self, request.result, function (error) {
+          request.result.close();
+          callback(error || makeError('DB_ALREADY_EXISTS'));
+        }, true, generation, false);
+        pending.settle('success');
+        return;
+      }
+      finishOpen(self, request.result, callback, false, generation);
+      pending.settle('success');
     };
   };
 
@@ -261,24 +377,66 @@
     var self = this;
     var request;
     var upgradeSeen = false;
+    var generation;
+    var pending;
     ensurePrivateState(this);
+    generation = operationGeneration(this);
     try {
       request = root.indexedDB.open(DATABASE);
+      pending = trackOperation(this, request, 'open-request');
     } catch (error) {
       callback(makeError('IDB_OPEN_FAILED', error.message));
       return;
     }
     request.onupgradeneeded = function (event) {
       upgradeSeen = true;
+      trackTransaction(self, event.target.transaction, 'open-upgrade');
       try { event.target.transaction.abort(); } catch (ignore) {}
     };
     request.onerror = function () {
-      callback(makeError(upgradeSeen ? 'DB_NOT_INITIALIZED' : 'IDB_OPEN_FAILED',
+      if (operationIsCurrent(self, generation)) callback(makeError(
+        upgradeSeen ? 'DB_NOT_INITIALIZED' : 'IDB_OPEN_FAILED',
         request.error && request.error.message));
+      pending.settle('error');
     };
     request.onsuccess = function () {
-      finishOpen(self, request.result, callback, true);
+      if (!operationIsCurrent(self, generation)) {
+        request.result.close();
+        pending.settle('success');
+        return;
+      }
+      finishOpen(self, request.result, callback, true, generation);
+      pending.settle('success');
     };
+  };
+
+  Owner.prototype.cancel = function (callback) {
+    var state = privateState(this);
+    var transactions;
+    var index;
+    callback = typeof callback === 'function' ? callback : function () {};
+    if (!state) {
+      callback(null, { settled: true, aborted: false, ambiguous: false,
+        publicationCommitted: false });
+      return;
+    }
+    state.cancelled = true;
+    state.generation += 1;
+    transactions = state.transactions.slice();
+    if (!transactions.length) {
+      callback(null, { settled: true, aborted: false, ambiguous: false,
+        publicationCommitted: false });
+      return;
+    }
+    state.cancelWaiters.push({ transactions: transactions, callback: callback });
+    for (index = 0; index < transactions.length; index += 1) {
+      if (transactions[index].operation &&
+          typeof transactions[index].operation.abort === 'function') {
+        try { transactions[index].operation.abort(); }
+        catch (error) { transactions[index].abortFailed = true; }
+      }
+    }
+    checkCancelWaiters(state);
   };
 
   Owner.prototype.close = function () {
@@ -294,28 +452,35 @@
   };
 
   Owner.prototype.snapshot = function (callback) {
+    var thisOwner = this;
     var tx;
     var request;
+    var generation = operationGeneration(this);
     try {
       tx = requireOpen(this).transaction([CONTROL], 'readonly');
+      trackTransaction(this, tx, 'snapshot');
       request = tx.objectStore(CONTROL).get('state');
     } catch (error) {
       callback(makeError('SNAPSHOT_FAILED', error.message));
       return;
     }
     tx.oncomplete = function () {
+      if (!operationIsCurrent(thisOwner, generation)) return;
       if (!validState(request.result)) {
         callback(makeError('STATE_INVALID'));
       } else {
         callback(null, cloneToken(request.result));
       }
     };
-    tx.onabort = function () { callback(makeError('SNAPSHOT_ABORTED')); };
+    tx.onabort = function () {
+      if (operationIsCurrent(thisOwner, generation)) callback(makeError('SNAPSHOT_ABORTED'));
+    };
     tx.onerror = function () {};
   };
 
-  function mutate(owner, expected, stores, operation, callback) {
+  function mutate(owner, expected, stores, operation, callback, label) {
     var tx;
+    var generation = operationGeneration(owner);
     var control;
     var request;
     var resultState = null;
@@ -329,6 +494,7 @@
 
     try {
       tx = requireOpen(owner).transaction([CONTROL].concat(stores || []), 'readwrite');
+      trackTransaction(owner, tx, label || 'mutation');
       control = tx.objectStore(CONTROL);
       request = control.get('state');
     } catch (error) {
@@ -337,6 +503,7 @@
     }
     request.onsuccess = function () {
       var state = request.result;
+      if (!operationIsCurrent(owner, generation)) return;
       if (!validState(state)) {
         fail('STATE_INVALID');
         return;
@@ -355,8 +522,10 @@
     tx.oncomplete = function () {
       if (callbackSent) return;
       callbackSent = true;
+      if (!operationIsCurrent(owner, generation)) return;
       if (!validState(resultState)) {
-        callback(makeError('NO_COMMITTED_TOKEN'));
+        callback(makeError(label === 'publication' ?
+          'PUBLICATION_COMMIT_UNKNOWN' : 'NO_COMMITTED_TOKEN'));
       } else {
         callback(null, cloneToken(resultState));
       }
@@ -364,8 +533,8 @@
     tx.onabort = function () {
       if (callbackSent) return;
       callbackSent = true;
-      callback(failure || makeError('TX_ABORTED',
-        tx.error && tx.error.message));
+      if (!operationIsCurrent(owner, generation)) return;
+      callback(failure || transactionError(tx, 'TX_ABORTED'));
     };
     tx.onerror = function () {};
   }
@@ -526,7 +695,7 @@
       };
       metadataRequest.onerror = function () {};
       return state;
-    }, callback);
+    }, callback, 'publication');
   };
 
   Owner.prototype.recover = function (expected, recoveryOwner, callback) {
@@ -573,6 +742,7 @@
 
   Owner.prototype.verifyRestart = function (expected, callback) {
     var self = this;
+    var generation = operationGeneration(this);
     var ownerState = privateState(this);
     var tx;
     var controlRequest;
@@ -590,12 +760,14 @@
         return;
       }
       tx = requireOpen(this).transaction([CONTROL, storeName(expected && expected.active)], 'readonly');
+      trackTransaction(this, tx, 'verification');
       controlRequest = tx.objectStore(CONTROL).get('state');
     } catch (error) {
       callback(makeError('RESTART_VERIFY_FAILED', error.message));
       return;
     }
     controlRequest.onsuccess = function () {
+      if (!operationIsCurrent(self, generation)) return;
       state = controlRequest.result;
       if (!matches(state, expected) || state.phase !== 'idle') {
         try { tx.abort(); } catch (ignore) {}
@@ -603,6 +775,7 @@
       }
       metadataRequest = tx.objectStore(storeName(state.active)).get(0);
       metadataRequest.onsuccess = function () {
+        if (!operationIsCurrent(self, generation)) return;
         metadata = metadataRequest.result;
         if (!metadata || metadata.verified !== true || metadata.fixtureVersion !== 1 ||
             metadata.count < 1 || metadata.count > MAX_FIXTURE_RECORDS) {
@@ -613,6 +786,7 @@
           .openCursor(root.IDBKeyRange.lowerBound(1));
         cursorRequest.onsuccess = function (event) {
           var cursor = event.target.result;
+          if (!operationIsCurrent(self, generation)) return;
           if (!cursor) {
             if (invalid || seen !== metadata.count) {
               try { tx.abort(); } catch (ignoreContent) {}
@@ -637,6 +811,7 @@
     controlRequest.onerror = function () {};
     tx.oncomplete = function () {
       completed = true;
+      if (!operationIsCurrent(self, generation)) return;
       if (!result) {
         callback(makeError('RESTART_PROOF_FAILED'));
         return;
@@ -660,7 +835,7 @@
       callback(null, result);
     };
     tx.onabort = function () {
-      if (!completed) callback(makeError('RESTART_PROOF_FAILED'));
+      if (!completed && operationIsCurrent(self, generation)) callback(makeError('RESTART_PROOF_FAILED'));
     };
     tx.onerror = function () {};
   };
@@ -812,6 +987,8 @@
   };
 
   Owner.prototype.readFirstPage = function (expected, limit, callback) {
+    var self = this;
+    var generation = operationGeneration(this);
     var tx;
     var controlRequest;
     var metadataRequest;
@@ -832,12 +1009,14 @@
     try {
       if (!expected || !isTarget(expected.active)) throw makeError('SNAPSHOT_REQUIRED');
       tx = requireOpen(this).transaction([CONTROL, storeName(expected.active)], 'readonly');
+      trackTransaction(this, tx, 'page-read');
       controlRequest = tx.objectStore(CONTROL).get('state');
     } catch (error) {
       callback(makeError('READ_FAILED', error.message));
       return;
     }
     controlRequest.onsuccess = function () {
+      if (!operationIsCurrent(self, generation)) return;
       state = controlRequest.result;
       if (!matches(state, expected) || state.phase !== 'idle') {
         failRead('READ_SNAPSHOT_INVALID');
@@ -845,6 +1024,7 @@
       }
       metadataRequest = tx.objectStore(storeName(state.active)).get(0);
       metadataRequest.onsuccess = function () {
+        if (!operationIsCurrent(self, generation)) return;
         metadata = metadataRequest.result;
         if (!metadata || metadata.fixtureVersion !== 1 ||
             metadata.verified !== true || typeof metadata.count !== 'number' ||
@@ -857,6 +1037,7 @@
           .openCursor(root.IDBKeyRange.lowerBound(1));
         cursorRequest.onsuccess = function (event) {
           var cursor = event.target.result;
+          if (!operationIsCurrent(self, generation)) return;
           if (!cursor) return;
           visited += 1;
           if (records.length >= maximum) {
@@ -882,6 +1063,7 @@
     controlRequest.onerror = function () { failRead('READ_REQUEST_FAILED'); };
     tx.oncomplete = function () {
       completed = true;
+      if (!operationIsCurrent(self, generation)) return;
       if (!matches(state, expected) || !metadata || state.phase !== 'idle' ||
           records.length !== Math.min(maximum, metadata.count) ||
           hasMore !== (metadata.count > records.length)) {
@@ -898,7 +1080,9 @@
       });
     };
     tx.onabort = function () {
-      if (!completed) callback(makeError(readFailure || 'READ_ABORTED'));
+      if (!completed && operationIsCurrent(self, generation)) {
+        callback(makeError(readFailure || 'READ_ABORTED'));
+      }
     };
     tx.onerror = function () {};
   };

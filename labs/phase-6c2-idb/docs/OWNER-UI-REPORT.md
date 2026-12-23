@@ -1,5 +1,62 @@
 # Separates Owner-UI-Experiment – Hostbericht 2026-12-22
 
+## Nachtrag 2026-12-23: Historie und Grenze des Folgewechsels
+
+Der zuvor gemeldete Gesamt-Node-Fehler hatte seine Ursache im flachen Checkout:
+Das unveränderte `tests/phase2-final-fixes.test.js` benötigt
+`js/catalog.js` aus Commit `370c03b7ff53053d9ec2b7fea79923726c36b881`.
+Nach Abruf der vollständigen verfügbaren Historie besteht die betroffene
+Testdatei unverändert mit **37/37**. Die erfolgreiche Basis-CI
+`50917397076` enthält ebenfalls einen Schritt zum Abruf dieser Referenz.
+
+Die UI gibt keine Bereinigung frei: Ein Dokument- oder Connection-Reopen
+beweist keinen echten Prozess- oder TV-Neustart. Nach der ersten Publikation
+ist die Gegengeneration noch belegt; ein erneuter Vorbereitungsversuch muss
+deshalb mit `TARGET_NOT_EMPTY` stoppen, ohne aktiven Bestand zu ändern.
+Ein vollständiger A→B→A-UI-Durchlauf bleibt bis zu einem belastbaren
+Neustartnachweis und einer gesondert bestätigten sicheren Bereinigung offen.
+Die vorhandenen Zwei-Kontext-Komponententests sind kein TV-Neustartnachweis.
+
+Die Stabilisierung ergänzt eine bestätigte Auswahl abgeschlossener Owner-
+Messläufe mit transaktionalem Identitätsvergleich. Neue Datenbanken erhalten
+eine Instanzkennung und eine fortlaufende Laufkennung; laufende und
+unterbrochene Messungen bleiben geschützt. Bestehende Datenbanken ohne
+Kennung bleiben lesbar und können bei freier Kapazität weiter messen, aber
+ihre alten Läufe lassen sich nicht sicher freigeben. Eine ältere parallele
+Instanz könnte sie unbemerkt identisch ersetzen. Es findet keine automatische
+Migration oder Verdrängung statt. Bei vollem oder nicht verfügbarem
+Messspeicher sind Vollprüfung und Recovery ohne persistierten Messwert
+möglich und entsprechend gekennzeichnet.
+
+Der neue Abbruch betrifft nur eigene Katalogtransaktionen und entwertet
+verspätete Callbacks. Das 15-Minuten-Limit fordert ihn an; bei ungeklärter
+IDB-Anfrage bleiben weitere Katalogaktionen gesperrt, während eine begrenzte
+Navigation wieder verfügbar ist. Ein bereits bestätigter Zeigerwechsel wird
+als solcher gemeldet. IDB-Öffnungsanfragen sind nicht selbst abbrechbar,
+und die tatsächliche Ausführung eines Timers ist vom Eventloop abhängig.
+Quota-Fehler sind bisher nur simuliert; Power-Loss und echter TV-/Prozess-
+Neustart bleiben offen.
+
+Hostprüfungen (Node 24 / Chromium; synthetisch, kein TV-Nachweis):
+
+- `node --expose-internals --test labs/phase-6c2-idb/tests/*.test.js`:
+  **116/116** bestanden.
+- `find tests -type f -name '*.test.js' ! -name 'release-package.test.js' -print0 | xargs -0 node --expose-internals --test --test-concurrency=1`:
+  **803/803** bestanden.
+- `node --expose-internals --test tests/release-package.test.js`:
+  **5/5** bestanden; ausschließlich synthetische temporäre Fixtures.
+- `node --expose-internals --test labs/phase-6c1-idb-ab/tests/*.test.js`:
+  **41/41** bestanden.
+- `node labs/phase-6c2-idb/tests/run-browser.js`: alle **8/8** Browserseiten
+  bestanden, darunter Owner-UI **73 Assertions**, Abbruch **10 Assertions**
+  und vertrauenswürdiges Enter. Dokument-Reopen ist kein Prozessneustart.
+- `node --expose-internals labs/phase-6c2-idb/tests/validate.js`,
+  `node --expose-internals scripts/check-es5.js`,
+  `node scripts/prepare-release.js --check`, `node scripts/validate-offline.js`
+  und `python3 scripts/validate-project.py`: bestanden.
+
+Der folgende Bericht beschreibt den Stand vom 22.12.2026.
+
 Basis `e8365e9`. Ausschließlich `labs/phase-6c2-idb/`; keine Produkt-,
 Workflow-, 6C.1-, Identitäts- oder Berechtigungsänderung. Keine Installation,
 Signierung, TV-Aktion oder Integration. Uncommitteter Arbeitsstand.

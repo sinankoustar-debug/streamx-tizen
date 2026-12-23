@@ -8,7 +8,8 @@ const assert = require('node:assert/strict');
 const root = path.resolve(__dirname, '../../..');
 const profile = path.join(__dirname, '.chromium-owner-' + process.pid);
 const allPages = ['browser.html', 'browser-empty.html', 'browser-cancel.html',
-  'browser-revision.html', 'browser-ui-metrics.html', 'browser-owner.html', 'browser-owner-ui.html'];
+  'browser-revision.html', 'browser-ui-metrics.html', 'browser-owner.html',
+  'browser-owner-cancel.html', 'browser-owner-ui.html'];
 const pages = process.argv.length > 2 ? process.argv.slice(2) : allPages;
 assert(pages.every(page => allPages.includes(page)), 'only allowlisted browser pages');
 const pending = new Map();

@@ -36,6 +36,11 @@ test('owner metric adapter rejects unbounded or invalid records before opening s
   let finishError;
   api.finish(record(), error => { finishError = error; });
   assert.equal(finishError.code, 'METRICS_RECORD_INVALID');
+  let removeError;
+  api.remove('other-id', record(), error => { removeError = error; });
+  assert.equal(removeError.code, 'METRICS_RECORD_INVALID');
+  api.remove('owner-test-1', null, error => { removeError = error; });
+  assert.equal(removeError.code, 'METRICS_RECORD_INVALID');
   assert.equal(opened, 0);
 });
 
@@ -45,4 +50,21 @@ test('owner metrics storage failure is explicit and never claims a recorded run'
   let result;
   context.Phase6C2OwnerMetrics.begin(record(), error => { result = error; });
   assert.equal(result.code, 'METRICS_OPEN_FAILED');
+});
+
+test('new metrics database fails closed when secure instance randomness is unavailable', () => {
+  let aborted = false, created = false;
+  const request = {
+    result: { createObjectStore() { created = true; } },
+    transaction: { abort() { aborted = true; } }
+  };
+  const context = { indexedDB: { open() { return request; } } };
+  vm.runInNewContext(source, context);
+  let result;
+  context.Phase6C2OwnerMetrics.begin(record(), error => { result = error; });
+  request.onupgradeneeded();
+  request.onerror();
+  assert.equal(aborted, true);
+  assert.equal(created, false);
+  assert.equal(result.code, 'METRICS_IDENTITY_UNAVAILABLE');
 });

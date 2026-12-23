@@ -61,17 +61,22 @@ TV-Neustart**.
 Die Aktionsfolge ist manuell und auf maximal 1.000 Schreibbatches begrenzt,
 mit Timer-Yield zwischen den Batches. Die vorhandenen vollständigen
 Komponenten-Scans laufen jeweils in einer Transaktion bis 50.000 Records.
-Es gibt **keinen automatischen App-Timeout und kein öffentliches Cancel**.
-Die 15-min-Grenze der A/B-Engine gilt hier nicht. Unload verwirft spätere
-UI-Callbacks per Aktionsepoche; `close()` garantiert keinen Abbruch bereits
-laufender IDB-Transaktionen. Ein unterbrochener Messlauf bleibt offen.
+Der Owner-Versuch hat eine eigene 15-Minuten-Zeitgrenze und einen Abbruchknopf.
+Er bricht nur eigene Transaktionen ab und entwertet späte Callbacks. Ein
+bereits bestätigter Zeigerwechsel wird nicht zurückgenommen. Auf ausstehende,
+nicht abbrechbare IDB-Öffnungsanfragen oder Messwertreservierungen muss
+gewartet werden; ein Timer garantiert keine rechtzeitige Browserausführung.
+Ein unterbrochener Messlauf kann offen bleiben.
 
 `owner-metrics.js` besitzt eine weitere feste Datenbank
 `StreamX-Phase6C2-Owner-Metrics-v1`, getrennt von Katalog und bisherigen
 A/B-Messläufen. Maximal **64 validierte, feldbegrenzte Laufrecords**,
-atomare Platzprüfung/Reservierung auch über Kontexte hinweg. Voll bedeutet
-**Aktion nicht starten**, auch bei Vollprüfung/Recovery; es gibt keine
-automatische Verdrängung, Leerlaufsamples oder Freigabeoberfläche. Jeder
+atomare Platzprüfung/Reservierung auch über Kontexte hinweg. Bei voller
+Kapazität laufen ausschließlich Vollprüfung und Recovery ohne persistierten
+Messwert weiter; dieser Umstand wird sichtbar angezeigt. Abgeschlossene
+Owner-Läufe lassen sich gezielt mit zweimaliger Bestätigung entfernen;
+laufende und unterbrochene Pending-Läufe bleiben geschützt. Es gibt keine
+automatische Verdrängung oder Leerlaufsamples. Jeder
 Record enthält Lauf-ID, Variante, Phase, Pfad, Öffnungszeit, erste DOM-Liste,
 Zeit bis wieder bedienbarer UI, Fehler und fehlende Werte. Der Abschluss
 gilt erst nach IDB-Commit; bei Fehler bleibt der gespeicherte Pending-Record
@@ -79,6 +84,13 @@ maßgeblich. Öffnungsfehler behalten `openMs: null`; ohne `performance.now`
 bleiben alle Zeiten offen. Fehlerläufe haben keine nutzbare Liste, auch wenn
 die Fehler-UI wieder bedienbar ist. Keine Paint-, TV- oder native-Quota-Messung.
 Alle bisherigen A/B-Messwerte bleiben unangetastet.
+
+Für neue Owner-Messdatenbanken verhindert eine dauerhaft fortgeschriebene
+Kennung die Verwechslung eines entfernten und identisch neu angelegten
+Messlaufs. Altbestände ohne diese Kennung bleiben lesbar, können aber nicht
+sicher über die neue Freigabe entfernt werden: ältere Dokumente könnten
+unbemerkt denselben Datensatz ersetzen. Keine automatische Migration oder
+Löschung; die Kapazitätsfreigabe für diese Altbestände bleibt offen.
 
 ### Reproduzierbare Hostprüfung
 
