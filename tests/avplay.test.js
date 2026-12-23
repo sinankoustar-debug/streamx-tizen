@@ -118,7 +118,7 @@ test('AVPlay: production wiring has one native surface, system API and no HTML5 
  const html=fs.readFileSync('index.html','utf8'),app=fs.readFileSync('app.js','utf8'),ui=fs.readFileSync('js/playback-ui.js','utf8'),native=fs.readFileSync('js/player-avplay.js','utf8');
  assert(!/<video\b/.test(html));assert.equal((html.match(/application\/avplayer/g)||[]).length,1);assert(html.includes('$WEBAPIS/webapis/webapis.js'));
  assert(!/video\.(?:play|pause|load|src|currentTime|duration|seekable)/.test(app+ui));assert(!/setStreamingProperty\(/.test(native));
- assert(fs.readFileSync('config.xml','utf8').includes('version="1.4.2"'));
+ assert(fs.readFileSync('config.xml','utf8').includes('version="1.4.3"'));
 });
 async function integration(t,options={}){
  const h=harness(options);t.after(()=>h.close());await h.settle();h.start('https://streamx-test.invalid/list');await h.settle();h.advance(1300);h.el('close-settings').click();return h;
@@ -140,4 +140,15 @@ test('AVPlay integration: late native errors preserve Settings focus and redact 
 test('AVPlay integration: app background stop has no automatic return download or media restart',async t=>{
  const h=await integration(t);h.items()[0].click();h.document.hidden=true;for(const l of h.document.listeners)if(l.type==='visibilitychange')l.fn();assert.equal(h.native.state,'NONE');
  const calls=h.native.calls.slice(),requests=h.requests.length;h.document.hidden=false;for(const l of h.document.listeners)if(l.type==='visibilitychange')l.fn();assert.deepEqual(h.native.calls,calls);assert.equal(h.requests.length,requests);
+});
+
+test('1.4.3 live unknown prepare retries once, a new selection cancels retry',t=>{
+ const h=lab(t);
+ h.player.select(source());h.model.complete('UnknownError');
+ assert.equal(h.player.snapshot().state,'RETRY_WAIT');
+ h.time.tick(1000);h.model.complete('UnknownError');
+ assert.equal(h.errors.length,1);assert.equal(h.time.size(),0);
+ h.player.select(source());h.model.complete('UnknownError');
+ h.player.select(source('b'));h.model.complete();h.time.tick(3000);
+ assert.equal(h.player.snapshot().state,'PLAYING');assert.equal(h.model.url,source('b').url);
 });

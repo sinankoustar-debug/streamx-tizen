@@ -10,6 +10,16 @@ permissions:
   contents: read
 
 jobs:
+  native-catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node scripts/native-catalog-check.js
+      - run: node scripts/verify-streamx-transfer.js
   static-validation:
     runs-on: ubuntu-latest
     steps:
@@ -64,7 +74,7 @@ jobs:
       - name: Fetch published integrity reference for shallow checkout
         run: git fetch --no-tags --depth=1 origin 370c03b7ff53053d9ec2b7fea79923726c36b881
       - name: Test parser, catalog, app data and Phase 4D playback presentation
-        run: node --test --test-concurrency=1 tests/parser-catalog.test.js tests/app-data.test.js tests/repository.test.js tests/offline-app.test.js tests/release-review.test.js tests/release-package.test.js tests/phase2-a.test.js tests/phase2-b.test.js tests/phase2-c.test.js tests/navigation-paging.test.js tests/phase2a-remediation.test.js tests/phase2f-performance.test.js tests/phase2-final-fixes.test.js tests/phase2-132.test.js tests/storage-134.test.js tests/phase3a-design.test.js tests/phase3b-live-search.test.js tests/phase4a-navigation-search.test.js tests/phase3c-library.test.js tests/phase3d-player-settings.test.js tests/phase3e-integration.test.js tests/codeql-findings.test.js
+        run: node --test --test-concurrency=1 tests/streamx-transfer.test.js tests/parser-catalog.test.js tests/app-data.test.js tests/repository.test.js tests/offline-app.test.js tests/release-review.test.js tests/release-package.test.js tests/phase2-a.test.js tests/phase2-b.test.js tests/phase2-c.test.js tests/navigation-paging.test.js tests/phase2a-remediation.test.js tests/phase2f-performance.test.js tests/phase2-final-fixes.test.js tests/phase2-132.test.js tests/storage-134.test.js tests/phase3a-design.test.js tests/phase3b-live-search.test.js tests/phase4a-navigation-search.test.js tests/phase3c-library.test.js tests/phase3d-player-settings.test.js tests/phase3e-integration.test.js tests/codeql-findings.test.js
       - name: Phase 3A/3B/3C/4A host layout, safe area, Live TV, poster geometry, dedicated search and detail at 1920x1080 and 1280x720 (sandboxed Chrome, synthetic DOM, not TV)
         # Ordinary sandboxed Chrome on the non-root runner; a launch failure is an explicit blocker, not a skip.
         run: node scripts/check-layout.js /usr/bin/google-chrome

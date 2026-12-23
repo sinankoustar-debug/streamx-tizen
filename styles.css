@@ -943,3 +943,9 @@ button:focus,input:focus,#metrics-panel:focus {
 .settings-main #settings-status { margin:6px 0 10px;padding:6px 0 10px }
 .settings-screen #metrics-panel { max-height:34vh }
 }
+
+/* The active area keeps its underline. The remote focus has a distinct frame. */
+.main-nav .nav-btn:focus, #return-playback:focus {
+  outline: 3px solid #fff;
+  outline-offset: 3px
+}

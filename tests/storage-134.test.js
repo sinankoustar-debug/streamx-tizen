@@ -225,6 +225,7 @@ test('UI quota text no longer claims measured free space and shows safe detail o
  const text=h.el('settings-status').textContent;
  assert.match(text,/Schreibvorgang abgelehnt \(Quote\)/);assert.match(text,/REPO_QUOTA \/ QuotaExceededError \/ acquire/);
  assert(!text.includes('Nicht genug Speicher'));assert(!text.includes('http'));
+ assert.equal(h.repo.getStorageDiagnostics().lastSync.code,"REPO_QUOTA");
 });
 
 test('R9 missing abort event: bounded first-error callback, writes fenced until the native outcome settles',async t=>{
@@ -351,6 +352,9 @@ test('F1 late publication commit: app adopts the persisted catalog, mirror and s
  assert(source);assert.deepEqual(h.native.calls,calls);assert.equal(h.native.url,source);
  assert(h.document.documentElement.contains(h.document.activeElement));
  const d=h.repo.getStorageDiagnostics();assert.equal(d.recoveryRequired,false);assert.equal(d.uncertainTransactions,0);assert.equal(d.lateCommits,1);
+ h.start(url+'-c');await h.settle();
+ assert.equal(h.state.activeUrl,url+'-b');
+ assert.match(h.el('settings-status').textContent,/Ältere Sicherung/);
  h.start(url+'-c');await h.settle();assert.equal(h.state.activeUrl,url+'-c');assert(generations(db)<=2);
 });
 test('F1 late publication abort: old catalog and source confirmed, fence lifted only after reconciliation',async t=>{

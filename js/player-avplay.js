@@ -104,7 +104,10 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
    active=s;lease=s;failure=null;change('PREPARING');var completed=false;
    function done(error){if(!current(s)||completed)return;completed=true;s.busy=false;clearWatch(s);
     if(s.retire){completeRetirement(s);return;}
-    if(error){var kind=classify(error);fail(s,kind,kind==='NETWORK');return;}
+    if(error){var kind=classify(error);
+     // A completed, transient live prepare can be retried once. Never overlap native calls.
+     var transient=error==='UnknownError'||error.name==='UnknownError'||error==='PLAYER_ERROR_CONNECTION_TIMEOUT';
+     fail(s,kind,kind==='NETWORK'||(transient&&demand.type==='live'&&demand.attempt===0));return;}
     s.prepareMs=now()-s.started;record('PREPARED',s.prepareMs);
     // READY -> play first: track info after async prepare is read in PLAYING.
     try{s.api.play();if(!ready(s))return;if(s.paused)s.api.pause();}catch(e){fail(s,'PLAY',false);return;}

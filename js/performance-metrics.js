@@ -5,17 +5,17 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
  else {root.StreamXMetrics=factory();root.StreamXMetrics.session=root.StreamXMetrics.create();root.StreamXMetrics.start=root.StreamXMetrics.session.begin('app.initialization');}
 }(this,function(){
  'use strict';
- var phases=['app.initialization','avplay.controller','catalog.active','catalog.pointer','catalog.consistency','app.configuration','app.preference','startup.audit','startup.background','db.open','db.schema','db.transaction','catalog.validation','catalog.entries','catalog.groups','catalog.bulk','catalog.cursor','groups.query','senders.query','dom.create','dom.update','layout.probe','render.ready','list.ready','group.change','logo.queue','logo.cache','logo.load','remote.response','overlay.build','channel.query','channel.change','playlist.request','series.index','series.first','search.cache','search.live.first','search.live.complete','search.movies.first','search.movies.complete','search.series.first','search.series.complete'];
- var counters=['records','requests','nodes','rows','groups','width','height','queued','active','cache','hits','misses','timeouts','aborted','generations'];
+ var phases=['app.initialization','avplay.controller','catalog.active','catalog.pointer','catalog.start.counts','catalog.consistency','app.configuration','app.preference','startup.audit','startup.background','db.open','db.schema','db.transaction','catalog.validation','catalog.entries','catalog.groups','catalog.bulk','catalog.cursor','groups.query','senders.query','dom.create','dom.update','layout.probe','render.ready','list.ready','group.change','logo.queue','logo.cache','logo.load','remote.response','overlay.build','channel.query','channel.change','playlist.request','series.index','series.first','series.dom','search.cache','search.live.first','search.live.complete','search.movies.first','search.movies.complete','search.series.first','search.series.complete'];
+ var counters=['elapsed','records','requests','nodes','rows','groups','width','height','queued','active','cache','hits','misses','timeouts','aborted','generations'];
  function create(options){
   options=options||{};var clock=options.now||Date.now,serial=0,events=[],totals={},live=[],startup=null;
   function begin(phase){if(phases.indexOf(phase)<0||live.length>=64)return null;var h={id:++serial,phase:phase,start:clock()};live.push(h);return h.id;}
   function end(h,outcome,values){
    var at=-1;for(var i=0;i<live.length;i+=1)if(live[i].id===h){at=i;break;}if(at<0)return;h=live.splice(at,1)[0];
-   var elapsed=clock()-h.start,e={id:h.id,phase:h.phase,ms:elapsed>=0&&isFinite(elapsed)?elapsed:null,outcome:outcome==='error'?'error':outcome==='timer'?'timer':'ok',counts:{}};
+   var elapsed=clock()-h.start,e={id:h.id,phase:h.phase,ms:elapsed>=0&&isFinite(elapsed)?elapsed:null,outcome:outcome==='cancelled'?'cancelled':outcome==='error'?'error':outcome==='timer'?'timer':'ok',counts:{}};
    counters.forEach(function(k){var n=values&&values[k];if(typeof n==='number'&&isFinite(n)&&n>=0)e.counts[k]=n;});
    events.push(e);if(events.length>256)events.shift();
-   var t=totals[h.phase]||(totals[h.phase]={runs:0,ms:0,invalid:0,errors:0,counts:{},firstMs:e.ms,firstCounts:e.counts});t.runs+=1;t.lastMs=e.ms;t.lastOutcome=e.outcome;if(e.outcome==='error')t.errors+=1;if(e.ms===null)t.invalid+=1;else t.ms+=e.ms;
+   var t=totals[h.phase]||(totals[h.phase]={runs:0,ms:0,invalid:0,cancelled:0,errors:0,counts:{},firstMs:e.ms,firstCounts:e.counts});t.runs+=1;t.lastMs=e.ms;t.lastCounts=e.counts;t.lastOutcome=e.outcome;t.lastId=e.id;if(e.outcome==='cancelled')t.cancelled+=1;if(e.outcome==='error')t.errors+=1;if(e.ms===null)t.invalid+=1;else t.ms+=e.ms;
    counters.forEach(function(k){if(e.counts[k]!==undefined)t.counts[k]=(t.counts[k]||0)+e.counts[k];});
   }
   return {begin:begin,end:end,freezeStartup:function(){if(!startup)startup=JSON.parse(JSON.stringify(totals));},snapshot:function(){return JSON.parse(JSON.stringify({clock:options.clockName||'Date.now',runId:'session-1',events:events,totals:totals,startup:startup,pending:live.length}));},clear:function(){events=[];totals={};live=[];startup=null;}};
@@ -23,13 +23,14 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
  function describe(snapshot,logos,ui){
   var start=snapshot.startup||snapshot.totals||{},all=snapshot.totals||{},lines=['PERFORMANCE / ms / Clock: Date.now','TV-Launch vor JavaScript: unbekannt (extern messen)','Startwerte bleiben erhalten; letzte Aktionen separat.'];
   function number(n){return typeof n==='number'&&isFinite(n)&&n>=0?String(Math.round(n*10)/10):'unbekannt';}
-  function phase(label,key,initial,sum){var t=(initial?start:all)[key],value=t?(sum?t.invalid?null:t.ms:initial?t.firstMs:t.lastMs):null;lines.push(label+': '+number(value)+(t&&t.errors?' / Fehler: '+number(t.errors):''));}
+  function phase(label,key,initial,sum){var t=(initial?start:all)[key],value=t?(sum?t.invalid?null:t.ms:initial?t.firstMs:t.lastMs):null;lines.push(label+': '+number(value)+(t&&key.indexOf('search.')===0?' / Lauf '+t.lastId+' '+t.lastOutcome+' / abgebrochen '+t.cancelled:'')+(t&&t.errors?' / Fehler: '+number(t.errors):''));}
   phase('JS-Start bis bereit','app.initialization',true);phase('IndexedDB offen','db.open',true);phase('Katalog-Konsistenzpruefung','catalog.consistency',true);phase('Vollstaendige Startpruefung','catalog.validation',true);
   phase('Eintraege vollstaendig geprueft','catalog.entries',true);phase('Gruppenintegritaet','catalog.groups',true);
   phase('AVPlay Controller (lazy, kein nativer Open)','avplay.controller',true);phase('Aktiver Generationszeiger','catalog.pointer',true);phase('Aktive Generation inkl. Pruefung','catalog.active',true);phase('Konfiguration aus lokalem Paar','app.configuration',true);phase('Live-Gruppenpraeferenz','app.preference',true);phase('Vollpruefung zuletzt (auch Hintergrund)','catalog.validation');phase('Hintergrund-Audit zuletzt','startup.audit');phase('Hintergrundpflege zuletzt','startup.background');
   phase('Gruppen erste Abfrage/Lookup','groups.query',true);phase('Sender erste Abfrage','senders.query',true);phase('Sender-DOM-Erstellung gesamt','dom.create',true,true);phase('DOM-Aktualisierung gesamt','dom.update',true,true);phase('Layoutprobe (kein Paint)','layout.probe',true,true);phase('Render-Timer (kein Paint)','render.ready',true);phase('Erste bedienbare Liste (JS)','list.ready',true);
   phase('Gruppenwechsel zuletzt','group.change');phase('Remote-Handler zuletzt','remote.response');phase('Overlay Query+DOM zuletzt','overlay.build');phase('Sender-Nachbarquery zuletzt','channel.query');phase('Sender Quell-Dispatch zuletzt','channel.change');
-  phase('Serien erste Titelseite zuletzt','series.first');phase('Serienindex zuletzt','series.index');phase('Suche bis erster Treffer Live TV','search.live.first');phase('Suche abgeschlossen Live TV','search.live.complete');
+  var titles=all['series.dom'];if(titles)lines.push('Serien bis erste DOM-Liste (ms): '+number(titles.lastCounts.elapsed));
+  phase('Start Indexzählungen inkl. Wartezeit','catalog.start.counts');phase('Serien erste Titelseite zuletzt','series.first');phase('Serienindex zuletzt','series.index');phase('Suche bis erster Treffer Live TV','search.live.first');phase('Suche abgeschlossen Live TV','search.live.complete');
   phase('Suche bis erster Treffer Filme','search.movies.first');phase('Suche abgeschlossen Filme','search.movies.complete');
   phase('Suche bis erster Treffer Serien','search.series.first');phase('Suche abgeschlossen Serien','search.series.complete');phase('Suchcache zuletzt','search.cache');
   var validation=start['catalog.validation'],query=start['senders.query'],requests=all['db.transaction'];

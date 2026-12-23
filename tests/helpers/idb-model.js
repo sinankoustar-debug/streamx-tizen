@@ -114,7 +114,11 @@ function model(options={}) {
         });},
         clear(){return enqueue(()=>{if(mode!=='readwrite')throw named('ReadOnlyError');fault('clear');for(const k of rows(name).keys())changes(name).set(k,undefined);});},
         add(v){return write(v,true);},put(v){return write(v,false);},
-        delete(k){return enqueue(()=>{if(mode!=='readwrite'&&!upgrade)throw named('ReadOnlyError');fault('delete',k);changes(name).set(key(k),undefined);});},
+        delete(k){return enqueue(()=>{if(mode!=='readwrite'&&!upgrade)throw named('ReadOnlyError');fault('delete',k);
+          if(options.rangeKeys && k && k.lower!==undefined){
+            const view=list(k);
+            for(let i=view.start;i<view.end;i++)changes(name).set(key(view.all[i].pk),undefined);
+          }else changes(name).set(key(k),undefined);});},
         openCursor(r,direction){
           const req={onsuccess:null,onerror:null,result:undefined,error:null};let selected=null,position=0;
           function step(){
@@ -132,6 +136,15 @@ function model(options={}) {
       // Opt-in IDB-2 read model. Existing IDB-1 fault/transaction tests retain
       // their original cursor path. Like native IDB, results arrive only inside
       // a request callback, as independent structured clones in primary order.
+      if(options.rangeKeys&&!spec)store.getAllKeys=function(r,count){
+        if(options.rangeThrow)throw named(options.rangeThrow);
+        return enqueue(()=>{
+          fault('getAllKeys',r,count);
+          const view=list(r);
+          const result=view.all.slice(view.start,Math.min(view.end,view.start+count)).map(t=>clone(t.pk));
+          return options.rangeResult?options.rangeResult(result):result;
+        });
+      };
       if(options.bulk)store.getAll=function(r,count){
         if(options.bulkThrow)throw named(options.bulkThrow);
         if(!Number.isInteger(count)||count<0||count>4294967295)throw new TypeError('synthetic count invalid');

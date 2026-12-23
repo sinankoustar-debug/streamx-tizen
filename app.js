@@ -17,7 +17,8 @@ var selectionTimer=null,selectionPending=null,selectionKey=null,restoringSelecti
 var readBudget=window.StreamXListData.budget(),paging=null,pageError=null,pagingTimer=null;
 function cancelSearch(){if(searchTimer!==null)clearTimeout(searchTimer);if(searchYieldTimer!==null)clearTimeout(searchYieldTimer);searchTimer=null;searchYieldTimer=null;}
 function cancelGlobalSearchPreparation(){if(searchPrepTimer!==null)clearTimeout(searchPrepTimer);searchPrepTimer=null;searchPrep=null;}
-function resetPaging(preserveSeries,preservePages){paging=null;pageError=null;pendingFocus=null;if(pagingTimer!==null)clearTimeout(pagingTimer);pagingTimer=null;if(!reading)viewLoading=false;if(dataSource&&!preservePages)dataSource.clear();if(seriesView&&!preserveSeries)seriesView.cancel();}
+var explicitGroupPage=false;
+function resetPaging(preserveSeries,preservePages){explicitGroupPage=false;paging=null;pageError=null;pendingFocus=null;if(pagingTimer!==null)clearTimeout(pagingTimer);pagingTimer=null;if(!reading)viewLoading=false;if(dataSource&&!preservePages)dataSource.clear();if(seriesView&&!preserveSeries)seriesView.cancel();}
 var logos=window.StreamXLogos.create({metrics:metrics}),playback,remote,vod,errorFocus=null,logoContext=0,lastPlayingKey=null,lastSessionAvailable=null;
 var playerInit=metrics.begin('avplay.controller');
 var nativePlayer=window.StreamXAVPlay.create({api:function(){return window.webapis&&window.webapis.avplay;},onState:function(p){$('player-status').textContent=p.state==='PREPARING'||p.state==='RETIRING'?'Wiedergabe wird vorbereitet…':p.state==='RETRY_WAIT'?'Verbindung wird erneut aufgebaut…':p.state==='SUSPENDED'?'Wiedergabe angehalten. Medium erneut auswählen.':'';if(player&&player.observe)player.observe(p);if(['IDLE','NONE','ERROR','ENDED'].indexOf(p.state)>=0)scheduleGlobalSearchPreparation(0);},onError:playerError,onMessage:toast});
@@ -35,7 +36,7 @@ function measuredReady(){
 function toast(message){var el=$('toast');el.textContent=message;el.classList.add('show');if(toastTimer!==null)clearTimeout(toastTimer);toastTimer=setTimeout(function(){toastTimer=null;el.classList.remove('show');},2600);}
 function beginLoad(){loadGeneration+=1;return loadGeneration;}
 function requireCurrentLoad(generation){if(generation!==loadGeneration)throw new Error('PLAYLIST_CANCELLED');}
-var repository=window.StreamXRepository.create({metrics:metrics,digest:window.StreamXResume.digest,seriesInfo:window.StreamXSeries.episode,onReconciled:function(e,r){storageReconciled(e,r);},mirror:{
+var repository=window.StreamXRepository.create({confirmRetirement:true,atomicRecheck:true,metrics:metrics,digest:window.StreamXResume.digest,seriesInfo:window.StreamXSeries.episode,onReconciled:function(e,r){storageReconciled(e,r);},mirror:{
  getItem:function(key){return localStorage.getItem(key);},setItem:function(key,value){localStorage.setItem(key,value);}
 }});
 dataSource=window.StreamXListData.create(repository,readBudget);
@@ -81,11 +82,17 @@ function clearRecoveredViewStatus(view){
 function searchKey(){var term=confirmedSearch.trim();return term?(state.catalog?state.catalog.catalogId:'session')+'|'+term.toLowerCase():null;}
 function endSearchWork(outcome){if(!searchWork)return;Object.keys(searchWork.first).forEach(function(type){metrics.end(searchWork.first[type],outcome||'error',{aborted:1});});Object.keys(searchWork.complete).forEach(function(type){metrics.end(searchWork.complete[type],outcome||'error',{aborted:1});});searchWork=null;}
 function clearSearchResults(outcome){cancelGlobalSearchPreparation();endSearchWork(outcome);searchResultsCache=null;}
-function beginSearchArea(type){var key=searchKey();if(!key)return;if(!searchWork||searchWork.key!==key){endSearchWork('error');searchWork={key:key,first:{},complete:{},seen:{},scanned:{}};}
+function beginSearchArea(type){var key=searchKey();if(!key)return;if(!searchWork||searchWork.key!==key){endSearchWork('cancelled');searchWork={key:key,first:{},complete:{},seen:{},scanned:{}};}
  if(!searchWork.first[type]&&!searchWork.seen[type]){var miss=metrics.begin('search.cache');metrics.end(miss,'ok',{misses:1});searchWork.first[type]=metrics.begin('search.'+type+'.first');searchWork.complete[type]=metrics.begin('search.'+type+'.complete');searchWork.scanned[type]=0;searchWork.seen[type]=true;}}
 function recordSearchResult(type,snapshot){if(!searchKey()||!searchWork||searchWork.key!==searchKey())return;
  var scanned=snapshot.scanned||0;searchWork.scanned[type]=(searchWork.scanned[type]||0)+scanned;if(searchWork.first[type]){metrics.end(searchWork.first[type],'ok',{records:searchWork.scanned[type]});delete searchWork.first[type];}
  if(snapshot.done&&searchWork.complete[type]){metrics.end(searchWork.complete[type],'ok',{records:searchWork.scanned[type]});delete searchWork.complete[type];}}
+function finishAreaError(type){
+ if(!searchWork)return;
+ if(searchWork.first[type])metrics.end(searchWork.first[type],'error');
+ if(searchWork.complete[type])metrics.end(searchWork.complete[type],'error');
+ delete searchWork.first[type];delete searchWork.complete[type];delete searchWork.seen[type];
+}
 function searchAreaLabel(type){return type==='live'?'Live TV':type==='movies'?'Filme':'Serien';}
 function updateSearchScope(){['live','movies','series'].forEach(function(type){var button=$('search-scope-'+type),active=state.view===type;button.classList.toggle('active',active);button.setAttribute('aria-pressed',active?'true':'false');});}
 function updatePrimaryNavigation(){
@@ -240,7 +247,7 @@ function prepareNextSearchArea(){
  window.StreamXCatalogBrowser.load(source,request,function(error,snapshot){
   if(searchPrep!==prep)return;prep.busy=false;
   if(prep.key!==searchKey()||!state.local||!state.catalog||state.catalog.catalogId!==catalogId)return;
-  if(error){if(state.view===type&&hasPublishedView()&&!reading&&!viewLoading)setSearchStatus('Suche in '+searchAreaLabel(type)+' konnte nicht vorbereitet werden.','error');searchPrep=null;return;}
+  if(error){finishAreaError(type);if(state.view===type&&hasPublishedView()&&!reading&&!viewLoading)setSearchStatus('Suche in '+searchAreaLabel(type)+' konnte nicht vorbereitet werden.','error');searchPrep=null;return;}
   if(!snapshot.rows.length&&!snapshot.done&&snapshot.nextAfter>after){prep.after=snapshot.nextAfter;if(!searchPreparationBlockedByPlayback())scheduleGlobalSearchPreparation(0);return;}
   snapshot.requestAfter=after;recordSearchResult(type,snapshot);
   cacheSearchArea(type,snapshot,[],snapshot.rows[0]&&snapshot.rows[0].stableId);
@@ -252,7 +259,7 @@ function commitSearch(value){
  $('search').value=next;$('search-focus').textContent=next||'Suchbegriff eingeben';
  if(oldKey===newKey){confirmedSearch=next;if(activeScreen==='search'&&!next){showSearchEntry();return;}searchContext();retryView();return;}
  closeMovieDetail(false);
- navRevision++;readGeneration++;reading=null;pendingLocal=null;cancelSearch();clearSearchResults('error');confirmedSearch=next;highlightSearchGroup(null);resetPaging(true,true);if(dataSource)dataSource.clearSearch();if(seriesView)seriesView.clearPath();seriesParents=[];selectionKey=null;pageAfter=-1;pageBackward=false;pageHistory=[];
+ navRevision++;readGeneration++;reading=null;pendingLocal=null;cancelSearch();clearSearchResults('cancelled');confirmedSearch=next;highlightSearchGroup(null);resetPaging(true,true);if(dataSource)dataSource.clearSearch();if(seriesView)seriesView.clearPath();seriesParents=[];selectionKey=null;pageAfter=-1;pageBackward=false;pageHistory=[];
  if(next){beginSearchArea(state.view);if(activeScreen==='search')showSearchResults();render();}else if(activeScreen==='search')showSearchEntry();else render();
 }
 function lastSync(){var stamp=state.catalog&&state.catalog.syncedAt,message=stamp?'Letzter erfolgreicher Abgleich: '+new Date(stamp).toLocaleString():'Noch kein lokaler Katalog.';$('last-sync').textContent=message;$('last-sync-settings').textContent=message;}
@@ -276,6 +283,7 @@ function failure(error,view){
  // Uncertainty takes precedence over the first cause (for example an uncertain REPO_QUOTA).
  var message=code==='REPO_STORAGE_UNCERTAIN'||error&&error.outcome==='uncertain'?'Ergebnis eines Speichervorgangs ist unbestätigt; Änderungen bleiben bis zur Klärung gesperrt.':
   code==='REPO_CANCELLED'?'Synchronisierung abgebrochen.':code==='REPO_QUOTA'?'Der Speicher hat einen Schreibvorgang abgelehnt (Quote). Freier Speicher ist nicht messbar.':
+  code==='REPO_CLEANUP_CHANGED'?'Bereinigung gestoppt. Katalogdaten fehlen oder haben sich geändert.':
   code==='REPO_PLAYER_STOP_FAILED'?'Wiedergabe konnte nicht sicher beendet werden. Der Katalog bleibt erhalten.':
   code==='REPO_SYNC_BUSY'?'Ein anderer Speichervorgang läuft. Bitte erneut versuchen.':
   code==='REPO_IDB_UNAVAILABLE'||code==='REPO_OPEN_FAILED'||code==='REPO_OPEN_BLOCKED'||code==='REPO_OPEN_TIMEOUT'||code==='REPO_OPEN_PENDING'?'Lokaler Speicher ist derzeit nicht verfügbar.':
@@ -299,7 +307,7 @@ var storageRecovery=false,recoveryKind=null;
 function recoveryPending(){var d=repository.getStorageDiagnostics&&repository.getStorageDiagnostics();return storageRecovery||!!(d&&(d.recoveryRequired||d.uncertainTransactions));}
 function recoveryRefused(){if(!recoveryPending())return false;status('Ein Speichervorgang ist noch unbestätigt. Änderungen bleiben bis zur Prüfung des gespeicherten Zustands gesperrt.');return true;}
 function clearBrowsing(){
- clearSearchResults('error');navRevision++;readGeneration++;playIntent++;cancelSearch();resetPaging();seriesView.reset();seriesParents=[];
+ clearSearchResults('cancelled');navRevision++;readGeneration++;playIntent++;cancelSearch();resetPaging();seriesView.reset();seriesParents=[];
  state.catalog=null;state.local=false;state.entries=[];state.selected=null;state.episodeList=null;renderMemory();lastSync();
 }
 function storageReconciled(error,result){
@@ -324,7 +332,7 @@ function storageReconciled(error,result){
 function integrityProblem(error){return !!(error&&error.code==='REPO_ACTIVE_INVALID');}
 function invalidateActiveCatalog(error){
  var invalidId=state.catalog&&state.catalog.catalogId;if(invalidId)blockedCatalogId=invalidId;
- clearSearchResults('error');navRevision++;readGeneration++;playIntent++;cancelSearch();resetPaging();seriesView.reset();
+ clearSearchResults('cancelled');navRevision++;readGeneration++;playIntent++;cancelSearch();resetPaging();seriesView.reset();
  state.catalog=null;state.local=false;state.entries=[];state.selected=null;
  player.stop();playback.reset();renderMemory();openSettings();failure(error);
  repository.getActive(function(recoveryError,recovered){if(!recoveryError&&recovered)reloadAfterRecovery();});
@@ -489,6 +497,7 @@ function renderLocal(reconcile,done,staleRetried){
  if(reading){pendingLocal={reconcile:reconcile,done:done};return;}
  var requestedAfter=pageAfter,owner={generation:++readGeneration,revision:navRevision,focus:focusSnapshot(),view:viewIdentity(pageAfter,groupAfter)};reading=owner;viewLoading=true;
  if(state.view==='series')$('item-count').textContent=confirmedSearch.trim()?'Serientitel werden durchsucht…':'Serien werden lokal geordnet…';
+ var titleStart=state.view==='series'&&!seriesView.depth()&&pageAfter===-1?Date.now():null;
  var request=requestView(reconcile);
  request.current=function(){return reading===owner&&owner.revision===navRevision&&owner.generation===readGeneration&&state.local&&!state.episodeList&&sameView(owner.view,viewIdentity(pageAfter,groupAfter));};
  function loaded(e,snapshot){
@@ -509,7 +518,7 @@ function renderLocal(reconcile,done,staleRetried){
   if(e){
    if(integrityProblem(e)){invalidateActiveCatalog(e);if(done)done(e);return;}
    cancelGlobalSearchPreparation();
-   if(confirmedSearch.trim())setSearchStatus('Suche in '+searchAreaLabel(state.view)+' fehlgeschlagen.','error');
+   if(confirmedSearch.trim()){finishAreaError(state.view);setSearchStatus('Suche in '+searchAreaLabel(state.view)+' fehlgeschlagen.','error');}
    if(paging&&paging.revision===navRevision){var failed=paging;pageAfter=failed.after;groupAfter=failed.groupAfter;pageBackward=failed.backward;pageBefore=failed.before;groupsBackward=failed.groupsBackward;groupsBefore=failed.groupsBefore;paging=null;pendingFocus=null;pageError=failed;
     if(hasPublishedView()&&e.code!=='REPO_STALE_PAGE'){restoreFocus(ownsFocus(failed.focus)?failed.focus:focusSnapshot());setListHint('Laden fehlgeschlagen. Rechts zum Pager, OK: erneut versuchen.');}
     else{pageAfter=-1;groupAfter=-1;pageBackward=false;groupsBackward=false;pageError=null;discardPublishedView(e.code==='REPO_STALE_PAGE');}}
@@ -526,7 +535,11 @@ function renderLocal(reconcile,done,staleRetried){
    if(!terminal&&anchor!==undefined&&anchor!==oldAnchor){if(pageBackward)pageBefore=anchor;else pageAfter=anchor;viewLoading=true;var revision=navRevision;pagingTimer=setTimeout(function(){pagingTimer=null;if(revision===navRevision)renderLocal(false,done);},0);return;}
    if(terminal&&localSnapshot&&localSnapshot.rows.length){if(pageBackward)localSnapshot.previousDone=true;else localSnapshot.done=true;snapshot=localSnapshot;pendingFocus=null;}
   }
-  try{snapshot.requestAfter=requestedAfter;applySnapshot(snapshot,owner.focus);clearRecoveredViewStatus(owner.view);if(done)done(null);}catch(ignore){status('Ansicht konnte nicht geladen werden. Katalog bleibt gespeichert.');if(done)done({code:'REPO_PREPARE_FAILED'});}
+  try{snapshot.requestAfter=requestedAfter;applySnapshot(snapshot,owner.focus);
+  if(titleStart!==null&&snapshot.rows.length&&state.view==='series'){
+   var titleEnd=metrics.begin('series.dom');metrics.end(titleEnd,'ok',{rows:snapshot.rows.length,elapsed:Math.max(0,Date.now()-titleStart)});
+  }
+  clearRecoveredViewStatus(owner.view);if(done)done(null);}catch(ignore){status('Ansicht konnte nicht geladen werden. Katalog bleibt gespeichert.');if(done)done({code:'REPO_PREPARE_FAILED'});}
  }
  window.StreamXCatalogBrowser.load(state.view==='series'?seriesView:dataSource,request,loaded);
 }
@@ -652,7 +665,7 @@ function enterSearch(){
  if(resetInProgress||activeScreen==='search'||!$('settings').classList.contains('hidden'))return;
  if(movieDetail)closeMovieDetail(false);
  flushSelection();searchReturn=captureSearchReturn();activeScreen='search';
- navRevision++;readGeneration++;reading=null;pendingLocal=null;cancelSearch();cancelGlobalSearchPreparation();clearSearchResults('error');
+ navRevision++;readGeneration++;reading=null;pendingLocal=null;cancelSearch();cancelGlobalSearchPreparation();clearSearchResults('cancelled');
  resetPaging(true,true);pageBackward=false;groupsBackward=false;pageAfter=-1;groupAfter=-1;pageHistory=[];groupHistory=[];
  if(state.view==='series'&&seriesView.depth())seriesView.detach();
  seriesView.clearPath();seriesParents=[];state.episodeList=null;sessionEntries=null;
@@ -670,7 +683,7 @@ function restoreSearchFocus(saved){
 function leaveSearch(nextArea){
  if(activeScreen!=='search'||!searchReturn)return;
  var saved=searchReturn;searchReturn=null;
- navRevision++;readGeneration++;reading=null;pendingLocal=null;cancelSearch();cancelGlobalSearchPreparation();clearSearchResults('error');
+ navRevision++;readGeneration++;reading=null;pendingLocal=null;cancelSearch();cancelGlobalSearchPreparation();clearSearchResults('cancelled');
  if(dataSource)dataSource.clearSearch();activeScreen='library';$('app').classList.remove('search-screen','search-entry');
  $('search-head').classList.add('hidden');$('search-line').classList.add('hidden');$('library-head').classList.remove('hidden');$('tv-layout').classList.remove('hidden');
  if(saved.catalogId!==(state.catalog&&state.catalog.catalogId)){
@@ -789,7 +802,7 @@ $('reset-yes').addEventListener('click',function(){
  if(recoveryRefused())return;
  resetInProgress=true;cancelStorageInfo();
  remaskCredentials(true);$('operation-dialog').classList.remove('hidden');$('operation-message').textContent='Wiedergabe wird sicher beendet …';$('operation-message').focus();
- cancelGlobalSearchPreparation();endSearchWork('error');cancelSearch();navRevision++;readGeneration++;episodeGeneration++;playIntent++;pendingLocal=null;reading=null;resetPaging();seriesView.reset();readBudget.purge();
+ cancelGlobalSearchPreparation();endSearchWork('cancelled');cancelSearch();navRevision++;readGeneration++;episodeGeneration++;playIntent++;pendingLocal=null;reading=null;resetPaging();seriesView.reset();readBudget.purge();
  vod.suspend();var stopStarted=Date.now();
  function failReset(code,error){resetInProgress=false;$('operation-dialog').classList.add('hidden');var uncertain=!!(error&&error.outcome==='uncertain');var message=code==='REPO_PLAYER_STOP_FAILED'?'Wiedergabe konnte nicht sicher beendet werden; der Katalog bleibt erhalten.':code==='REPO_SYNC_BUSY'?'Ein anderer Speichervorgang läuft; der Katalog wurde nicht gelöscht.':uncertain?'Ergebnis der Kataloglöschung ist unbestätigt; die Kataloganzeige bleibt bis zur Prüfung leer und Änderungen bleiben gesperrt.':code==='REPO_STORAGE_UNCERTAIN'?'Ein Speichervorgang ist noch unbestätigt; der Katalog wurde nicht gelöscht.':'Kataloglöschung fehlgeschlagen; vorhandene Daten und Einstellungen bleiben erhalten.';
   // The catalog may already be deleted: never show possibly removed rows as available.
@@ -808,7 +821,7 @@ $('reset-yes').addEventListener('click',function(){
   playback.reset();state.selected=null;
   repository.resetCatalog(function(error){
    if(error){failReset(error.code||'REPO_STORAGE_FAILED',error.code?error:null);return;}
-   clearSearchResults('error');
+   clearSearchResults('cancelled');
    window.location.reload();
   },function(phase){$('operation-message').textContent=phase==='verifying'?'Löschabschluss wird überprüft …':'Katalogdaten werden entfernt …';});
  }
@@ -830,7 +843,7 @@ $('storage-info').addEventListener('click',function(){
   clearTimeout(run.timer);storageInfoRun=null;
   if(e){storageStatus('Speicherinformationen fehlgeschlagen'+errorDetail(e)+'\n'+storageDetails());return;}
   var scope=v.complete?' (vollständig gelesen; keine garantierte Momentaufnahme)':' (unvollständig: '+(v.status==='interrupted'?'Katalog wurde währenddessen geändert':v.status==='deadline'?'Zeitlimit':'abgebrochen')+')';
-  storageStatus('Gezählte Einträge: '+v.entries+'\nGenerationen: '+v.generations+' / Gruppen: '+v.groups+'\nLogische Größe (Schätzung): '+v.bytes+' Bytes'+scope+'\n'+storageDetails());
+  storageStatus('Aktiver Katalog: '+(state.catalog?state.catalog.count:'–')+' / Gesamtbestand zu Messbeginn: '+(typeof v.totalEntries==='number'?v.totalEntries:'offen')+'\nGezählte Einträge: '+v.entries+'\nGenerationen: '+v.generations+' / Gruppen: '+v.groups+'\nLogische Größe (Schätzung): '+v.bytes+' Bytes'+scope+'\n'+storageDetails());
  });
 });
 function settingsCategory(name){var categories=$('settings').querySelectorAll('[data-settings-category]'),panels=$('settings').querySelectorAll('[data-settings-panel]');Array.prototype.forEach.call(categories,function(button){var active=button.getAttribute('data-settings-category')===name;button.classList.toggle('active',active);button.setAttribute('aria-pressed',active?'true':'false');});Array.prototype.forEach.call(panels,function(panel){panel.classList.toggle('hidden',panel.getAttribute('data-settings-panel')!==name);});}
@@ -838,19 +851,30 @@ function renderAbout(){var version='nicht verfügbar',platform='nicht verfügbar
 Array.prototype.forEach.call($('settings').querySelectorAll('[data-settings-category]'),function(button){var select=function(){settingsCategory(button.getAttribute('data-settings-category'));};button.addEventListener('focus',select);button.addEventListener('click',select);});
 function openSettings(){if(!$('settings').classList.contains('hidden'))return;remaskCredentials(true);settingsReturnFocus=focusSnapshot();if(playback)playback.suspend();renderAbout();$('app').classList.add('settings-active');$('settings').classList.remove('hidden');updatePrimaryNavigation();settingsFallback().focus();}
 function closePlayer(){if(playback&&playback.context())playback.navigate('Back');}
-function closeSettings(){if(resetInProgress)return;cancelStorageInfo();remaskCredentials(true);$('settings').classList.add('hidden');$('app').classList.remove('settings-active');updatePrimaryNavigation();var saved=settingsReturnFocus;if(vod&&vod.visible()){if(saved&&saved.element&&$('vod-controls').contains(saved.element)&&!saved.element.disabled)saved.element.focus();else $('vod-play').focus();return;}if(playback&&playback.context()){if(saved&&!saved.kind&&saved.element&&$('playback-overlay').contains(saved.element)&&!saved.element.disabled)saved.element.focus();else playback.restoreFocus(saved&&saved.key);return;}if(saved&&saved.element&&(!saved.kind||saved.element.streamxKey===saved.key)&&document.documentElement.contains(saved.element)&&!saved.element.disabled&&(saved.element.offsetWidth||saved.element.offsetHeight))saved.element.focus();else if(saved)restoreFocus(saved);else $('settings-btn').focus();}
+function closeSettings(){clearSyncApproval();if(resetInProgress)return;cancelStorageInfo();remaskCredentials(true);$('settings').classList.add('hidden');$('app').classList.remove('settings-active');updatePrimaryNavigation();var saved=settingsReturnFocus;if(vod&&vod.visible()){if(saved&&saved.element&&$('vod-controls').contains(saved.element)&&!saved.element.disabled)saved.element.focus();else $('vod-play').focus();return;}if(playback&&playback.context()){if(saved&&!saved.kind&&saved.element&&$('playback-overlay').contains(saved.element)&&!saved.element.disabled)saved.element.focus();else playback.restoreFocus(saved&&saved.key);return;}if(saved&&saved.element&&(!saved.kind||saved.element.streamxKey===saved.key)&&document.documentElement.contains(saved.element)&&!saved.element.disabled&&(saved.element.offsetWidth||saved.element.offsetHeight))saved.element.focus();else if(saved)restoreFocus(saved);else $('settings-btn').focus();}
 function refocusSettings(node){if(node&&remoteContext()==='settings'&&$('reset-dialog').classList.contains('hidden')&&document.activeElement!==node&&!(document.activeElement&&settingsUsable(document.activeElement)&&$('settings').contains(document.activeElement)))(settingsUsable(node)?node:settingsFallback()).focus();}
 // Sync/Connect never read an uncommitted draft: an edit of a field the operation reads
 // (playlist URL for Sync, any field for Connect) is interrupted, restoring its pre-edit
 // value, before values are captured. Unrelated edits stay active.
+var syncApproval=null,approvalTimer=null;
+function clearSyncApproval(){
+ if(approvalTimer!==null){clearTimeout(approvalTimer);approvalTimer=null;}
+ syncApproval=null;
+ if(repository.discardRetirement)repository.discardRetirement();
+}
+$('load-playlist').addEventListener('blur',function(){if(syncApproval)clearSyncApproval();});
 function loadPlaylist(){var refocus=interruptCredentialEdit('playlist-url');startPlaylist();refocusSettings(refocus);}
 function startPlaylist(){
  if(resetInProgress||startupBusy||syncRun||xtreamBusy){status('Ein Ladevorgang läuft bereits.');return;}
  if(recoveryRefused())return;
  var url=$('playlist-url').value.trim();if(!url){status('Bitte eine Playlist-URL eingeben.');return;}
  flushSelection();
- var owner={url:url,cancelled:false,job:null};cancelStorageInfo();syncRun=owner;syncControls(true);status('Synchronisierung wird vorbereitet…');
- owner.job=repository.sync({sourceUrl:url,load:function(done){
+ var owner={url:url,cancelled:false,job:null,approval:syncApproval};
+ syncApproval=null;
+ if(approvalTimer!==null){clearTimeout(approvalTimer);approvalTimer=null;}
+ cancelStorageInfo();syncRun=owner;syncControls(true);status('Synchronisierung wird vorbereitet…');
+ var approval=owner.approval;
+ owner.job=repository.sync({sourceUrl:url,approval:approval,load:function(done){
   var downloadMeasure=metrics.begin('playlist.request');metrics.end(downloadMeasure,'ok',{requests:1});
   fetch(url).then(function(r){if(owner!==syncRun||owner.cancelled)return;if(!r.ok)throw new Error('DOWNLOAD_FAILED');return r.text();}).then(function(text){if(owner===syncRun&&!owner.cancelled)done(null,text);}).catch(function(){if(owner===syncRun&&!owner.cancelled)done({code:'REPO_DOWNLOAD_FAILED'});});
  },onProgress:function(p){if(owner===syncRun)progress(p);},prepare:function(preview,ready){
@@ -866,6 +890,16 @@ function startPlaylist(){
   }attempt();
  }},function(e,result){
   if(syncRun!==owner)return;syncRun=null;syncControls(false);
+  if(e&&e.code==='REPO_RETIRE_CONFIRM'&&result&&result.approval){
+   if($('settings').classList.contains('hidden')||remoteContext()!=='settings'||!settingsUsable($('load-playlist'))){
+    clearSyncApproval();status('Abgleich pausiert. In Einstellungen erneut starten.');return;
+   }
+   $('load-playlist').focus();
+   syncApproval=result.approval;
+   approvalTimer=setTimeout(function(){clearSyncApproval();},60000);
+   status('Ältere Sicherung entfernen und synchronisieren? Aktueller Katalog bleibt. Innerhalb 60 s erneut OK drücken. Fokuswechsel bricht ab.');
+   return;
+  }
   if(e){if(e.outcome==='uncertain')recoveryKind='sync';if(integrityProblem(e))invalidateActiveCatalog(e);else failure(e);maintenance();return;}
   adoptCatalog(result.catalog,url,result.prepared,'Synchronisiert: '+result.catalog.count+' Einträge.'+(result.warning?' Katalog gespeichert; Einstellungsspiegel oder Speicherpflege bitte später prüfen.':''));
   maintenance();
@@ -876,7 +910,7 @@ function startPlaylist(){
 // navigation, selection and focus against the newly active catalog.
 function adoptCatalog(catalog,url,prepared,message){
   closeMovieDetail(false);
-  clearSearchResults('error');seriesView.reset();seriesParents=[];
+  clearSearchResults('cancelled');seriesView.reset();seriesParents=[];
   blockedCatalogId=null;
   afterExplicitReset=false;
   state.activeUrl=url;state.catalog=catalog;state.entries=[];sessionEntries=null;sessionRows=[];sessionIndex=null;sessionType=null;resetPaging();state.local=true;readGeneration+=1;
@@ -1059,7 +1093,7 @@ window.addEventListener('resize',function(){if(!localSnapshot)return;if(libraryH
 function leaveEpisodes(){if(state.local&&state.view==='series'&&seriesView.depth()){var parent=seriesParents.pop();resetPaging(true);seriesView.detach();seriesView.back();navRevision++;pageBackward=false;pageAfter=parent?parent.after:-1;groupAfter=parent?parent.groupAfter:-1;pendingFocus={kind:'item',last:false,key:parent&&parent.focus.key};renderLocal(false,function(){if(!seriesView.depth())scheduleGlobalSearchPreparation(0);});return;}resetPaging();navRevision+=1;state.episodeList=null;sessionEntries=null;restoreEpisode=episodeReturn;episodeReturn=null;pageBackward=false;render();}
 $('series-back').addEventListener('click',leaveEpisodes);
 function failureText(f){return f?f.code+(f.nativeName?' / '+f.nativeName:'')+(f.subphase?' / '+f.subphase:'')+(f.store?' / '+f.store:'')+(f.elapsedMs!==null&&f.elapsedMs!==undefined?' / '+f.elapsedMs+' ms':'')+(f.outcome?' / '+f.outcome:''):'–';}
-function storageSummary(){var d=repository.getStorageDiagnostics?repository.getStorageDiagnostics():null;return d?'Speicher: '+d.phase+' / '+d.code+' / Fehlerphase: '+(d.failurePhase||'–')+' / Fehler: '+failureText(d.failure)+' / Bereinigungsfehler: '+failureText(d.cleanupFailure)+' / Lease-Freigabe: '+(d.leaseReleased===null||d.leaseReleased===undefined?'–':d.leaseReleased?'ok':'fehlgeschlagen '+failureText(d.releaseFailure))+' / entfernte Generationen: '+d.removedGenerations+' / entfernte Datensaetze: '+d.removedRecords+' / Bereinigung offen: '+d.cleanupIncomplete+(d.uncertainTransactions?' / unbestätigte Transaktionen: '+d.uncertainTransactions:'')+'\nNative Quote / physische Belegung / Flash / RAM: unbekannt / unbekannt / unbekannt / unbekannt':'Speicherdiagnose: unbekannt';}
+function storageSummary(){var d=repository.getStorageDiagnostics?repository.getStorageDiagnostics():null;return d?(d.lastSync?'Letzter Abgleich: '+d.lastSync.code+' / '+failureText(d.lastSync.failure)+' / Bereinigung: '+failureText(d.lastSync.cleanupFailure)+' / entfernt: '+d.lastSync.removedRecords+'\n':'')+'Speicher: '+d.phase+' / '+d.code+' / Schreibblock: '+d.nextWriteBatch+' / Fehlerphase: '+(d.failurePhase||'–')+' / Fehler: '+failureText(d.failure)+' / Bereinigungsfehler: '+failureText(d.cleanupFailure)+' / Lease-Freigabe: '+(d.leaseReleased===null||d.leaseReleased===undefined?'–':d.leaseReleased?'ok':'fehlgeschlagen '+failureText(d.releaseFailure))+' / entfernte Generationen: '+d.removedGenerations+' / entfernte Datensaetze: '+d.removedRecords+' / Bereinigung offen: '+d.cleanupIncomplete+(d.lastRemoval?' / Letzte Bereinigung: '+d.lastRemoval.rows+' Datensätze in '+d.lastRemoval.batches+' Blöcken, '+d.lastRemoval.ms+' ms':'')+(d.uncertainTransactions?' / unbestätigte Transaktionen: '+d.uncertainTransactions:'')+'\nNative Quote / physische Belegung / Flash / RAM: unbekannt / unbekannt / unbekannt / unbekannt':'Speicherdiagnose: unbekannt';}
 function renderMetrics(){var p=playback.stats(),media=player.getInfo();$('metrics-panel').textContent=window.StreamXMetrics.describe(metrics.snapshot(),logos.stats(),{nodes:document.querySelectorAll('*').length,rows:itemList.stats().nodes+p.items.nodes,groups:groupList.stats().nodes+p.groups.nodes})+'\n'+window.StreamXBoot.describe()+'\nAVPlay: '+media.state+' / '+(media.code||'OK')+' / Lauf '+media.run+' / Versuch '+(media.attempt+1)+'\nPrepare / erster Fortschritt (ms, kein Bildnachweis): '+media.prepareMs+' / '+media.firstProgressMs+'\nPosition / Dauer (ms, null=unbekannt): '+media.positionMs+' / '+media.durationMs+'\nVideo / Audio: '+media.videoCodec+' / '+media.audioCodec+' / '+media.width+' x '+media.height+'\nNative Operation offen: '+media.busy+' / neueste Auswahl wartet: '+media.pending+'\n'+storageSummary();}
 $('metrics-btn').addEventListener('click',function(){$('metrics-panel').classList.toggle('hidden');if(!$('metrics-panel').classList.contains('hidden')){renderMetrics();$('metrics-panel').focus();}});
 $('search').addEventListener('input',function(){lastUserActivity=Date.now();});
@@ -1071,7 +1105,7 @@ function cancelPageIntent(){
  setListHint('Pfeile: navigieren / OK: auswählen');
 }
 function finishPaging(focus){
- var intent=pendingFocus;paging=null;pageError=null;pageBackward=false;groupsBackward=false;
+ var intent=pendingFocus;if(paging&&paging.kind==='group'&&!paging.cancelled)explicitGroupPage=true;paging=null;pageError=null;pageBackward=false;groupsBackward=false;
  if(editingField&&editingField===document.activeElement||!$('operation-dialog').classList.contains('hidden')||!$('playback-error').classList.contains('hidden')||!$('settings').classList.contains('hidden')||playback&&playback.context()){pendingFocus=null;restoreFocus(focus);return;}
  if(!intent){restoreFocus(focus);return;}
  var list=intent.kind==='group'?groupList:itemList,delta=intent.last?-1:1,button=pagerFor(intent.kind,delta);
@@ -1132,7 +1166,7 @@ function moveFocus(direction){
   if(direction==='ArrowUp'||direction==='ArrowDown'){var delta=direction==='ArrowUp'?-1:1,list=kind==='group'?groupList:itemList;if(viewLoading&&paging&&kind===paging.kind){if(paging.cancelled||delta!==paging.delta){cancelPageIntent();list.move(delta);}return;}if(list.move(delta)){warmPage(kind,delta);return;}
    var pager=pagerFor(kind,delta);if(!pager.disabled)navigatePage(kind,delta,true);else if(delta<0)(activeScreen==='search'&&kind==='item'?$('search-scope-'+state.view):(document.querySelector('.nav-btn.active')||$('settings-btn'))).focus();return;}
   if(paging)pendingFocus=null;
-  if(direction==='ArrowLeft'){if(kind==='item'){if(activeScreen!=='search')groupList.focus(groupList.stats().index);}else {var gs=groupList.stats(),gp=pagerFor('group',pageError&&pageError.kind==='group'?pageError.delta:gs.index===0?-1:1);if((pageError&&pageError.kind==='group'||gs.index===0||gs.index===gs.records-1)&&!gp.disabled)gp.focus();else (document.querySelector('.nav-btn.active')||$('settings-btn')).focus();}return;}
+  if(direction==='ArrowLeft'){if(kind==='item'){if(activeScreen!=='search')groupList.focus(groupList.stats().index);}else {var gs=groupList.stats(),gp=pagerFor('group',pageError&&pageError.kind==='group'?pageError.delta:gs.index===0?-1:1);if((pageError&&pageError.kind==='group'||explicitGroupPage&&(gs.index===0||gs.index===gs.records-1))&&!gp.disabled)gp.focus();else {var sections=document.querySelectorAll('.nav-btn');for(var i=0;i<sections.length;i++)if(sections[i].getAttribute('data-view')===state.view){sections[i].focus();break;}}}return;}
   if(direction==='ArrowRight'){if(kind==='group'){if(!itemList.focus(itemList.stats().index))searchTarget.focus();return;}var stats=itemList.stats(),fallback=pagerFor(kind,pageError&&pageError.kind===kind?pageError.delta:stats.index===0?-1:1);
    if((pageError&&pageError.kind===kind||stats.index===stats.records-1||stats.index===0)&&!fallback.disabled)fallback.focus();else if(activeScreen!=='search')searchTarget.focus();return;}
  }
@@ -1250,8 +1284,8 @@ remote=window.StreamXRemote.create({doc:document,metrics:metrics,onInput:functio
   if(context==='vod-fullscreen'&&key!=='Back'){vod.navigate(key);return;}
   if(playback.context()){playback.navigate(key);return;}
   if(key==='Back'){if(context==='input'){var input=document.activeElement;if(input&&input.streamxFinish)input.streamxFinish(false);else itemList.focus(0);return;}if(activeScreen==='search'&&state.local&&state.view==='series'&&seriesView.depth()){leaveEpisodes();return;}if(activeScreen==='search'){leaveSearch();return;}if(state.episodeList||state.local&&state.view==='series'&&seriesView.depth()){leaveEpisodes();return;}if(player.valid())playback.returnTo();return;}
-  if(document.activeElement===$('return-playback')){if(key==='ArrowDown')itemList.focus(itemList.stats().index);else if(key==='ArrowRight')$('settings-btn').focus();else document.querySelectorAll('.nav-btn')[2].focus();return;}
-  if(document.activeElement===$('settings-btn')&&key==='ArrowLeft'&&player.valid()){$('return-playback').focus();return;}
+  if(document.activeElement===$('return-playback')){if(key==='ArrowDown')itemList.focus(itemList.stats().index);else if(key==='ArrowLeft')$('settings-btn').focus();return;}
+  if(document.activeElement===$('settings-btn')&&key==='ArrowRight'&&player.valid()){$('return-playback').focus();return;}
   moveFocus(key);
  },
  media:function(name,context){if(context==='settings'||context==='performance'||context==='storage-status'||context==='input'||context==='error-dialog'||context==='resume-dialog')return false;if(name==='ColorF0Red'||name==='ColorF1Green'||name==='ColorF2Yellow'){vod.hide();if(playback.context())playback.exit();navigateToArea(name==='ColorF0Red'?'live':name==='ColorF1Green'?'movies':'series');}else if(name==='ColorF3Blue')openSettings();else if(player.entry()&&player.entry().type!=='live'){if(!playback.context()&&name!=='MediaStop'){if(name==='MediaPause'){player.pause();return true;}return false;}return vod.media(name);}else return playback.media(name);return true;}
