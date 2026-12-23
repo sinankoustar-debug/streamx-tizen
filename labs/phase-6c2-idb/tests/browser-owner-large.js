@@ -153,6 +153,7 @@
     metricsBefore = doc().getElementById('owner-metrics').textContent;
     return load();
   }).then(function () {
+    click('owner-metrics-refresh');
     return wait(function () {
       return doc().getElementById('owner-metrics').textContent === metricsBefore;
     }, 'measurement reload');

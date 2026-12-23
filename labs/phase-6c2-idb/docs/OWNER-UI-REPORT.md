@@ -1,5 +1,73 @@
 # Separates Owner-UI-Experiment – Hostbericht 2026-12-22
 
+## Nachtrag 2026-12-23: Schutz der Zielmetadaten
+
+Reservierung, jeder Löschbatch, Abschluss sowie Übernahme/Freigabe einer
+unterbrochenen Bereinigung prüfen Zielmetadaten und Zustand in der jeweiligen
+Kontroll-/Katalogtransaktion. Fehlende, ungültige oder geänderte Metadaten bei
+verbliebenen Datensätzen stoppen ohne neue Revision oder Löschung. Die
+Metadatenzahl ist an Prüfpunkt, privaten Proof und Reservierung gebunden.
+Ein atomar mit dem letzten Löschbatch gesetzter Marker erlaubt den tatsächlich
+leeren Zielstore bei Abschluss oder Recovery. Ältere Prüfpunktdatensätze ohne
+die neue Anzahl erfordern einen neuen expliziten Prüfpunkt; ältere unklare
+Cleanup-Zwischenstände ohne diese Evidenz bleiben gesperrt. Ein unvollständig
+geschriebener Kandidat ohne gültige Metadaten kann nicht bereinigt werden.
+Keine automatische Reparatur, Migration oder Löschung.
+
+Der native Chromium-Komponententest manipuliert synthetische Zielmetadaten
+vor dem ersten und zwischen zwei Batches (fehlend, andere Generation,
+ungültig und andere Anzahl). Er vergleicht dabei den vollständigen aktiven und
+inaktiven Store sowie den Kontrollstore vor/nach den abgewiesenen Versuchen.
+Auch die Reservierung, Abschluss und Recovery/Freigabe lehnen beschädigte
+Ziele ab; der leere Zustand nach letztem Commit und der normale Abschluss
+werden separat geprüft. Der UI-Test meldet fehlende Zielmetadaten als Fehler,
+nicht als Erfolg.
+
+Hostlauf mit echter Chromium-IndexedDB über die Labor-UI, ohne
+Prozessneustart und ohne direkte Cleanup-API-Aufrufe des Tests:
+
+| Schritt | Größe / Ergebnis | Hostdauer |
+|---|---|---:|
+| Ausgangsbestand A | 1 Fixture | – |
+| B vorbereiten und voll geprüft publizieren | 50.000 Fixtures | 11.314 ms |
+| Prüfpunkt 1 | gespeichert | 26 ms |
+| Inaktives Ausgangs-A nach separatem OK bereinigen | 1 Fixture, 1 Batch | 3.312 ms |
+| A vorbereiten und voll geprüft publizieren | 50.000 Fixtures | 9.892 ms |
+| Prüfpunkt 2 | gespeichert | 26 ms |
+| Inaktives B nach frischer aktiver Vollprüfung und separatem OK bereinigen | 50.000 Fixtures, 1.000 Batches | 28.585 ms |
+| B erneut vorbereiten und voll geprüft publizieren | 50.000 Fixtures | 9.166 ms |
+
+Alle drei Kandidaten durchliefen die Kandidatenprüfung; der vollständige
+aktive A-Store wurde vor/nach der großen Bereinigung bytegleich verglichen.
+Nach Reload und explizitem „Owner-Messläufe lesen“ waren die gespeicherten
+Messwerte unverändert. Keine Aktion erreichte das 15-Minuten-Limit. Diese
+einzelnen Hostzeiten sind keine TV-Messwerte und keine Leistungsfreigabe;
+andere Browserprüfungen liefen teilweise parallel.
+
+Ausgeführte Prüfungen (Node 24.22.1, Chromium, synthetisch):
+
+- `node --expose-internals --test labs/phase-6c2-idb/tests/*.test.js`: **120/120 PASS**.
+- `find tests -type f -name '*.test.js' ! -name 'release-package.test.js' -print0 | xargs -0 node --expose-internals --test --test-concurrency=1`:
+  **803/803 PASS**, historische Referenz `370c03b7ff53053d9ec2b7fea79923726c36b881`
+  zuvor abgerufen.
+- `node --expose-internals --test tests/release-package.test.js labs/phase-6c1-idb-ab/tests/*.test.js`:
+  **46/46 PASS**.
+- `node labs/phase-6c2-idb/tests/run-browser.js browser.html browser-empty.html browser-cancel.html browser-revision.html browser-ui-metrics.html browser-owner.html browser-owner-cancel.html browser-owner-ui.html browser-owner-lab-cleanup.html`:
+  **9/9 PASS**, Remote-Enter PASS; `node labs/phase-6c2-idb/tests/run-browser.js browser-owner-large.html`:
+  **PASS**, Ablauf und Zeiten oben. Der erste große Diagnoseversuch benötigte
+  noch einen manuellen Refresh; obige Werte stammen aus der wiederholten,
+  vollständig automatisierten Fassung.
+- `node labs/phase-6c2-idb/tests/run-owner-process-restart.js`:
+  **PASS**, 7+14 Assertions, zwei Chromium-Prozesse.
+- `node --expose-internals labs/phase-6c2-idb/tests/validate.js`,
+  `node --expose-internals scripts/check-es5.js`,
+  `node scripts/prepare-release.js --check`, `node scripts/validate-offline.js`
+  und `python3 scripts/validate-project.py`: **PASS**.
+
+Keine Installation, Signierung oder TV-Aktion. Tizen 4.0, physischer
+Stromausfall, native Quota und echter TV-Neustart bleiben ungeprüft.
+Rollbackpunkt: `d016294`.
+
 ## Nachtrag 2026-12-23: Bestätigte Laborbereinigung ohne Neustartnachweis
 
 PR-Kommentar 7985796871 erlaubt diese Ausnahme ausschließlich für das
