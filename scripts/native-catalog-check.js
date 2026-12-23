@@ -80,9 +80,9 @@ async function exercise(overlapSmoke,benchmarkSizes,benchmarkRepetitions){
     const fixture=input('shared',size).text,urls=['https://streamx-test.invalid/a','https://streamx-test.invalid/b','https://streamx-test.invalid/c'];
     const syncCallsMs=[];
     for(let i=0;i<2;i+=1){let start=performance.now();await call('sync',{sourceUrl:urls[i],text:fixture});syncCallsMs.push(Number((performance.now()-start).toFixed(3)));}
-    let approval;
+    let approval,confirmationStart=performance.now(),confirmationMs=null;
     try{await call('sync',{sourceUrl:urls[2],text:fixture});}
-    catch(error){if(error.message!=='REPO_RETIRE_CONFIRM'||!error.response||!error.response.approval)throw error;approval=error.response.approval;}
+    catch(error){if(error.message!=='REPO_RETIRE_CONFIRM'||!error.response||!error.response.approval)throw error;approval=error.response.approval;confirmationMs=Number((performance.now()-confirmationStart).toFixed(3));}
     metrics.clear();
     const sameStoreRead={writerIdAtIssue:null,writerStillOpenAtResult:null,activeWriterCountAtIssue:null,activeWriterCountAtResult:null,latencyMs:null,scope:['catalogEntries']};
     let readDuringSyncPromise=Promise.resolve();
@@ -126,7 +126,7 @@ async function exercise(overlapSmoke,benchmarkSizes,benchmarkRepetitions){
     });
     const overlapResult=await StreamXCatalogOverlap.run(probeDb,size);
     results.push({adapter:'chromium',size:size,repeat:repeat,fixtureBytes:new TextEncoder().encode(fixture).length,
-     syncMs:syncMs,syncCallsMs:syncCallsMs,phaseSummary:phaseSummary,activeValidationMs:activeValidationMs,
+     syncMs:syncMs,syncCallsMs:syncCallsMs,confirmationMs:confirmationMs,phaseSummary:phaseSummary,activeValidationMs:activeValidationMs,
      groupsReadMs:groupsReadMs,firstPageReadMs:firstPageReadMs,firstPageRecords:page.items.length,firstUsableViewMs:null,inputLatencyMs:null,
      readDuringSyncLatencyMs:sameStoreRead.latencyMs,sameStoreRead:{issuedWhileWriterOpen:sameStoreRead.activeWriterCountAtIssue>0,
       resultWhileAnyWriterOpen:sameStoreRead.activeWriterCountAtResult>0,writerIdAtIssue:sameStoreRead.writerIdAtIssue,
