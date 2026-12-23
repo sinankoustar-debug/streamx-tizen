@@ -18,6 +18,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - run: node scripts/catalog-overlap-model-smoke.js
+      - run: node scripts/native-catalog-check.js --overlap-smoke
       - run: node scripts/native-catalog-check.js
       - run: node scripts/verify-streamx-transfer.js
       - name: Regress transaction observation and late native outcomes
@@ -62,6 +64,10 @@ jobs:
           node --check scripts/benchmark-series-progressive.js
           node --check scripts/validate-offline.js
           node --check scripts/benchmark-repository.js
+          node --check scripts/catalog-overlap-model-smoke.js
+          node --check scripts/catalog-overlap-harness.js
+          node --check scripts/synthetic-playlist-fixture.js
+          node --check scripts/native-catalog-check.js
           node --check scripts/benchmark-playlist.js
           node --check scripts/check-es5.js
           node --check scripts/html-fixtures.js

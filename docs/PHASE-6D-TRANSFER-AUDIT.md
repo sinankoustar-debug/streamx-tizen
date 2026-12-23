@@ -169,9 +169,10 @@ P2 = spätere Erweiterung. Kein Eintrag ist eine Implementierungsfreigabe.
   das 6C.2-TV-Protokoll ist eine Planung. Eine übersprungene oder nicht
   belegte TV-Abnahme bleibt **offen**, nicht bestanden.
 
-## 6D.1b.1 – Zwischenstand Phasenzuordnung
+## 6D.1b.1 – Modell-/Chromium-Smoke
 
-Aufbauend auf `df394cc3f40400684652ce8fcc67d7b7fce70f8b` erfassen die
+Aufbauend auf Phaseninstrumentierung in `1f17b5ee6ef99ffbc6df499010616131a24a34cd`
+(6D.1a-Basis `df394cc3f40400684652ce8fcc67d7b7fce70f8b`) erfassen die
 begrenzten, nicht persistenten Metriken `sync.append` vom Aufruf bis zum
 Repository-Callback, `sync.candidate` vom Aufruf bis zum Callback der
 versiegelten Kandidatenprüfung und `sync.recheck` vom Beginn des Scans bis
@@ -184,20 +185,55 @@ Phase und die interne IndexedDB-Warteschlangenzeit sind unbekannt. Die
 Erfassung verwendet keine offenen Mess-Handles und enthält keine URLs oder
 Katalogidentitäten.
 
-Gezielt reproduzierbar ab Repository-Wurzel:
-`node --test tests/streamx-transfer.test.js tests/storage-134.test.js tests/phase2-c.test.js`
-und `node --expose-internals scripts/check-es5.js`. Die Tests prüfen unter
-anderem erfolgreiche Phasen, Append-Quota, veränderten Kandidaten beim
-Publish-Recheck und Erhalt des aktiven Katalogs. Die bestehende CI-Auswahl
-führt diese Tests bereits aus.
-Der lokale Zwischenstand bestand 79/79 dieser gezielten Tests sowie die
-ES5-, Offline-, Manifest- und Release-Allowlist-Prüfungen.
+Beide Smoke-Pfade erzeugen den 2.000-Eintrag-M3U aus
+`scripts/synthetic-playlist-fixture.js`; der bestehende Generator und der
+2k-Chromium-Smoke verwenden dieselbe Funktion. Modell und Chromium messen die
+drei Sync-Phasen, prüfen die Metrik-Privatsphäre und führen denselben
+2.000-Request-Probeablauf mit disjunkten `writer`-/`reader`-Stores aus.
+Ereignisse unterscheiden Request-Ausgabe, Result-Callback und
+Transaktions-`complete`:
 
-**Noch offen:** gemeinsame identische Fixtures für Modell und Chromium,
-ein Nachweis überlappender Schreib- und Leseanforderungen und der
-angeforderte 2k-Smoke-Test. Die vorhandenen unabhängigen Modell- und
-Chromium-Tests beweisen keinen solchen Vergleich. Dieser Teilstand ist
-keine 6D.1b-Auswertung, kein Benchmark und keine TV-Evidenz.
+| Adapter | Read-Request ausgegeben, Writer noch offen | Read-Result Callback, Writer noch offen | Interpretation |
+| --- | --- | --- | --- |
+| IDB-Modell | ja | nein; Writer-`complete` zuerst | Das Modell reiht Transaktionen global ein; keine Ausführungsoverlap-Evidenz. |
+| Native Chromium | ja | ja; Read-Result vor Writer-`complete` | Beobachtetes Resultat während offener, disjunkter Schreibtransaktion auf diesem Host. Keine Aussage über dieselbe Store-Scope, interne Queuezeit oder TV-IDB. |
+
+Beobachtete Reihenfolge im deterministischen Lauf:
+
+- Modell: `write.request-issued` → `write.first-result-delivered` →
+  `read.request-issued` → `write.transaction.complete` →
+  `read.result-delivered` → `read.transaction.complete`.
+- Chromium: `write.request-issued` → `write.first-result-delivered` →
+  `read.request-issued` → `read.result-delivered` (2/2.000 Writes) →
+  `read.transaction.complete` (3/2.000 Writes) →
+  `write.transaction.complete` (2.000/2.000 Writes).
+
+Reproduzierbar vom Repository-Root (Node 22 für CI, installierter Chrome):
+`node scripts/catalog-overlap-model-smoke.js`
+und `node scripts/native-catalog-check.js --overlap-smoke`.
+Der vorhandene native 50k-Sicherheitslauf bleibt separat:
+`node scripts/native-catalog-check.js`. CI führt Modell- und 2k-Chromium-Smoke
+im `native-catalog`-Job aus. Diese Smoke-Läufe sind keine wiederholten
+Benchmarks und liefern keine Median-/p95-Rangfolge.
+
+Lokaler Durchlauf auf diesen Skriptänderungen: Modell-2k PASS; Chromium-2k
+PASS mit Read-Result bei 2/2.000 Schreibrequests und Reader-`complete` bei
+3/2.000; bestehender nativer 3×50k-Sicherheitsablauf PASS (erster und
+zweiter Katalog, Abbruch, bestätigte Löschung in 200 Blöcken, Reopen,
+Vollprüfung, Suche und Größenbericht). Der 3×50k-Ablauf bleibt Host-Chrome,
+nicht TV-Evidenz. Neue-SHA-CI ist nach Commit gesondert zu prüfen.
+
+Der Befund belegt nur, dass Chromium bei separaten Store-Scopes in diesem
+Smoke ein Read-Result ausgeben konnte, bevor der Writer terminal wurde. Eine
+Ausgabe bedeutet nicht, dass die Engine den exakten internen Ausführungsstart
+oder Queuezeit offengelegt hat. Das IDB-Modell kann tatsächliche gleichzeitige
+Transaktionsausführung nicht nachweisen. Append- und Recheck-Produktprüfungen
+bleiben intakt; es gibt keine Schema- oder Produktionsänderung.
+
+Offen bleiben 2k/10k/50k-Wiederholungen, vollständige Benchmarks, aktive
+Produktlese-/Eingabelatenz unter Sync-Last, genaue native Terminaldauer pro
+Sync-Phase und Tizen-/TV-Evidenz. Die interne IDB-Queuezeit bleibt unbekannt;
+dies ist kein vollständiger Abschluss von 6D.1b und keine Release-Freigabe.
 
 ## Vorgeschlagene nächste Schritte – jeweils separat beauftragen
 

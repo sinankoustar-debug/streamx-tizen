@@ -2,20 +2,49 @@
 // Synthetic native IndexedDB test. No production origin or provider requests.
 const http=require('node:http'), fs=require('node:fs'),path=require('node:path');
 const {spawn}=require('node:child_process'),os=require('node:os');
-async function exercise(){
+async function exercise(overlapSmoke){
  const out=document.querySelector('pre');
  function check(value,label){if(!value)throw Error(label);out.textContent+='PASS '+label+'\n';}
  const name='synthetic-'+crypto.randomUUID();
  const isolated={open:(db,v)=>indexedDB.open(name,v)};
- const open=()=>StreamXRepository.create({indexedDB:isolated,atomicRecheck:true,confirmRetirement:true});
+ const metrics=StreamXMetrics.create();
+ const open=()=>StreamXRepository.create({indexedDB:isolated,atomicRecheck:true,confirmRetirement:true,metrics});
  let repo=open();
  const call=(method,...args)=>new Promise((resolve,reject)=>repo[method](...args,(e,r)=>e?reject(Object.assign(new Error(e.code),{response:r})):resolve(r)));
- function input(n){
-  const lines=['#EXTM3U'];
-  for(let i=0;i<50000;i++)lines.push('#EXTINF:-1 tvg-id="s'+i+'" group-title="Live DE '+Math.floor(i/500)+'",Kanal '+i,'https://media.invalid/'+n+'/'+i+'.m3u8');
-  return {sourceUrl:'https://synthetic.invalid/'+n,text:lines.join('\n')+'\n'};
+ function input(n,count){
+  if(!count){
+   const lines=['#EXTM3U'];
+   for(let i=0;i<50000;i++)lines.push('#EXTINF:-1 tvg-id="s'+i+'" group-title="Live DE '+Math.floor(i/500)+'",Kanal '+i,'https://media.invalid/'+n+'/'+i+'.m3u8');
+   return {sourceUrl:'https://synthetic.invalid/'+n,text:lines.join('\n')+'\n'};
+  }
+  return {sourceUrl:'https://streamx-test.invalid/native-'+n,text:StreamXSyntheticPlaylist.makePlaylist(count)};
  }
+ let probeDb,probeName=name+'-overlap';
  try{
+  if(overlapSmoke){
+   const fixture=input('smoke',2000),a=await call('sync',fixture);
+   check(a.catalog.count===2000,'shared fixture first 2000');
+   const totals=metrics.snapshot().totals;
+   ['sync.append','sync.candidate','sync.recheck'].forEach(phase=>check(totals[phase]&&totals[phase].runs>0,phase+' observed'));
+   check(!JSON.stringify(metrics.snapshot()).includes('streamx-test.invalid'),'metrics contain no synthetic source URL');
+   probeDb=await new Promise((resolve,reject)=>{
+    const request=indexedDB.open(probeName,1);
+    request.onupgradeneeded=()=>{request.result.createObjectStore('writer',{keyPath:'id'});request.result.createObjectStore('reader',{keyPath:'id'});};
+    request.onerror=()=>reject(Error('OVERLAP_PROBE_OPEN_FAILED'));
+    request.onsuccess=()=>resolve(request.result);
+   });
+   await new Promise((resolve,reject)=>{
+    const tx=probeDb.transaction(['reader'],'readwrite');
+    tx.oncomplete=resolve;tx.onabort=tx.onerror=()=>reject(Error('OVERLAP_PROBE_SEED_FAILED'));
+    tx.objectStore('reader').put({id:'seed',value:'synthetic'});
+   });
+   const result=await StreamXCatalogOverlap.run(probeDb,2000);
+   check(result.writerRequestsCompleted===2000,'overlap writer completed 2000 requests');
+   check(result.readerValue==='synthetic','overlap read result observed');
+   check(result.readIssuedWhileWriterOpen,'read request issued before writer terminal event');
+   check(result.readResultWhileWriterOpen,'read result delivered before writer terminal event');
+   out.textContent+='OVERLAP '+JSON.stringify(result)+'\nDONE';
+  }else{
   const a=await call('sync',input(1));
   check(a.catalog.count===50000,'first 50000');
   let job;
@@ -36,12 +65,15 @@ async function exercise(){
   const info=await call('storageInfo');
   check(info.totalEntries===100000,'active and fallback record count');
   out.textContent+='DONE';
+  }
  }catch(e){out.textContent+='FAIL '+String(e.message).slice(0,100);}
- finally{repo.close();indexedDB.deleteDatabase(name);}
+ finally{repo.close();if(probeDb)probeDb.close();indexedDB.deleteDatabase(probeName);indexedDB.deleteDatabase(name);}
  if(location.search==='?ci')await fetch('/result',{method:'POST',body:out.textContent});
 }
 const scripts=['m3u-parser','catalog','idb-store','catalog-repository'].map(n=>fs.readFileSync(path.join(__dirname,'../js/'+n+'.js'),'utf8'));
-const html='<!doctype html><meta charset="utf-8"><title>StreamX IndexedDB</title><pre>Native IndexedDB\n</pre><script>'+scripts.join('\n;\n')+'\n;('+exercise.toString()+')()</script>';
+const support=[fs.readFileSync(path.join(__dirname,'synthetic-playlist-fixture.js'),'utf8'),fs.readFileSync(path.join(__dirname,'catalog-overlap-harness.js'),'utf8'),fs.readFileSync(path.join(__dirname,'../js/performance-metrics.js'),'utf8')];
+const overlapSmoke=process.argv.includes('--overlap-smoke');
+const html='<!doctype html><meta charset="utf-8"><title>StreamX IndexedDB</title><pre>Native IndexedDB\n</pre><script>'+support.concat(scripts).join('\n;\n')+'\n;('+exercise.toString()+')('+overlapSmoke+')</script>';
 const local=process.argv.includes('--serve');
 let chrome,profile,timer;
 function stop(code){
