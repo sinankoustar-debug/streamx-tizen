@@ -28,7 +28,7 @@ async function exercise(){
   const c=await call('sync',next),d=repo.getStorageDiagnostics().lastRemoval;
   check(d&&d.rows===50000&&d.batches===200,'50000 removed in 200 blocks');
   out.textContent+='Cleanup ms '+d.ms+'\n';
-  repo.close();repo=open();
+  repo.close();repo=open();await call('init');
   check((await call('startup')).catalog.catalogId===c.catalog.catalogId,'reopen');
   check((await call('getActive')).catalog.count===50000,'full audit');
   const page=await call('query',{type:'live',search:'kanal 999',limit:10,scanLimit:1000});
