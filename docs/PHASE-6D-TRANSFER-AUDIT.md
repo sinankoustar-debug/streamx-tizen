@@ -362,3 +362,131 @@ Ein Browserstart ohne nutzbare Sandbox ist ein Fehler, kein Skip. Der lokale
 Agent-Container hatte keine nutzbare Chromium-Sandbox; die CI-Ausführung ist
 deshalb separat zu beurteilen. Keine Messreihe, kein Nachweis echter TV- oder
 AVPlay-Funktion und keine Freigabe; 10k/50k folgen erst nach grünem Smoke.
+
+## Phase 6D – abschließender Status und Übergabevorschlag
+
+**Statusbericht, kein Abschluss aller offenen Untersuchungen und keine
+Freigabe.** Beurteilte Produktquelle: `21a703791e06142d69e56bb0fef5ac6f106a5e68`.
+Die ursprüngliche Vergleichsbasis dieses Audits oben ist weiterhin `011a235`;
+die nachfolgenden Phasen und dieser Status ändern diese historischen Bezüge
+nicht. [CI 51451335960](https://github.com/sinankoustar-debug/streamx-tizen/actions/runs/51451335960),
+Versuch 2, besteht auf `21a7037` alle drei Jobs `static-validation`,
+`native-catalog` und `catalog-phase-benchmark`. Das Log des nativen Jobs
+bestätigt ausdrücklich den 2k-App-Smoke mit IndexedDB und AVPlay-Stub. Dieser
+CI-Lauf prüft nicht den späteren reinen Statusbericht.
+
+### Nachgewiesen und nicht nachgewiesen
+
+- Die [6D.1b.2-Messung](PHASE-6D.1B2-BENCHMARK.md) und ihre
+  [Rohdaten](PHASE-6D.1B2-BENCHMARK-RAW.json) enthalten 18 erfolgreiche
+  synthetische Hostläufe, je drei pro 2k/10k/50k und Adapter, Quellstand
+  `d8501351cb4971fb813739040dab3f5d92b4f7c8`. Im nativen Chromium-Repositorytest
+  bei 50k betrugen Median/p95 für Sync 27.164/27.376 ms, Append
+  19.710/19.843 ms, Cleanup 4.249/4.402 ms und Kandidatenprüfung
+  1.432/1.463 ms. Bei `n=3` ist p95 das Maximum; die Werte sind keine
+  TV-Messung. Die Resultatlieferung der aktiven Abfrage überlappte in Chromium
+  einen *anderen* Writer, nicht den ursprünglichen auslösenden Writer.
+- Die App-UI ist im 2k-Smoke mit nativem Chromium-IDB, Fokuswechsel und
+  AVPlay-Stub funktional geprüft, **nicht** auf Latenz oder echte Wiedergabe.
+  6D.3b ist auf Betreiberentscheidung zurückgestellt: erste bedienbare
+  Chromium-App-Ansicht, Eingabe- und Fokuslatenzen insbesondere während Sync,
+  Gruppen-/Suchnavigation und Wiedergabeerhalt während Schreiben sind nicht
+  als wiederholte App-UI-Messreihe nachgewiesen. Interne IDB-Queuezeit bleibt
+  unbekannt; es wird keine aus End-to-End-Zeiten abgeleitet.
+- 6D.2a: ein transaktionsübergreifender Duplikatcache wurde mangels
+  Gleichwertigkeitsnachweis bei Fremdänderung und unsicherem Commit verworfen.
+  Ein transaktionslokaler Cache wurde wegen unbekannter realer Duplikatrate und
+  eindeutiger Benchmarkidentitäten nicht priorisiert. 6D.2b: begrenzte
+  Schlüssel-/Bereichslöschung ist bereits vorhanden; ein zusätzlicher sicherer
+  und sinnvoller Cleanup-Prototyp wurde nicht nachgewiesen. 6D.2c:
+  Bulk-/Cursor-Lesezeit und Validierungskosten wurden nicht getrennt gemessen;
+  die Untersuchung ist zurückgestellt. Keine dieser Entscheidungen beweist,
+  dass der jeweilige Pfad auf dem TV optimal ist.
+- Auf 1.4.2 meldete der Betreiber `REPO_QUOTA` beim Append nach angezeigten
+  1.300 Einträgen; der alte Katalog war nach Neustart wieder benutzbar.
+  Dies ist kein bekannter Quota-Grenzwert und keine erfolgreiche 1.4.3-
+  Synchronisierung. Physische Quota/Platz für zwei Generationen,
+  Prozessneustart- und Crashbeständigkeit, Dauer des zusätzlichen Publish-
+  Rechecks, Fokus/Remote, Such- und Serienlatenz sowie natives AVPlay auf
+  GQ55Q8FNG bleiben für den Kandidaten offen. Logische Größen sind keine
+  native Speicherbelegung oder Flash-Freigabe.
+- **Freigabe gesperrt.** Gesonderte Bestätigung vor Entfernung der älteren
+  Sicherung bleibt erforderlich; deren Entfernung erfolgt vor dem Download und
+  kann bei anschließendem Fehler die Sicherung kosten. Ein zweites OK beweist
+  keinen Prozessneustart. Kein Labor-Merge, kein automatischer Reset/Retry oder
+  automatischen Synchronisierung; keine Prüfungen, Fencing oder atomaren Recheck entfernen.
+  Physische Prüfung, Signierung, Installation, Merge und Release erfordern
+  gesonderte Entscheidung. Vor Installation ist der unveränderte Basisbranch
+  `chore/phase-6a-tv-acceptance-1.4.2` der Quell-Rückweg, kein Backup der
+  Gerätedaten.
+
+### F01–F11: Abgleich mit Regressionen
+
+Die frühere Aussage oben, 10k/50k folgten nach dem Smoke, ist durch die
+Entscheidung zur Zurückstellung von 6D.3b ersetzt.
+
+Die folgenden Belege betreffen Hostmodelle bzw. ausdrücklich genannte
+Chromium-Stubs; sie ersetzen nicht die ausstehende 1.4.3-TV-Abnahme.
+Ausgangsbefunde stehen in der [1.4.2-TV-Abnahme](STREAMX-1.4.2-TV-ACCEPTANCE.md#offene-befunde-und-prüfaufträge).
+
+| Befund | Vorhandener Beleg | Weiter offen |
+| --- | --- | --- |
+| F01 Gruppen → aktiver Bereich nach Restore | [`streamx-transfer.test.js`](../tests/streamx-transfer.test.js) „left from a restored group“, Live/Filme/Serien | Kaltstart und Remote am TV. |
+| F02 Headerreihenfolge mit Playback | Derselbe Test „both horizontal directions follow header order with playback“; [`check-player-settings.js`](../scripts/check-player-settings.js) nutzt Chromium und Stub | Beide Richtungen und Fokus auf dem TV. |
+| F03 sporadischer Prepare-Fehler | [`avplay.test.js`](../tests/avplay.test.js) „live unknown prepare retries once, a new selection cancels retry“ | Echter AVPlay-Fehler, Senderwechsel und erneuter Versuch am TV. |
+| F04 Gesamtzahl gegenüber Teilschätzung | [`storage-134.test.js`](../tests/storage-134.test.js) `R7` und Unterbrechung; [`app.js`](../app.js) `storageStatus` zeigt Gesamt- und Teilzahl getrennt | Die App misst keine native Quote/physische Belegung; Darstellung am TV prüfen. |
+| F05 Startup-Konsistenzprofil | [`series-startup.test.js`](../tests/series-startup.test.js) Startup/Audit-Metriken; [`phase2f-performance.test.js`](../tests/phase2f-performance.test.js) Validierung/Fallback | Tatsächliche erste Chromium-App-Ansicht und neuer TV-Kalt-/Warmstart nicht gemessen. |
+| F06 Suchabschluss großer Kataloge | [`streamx-transfer.test.js`](../tests/streamx-transfer.test.js) Sparse-Suche Bulk/Cursor; [`navigation-paging.test.js`](../tests/navigation-paging.test.js) Yield und Abbruch | Keine nachgewiesene neue Abschlusslatenz oder Verbesserung am TV. |
+| F07 Sucherfolg, Abbruch, Fehler unterscheiden | [`phase3b-live-search.test.js`](../tests/phase3b-live-search.test.js) Partial/Complete, Fehler und späte Antworten; [`performance-metrics.js`](../js/performance-metrics.js) getrennte Outcomes und Lauf-ID | Wiederholte UI-/TV-Laufzeiten je Suchlauf nicht nachgewiesen. |
+| F08 erste Serienliste versus Index | [`series-startup.test.js`](../tests/series-startup.test.js) Seriennavigation und Indexabbruch; [`performance-metrics.js`](../js/performance-metrics.js) getrennte `series.index`, `series.first`, `series.dom` | Chromium-App-/TV-Latenzen bleiben offen; Metrikbezeichner allein beweisen keine Beschleunigung. |
+| F09 Fokus versus aktiver Bereich | [`phase3a-design.test.js`](../tests/phase3a-design.test.js) getrennte Stile; [`check-player-settings.js`](../scripts/check-player-settings.js) sichtbarer Fokus im Hostbrowser | Visuelle Unterscheidbarkeit am TV erneut prüfen. |
+| F10 Syncfehler neben Pflegebericht erhalten | [`streamx-transfer.test.js`](../tests/streamx-transfer.test.js) „quota stops, maintenance preserves the failure“ einschließlich Pflegefehler | Anzeige und erneute Diagnose auf dem TV prüfen. |
+| F11 Quota und sicherer Katalogwechsel | [`streamx-transfer.test.js`](../tests/streamx-transfer.test.js) Quota/50er-Folgeversuch, Marker, Bestätigung und Recheck; [`storage-134.test.js`](../tests/storage-134.test.js) konkurrierende Lease und späte Commits; nativer 3×50k-Sicherheitsablauf in CI | Keine echte TV-Quota, erfolgreicher Gerätewechsel, Prozess-Crash- oder Stromausfallnachweis; Freigabe bleibt blockiert. |
+
+### Phase 7: priorisierte Vorschläge zur Prüfung, kein Auftrag
+
+Im durchsuchten Repository ist keine eigene Phase-7-Roadmap vorhanden. Die
+[offenen Issues](https://github.com/sinankoustar-debug/streamx-tizen/issues)
+enthalten u. a. #26, #28–#30, #77, #79, #81 und #83, aber keinen ausdrücklich bestätigten
+Phase-7-Funktionsplan. Issue-Status allein belegt nicht, dass zugehörige
+Arbeiten fehlen: etwa verweist #64 auf bereits gemergten PR #72. Der Betreiber
+muss Umfang, tatsächlichen Integrationsstand, Zielbranch und Priorität vor
+einem Folgeauftrag bestätigen. Die folgenden Aufgaben bauen auf vorhandenen
+Bedarfen auf, sind keine neuen zugesagten Features und erlauben keinen
+Eingriff in die Release-Sperren:
+
+1. **P0 – funktionale Ausgangslage und sichere Abnahmeplanung** (angelehnt an
+   [#26](https://github.com/sinankoustar-debug/streamx-tizen/issues/26),
+   [#77](https://github.com/sinankoustar-debug/streamx-tizen/issues/77)):
+   vorhandene Funktionen und offene TV-Befunde gegen den gewählten Kandidaten
+   abgleichen. **Akzeptanz:** je Befund Quelle, Host-/TV-Status, fehlende
+   Evidenz und datenerhaltender Prüfablauf dokumentiert; fehlgeschlagene oder
+   übersprungene TV-Fälle bleiben offen. **Abhängigkeit:** Betreiberprüfung
+   dieses Plans und gesonderte Autorisierung jeder Geräteaktion.
+2. **P1 – Navigation, Fokus und Suche** (angelehnt an
+   [#28](https://github.com/sinankoustar-debug/streamx-tizen/issues/28)):
+   erst reproduzierbare verbleibende Symptome priorisieren, keine bestehende
+   Umsetzung als fehlend unterstellen. **Akzeptanz:** Restore und
+   Hin-/Rücknavigation für alle Bereiche, Suchmarker, Abbruch/späte Antworten,
+   49/50/51 und 99/100/101 mit synthetischen Daten und Fokusregressionen;
+   TV-Ergebnis separat. **Abhängigkeit:** P0 und konkrete Freigabe.
+3. **P2 – Wiedergabe und Fortsetzen** (angelehnt an
+   [#29](https://github.com/sinankoustar-debug/streamx-tizen/issues/29)):
+   ausschließlich belegte Lücken aus Sitzung, Retry und Resume bearbeiten.
+   **Akzeptanz:** ein AVPlay-Owner, verzögerte Prepare-/Seek-Antworten,
+   Quellenwechsel und Pause-/Resume-Absicht durch gezielte Regressionen;
+   kein Retune beim bloßen Navigieren; TV-Test gesondert. **Abhängigkeit:**
+   P0, unabhängige Resume-History erhalten.
+4. **P3 – Serien-/Leseerlebnis** (angelehnt an
+   [#30](https://github.com/sinankoustar-debug/streamx-tizen/issues/30)):
+   nur nach erneuter Bedarfsmessung ein bounded progressives Ergebnis erwägen.
+   **Akzeptanz:** korrekte Reihenfolge und Vollständigkeitsanzeige,
+   Generation-Fencing, Abbruch, Fehler, Fokus/Restore sowie Sparse- und
+   Grenzfalltests; erste Seite und vollständigen Index getrennt messen.
+   **Abhängigkeit:** P0, geprüfter Plan und ausdrücklich genehmigter
+   Messauftrag; 6D.3b bleibt bis dahin zurückgestellt.
+
+Alle Vorschläge sind dependency-frei und müssen ES5/Tizen 4.0, Identität,
+Katalog/Quelle/Einstellungen/Resume und die bestehenden Integritätsprüfungen
+erhalten. Keine EPG-Erweiterung, kein Schema-/Privilegwechsel und keine
+Implementierung vor Planprüfung.
