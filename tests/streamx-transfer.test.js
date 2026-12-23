@@ -148,13 +148,70 @@ test('1.4.3 quota stops, maintenance preserves the failure, next explicit sync u
  await assert.rejects(invoke(repo,'sync',{sourceUrl:url(2),text:make(1600)}),{code:'REPO_QUOTA'});
  db.onRequest=null;
  await invoke(repo,'cleanup');
+ db.onRequest=r=>r.store==='appState'&&r.method==='put'&&r.key==='syncLease'?'QuotaExceededError':null;
+ await assert.rejects(invoke(repo,'cleanup'),{code:'REPO_QUOTA'});
+ db.onRequest=null;
  const d=repo.getStorageDiagnostics();
- assert.equal(d.lastSync.code,'REPO_QUOTA');assert.equal(d.nextWriteBatch,50);
+ assert.equal(d.lastSync.code,'REPO_QUOTA');assert.equal(d.lastSync.failure.phase,'staging');assert.equal(d.lastSync.failure.subphase,'append');assert.equal(d.nextWriteBatch,50);
  assert.equal((await invoke(repo,'getActive')).catalog.catalogId,first.catalog.catalogId);
  const counts=[0];
  await invoke(repo,'sync',{sourceUrl:url(2),text:make(1600),onProgress:p=>{if(p.phase==='staging')counts.push(p.entries);}});
  assert.equal(counts.at(-1),1600);assert(counts.slice(1).every((n,i)=>n-counts[i]<=50));
  assert.equal(repo.getStorageDiagnostics().nextWriteBatch,250);
+});
+test('confirmation received before expiry remains valid when active validation crosses the deadline',async t=>{
+ let clock=1000;const db=model({rangeKeys:true});
+ const repo=Repository.create({indexedDB:db,keyRange:db.keyRange,confirmRetirement:true,atomicRecheck:true,now:()=>clock});
+ t.after(()=>repo.close());
+ const sync=(n,approval)=>invoke(repo,'sync',{sourceUrl:url(n),text:make(12),approval});
+ await sync(1);await sync(2);
+ let approval;
+ await assert.rejects(sync(3),e=>{approval=e.response&&e.response.approval;return e.code==='REPO_RETIRE_CONFIRM'&&!!approval;});
+ clock=61000;
+ let advanced=false;
+ db.onRequest=request=>{
+  if(!advanced&&request.store==='catalogMeta'&&request.method==='get'&&Array.isArray(request.key)&&request.key[0]==='catalog'){
+   advanced=true;clock=61001;
+  }
+  return null;
+ };
+ await sync(3,approval);
+ assert(advanced);
+ assert.equal(db.inspect(NAME,'appState').find(s=>s.key==='active').activePlaylistUrl,url(3));
+});
+test('expired confirmation is rejected before deleting the rollback',async t=>{
+ let clock=1000;const db=model({rangeKeys:true});
+ const repo=Repository.create({indexedDB:db,keyRange:db.keyRange,confirmRetirement:true,atomicRecheck:true,now:()=>clock});
+ t.after(()=>repo.close());
+ const sync=(n,approval)=>invoke(repo,'sync',{sourceUrl:url(n),text:make(12),approval});
+ await sync(1);await sync(2);
+ let approval;
+ await assert.rejects(sync(3),e=>{approval=e.response&&e.response.approval;return e.code==='REPO_RETIRE_CONFIRM'&&!!approval;});
+ clock=61001;
+ await assert.rejects(sync(3,approval),e=>e.code==='REPO_RETIRE_CONFIRM'&&!!e.response.approval);
+ const state=db.inspect(NAME,'appState').find(s=>s.key==='active');
+ assert.equal(state.previousCatalogId,db.inspect(NAME,'catalogMeta').find(m=>m.catalogId!==state.catalogId).catalogId);
+});
+test('interrupted approved retirement resumes from its persisted marker without changing active source',async t=>{
+ const h=await setup(t),approval=await h.ask();
+ h.db.onRequest=request=>request.store==='catalogEntries'&&request.method==='delete'?'QuotaExceededError':null;
+ await assert.rejects(h.sync(3,approval),{code:'REPO_QUOTA'});
+ h.db.onRequest=null;
+ const detached=h.active();
+ assert.equal(detached.catalogId,h.second);
+ assert.equal(detached.previousCatalogId,null);
+ assert.equal(detached.activePlaylistUrl,url(2));
+ assert.equal(h.db.inspect(NAME,'appState').find(s=>s.key==='pendingRetirement').catalogId,h.first);
+ assert.equal(h.rows(h.first).length,501);
+ h.repo.close();
+ const restarted=Repository.create({indexedDB:h.db,keyRange:h.db.keyRange,confirmRetirement:true,atomicRecheck:true});
+ t.after(()=>restarted.close());
+ await invoke(restarted,'cleanup');
+ assert.equal(h.db.inspect(NAME,'appState').some(s=>s.key==='pendingRetirement'),false);
+ assert.equal(h.rows(h.first).length,0);
+ assert.equal(h.active().catalogId,h.second);
+ assert.equal(h.active().activePlaylistUrl,url(2));
+ assert.equal(h.rows(h.second).length,12);
 });
 test('1.4.3 left from a restored group targets the active area',async t=>{
  const db=model({bulk:true}),store=new Map();

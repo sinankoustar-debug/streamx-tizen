@@ -179,7 +179,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
         if (owner.step === 'append' && original.code === 'REPO_QUOTA') smallWrites = true;
         storageReport.cleanupFailure = detail(cleanupError && step(cleanupError, 'failed-stage-cleanup'), phase);
         storageReport.cleanupIncomplete = !!cleanupError || !!owner.cleanupIncomplete;
-        if (original.code !== 'REPO_RETIRE_CONFIRM') lastSync = storageReport;
+        if (owner.syncOwner) lastSync = storageReport;
         if (original.code === 'REPO_RETIRE_CONFIRM' && retirement && storageReport.leaseReleased &&
             original.outcome !== 'uncertain') owner.callback(original,{approval:retirement.ticket});
         else owner.callback(original);
@@ -647,7 +647,48 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
     // receives a source URL or a serialised marker. A retry revalidates active.
     var retirement = null;
     var lastRemoval = null;
+    function clearPendingRetirement(owner, pending, callback) {
+      run(owner,['appState'],'readwrite',function (api) {
+        api.request(api.store('appState').get('pendingRetirement'),function (current) {
+          if (!current || current.catalogId !== pending.catalogId || current.marker !== pending.marker)
+            throw err('REPO_CLEANUP_CHANGED');
+          api.store('appState').delete('pendingRetirement');
+        });
+      },callback);
+    }
+    function resumeRetirement(owner, callback) {
+      var pending = null, metadata = null;
+      run(owner,['appState','catalogMeta'],'readonly',function (api) {
+        api.request(api.store('appState').get('pendingRetirement'),function (record) {
+          if (!record) return;
+          if (record.key !== 'pendingRetirement' || !string(record.catalogId) || typeof record.marker !== 'string')
+            throw err('REPO_CLEANUP_CHANGED');
+          pending = record;
+          api.request(api.store('catalogMeta').get(metaKey(record.catalogId)),function (m) { metadata = m; });
+        });
+      },function (readError) {
+        if (readError) { callback(readError); return; }
+        if (!pending) { callback(null); return; }
+        if (!metadata) { clearPendingRetirement(owner,pending,callback); return; }
+        try {
+          if (JSON.stringify(metadata) !== pending.marker) throw err('REPO_CLEANUP_CHANGED');
+          validMeta(metadata,pending.catalogId,false);
+          if (metadata.status !== 'complete') throw err('REPO_CLEANUP_CHANGED');
+        } catch (validationError) { callback(validationError); return; }
+        owner.retired = {id:pending.catalogId,marker:pending.marker};
+        removeGeneration(owner,pending.catalogId,false,function (removeError) {
+          if (removeError) callback(removeError);
+          else clearPendingRetirement(owner,pending,callback);
+        },{rows:0,started:now(),batches:0,marker:pending.marker});
+      });
+    }
     function retirePrevious(owner, pair, callback) {
+      resumeRetirement(owner,function (pendingError) {
+        if (pendingError) { callback(pendingError); return; }
+        retirePreviousReady(owner,pair,callback);
+      });
+    }
+    function retirePreviousReady(owner, pair, callback) {
       if (!pair || !string(pair.state.previousCatalogId)) { callback(null); return; }
       // Manual-sync preflight only: the current active catalog was just fully
       // validated. Atomically detach the obsolete rollback pair before deleting
@@ -663,7 +704,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
             var fingerprint = JSON.stringify(old);
             if (options.confirmRetirement) {
               var previous = owner.approval;
-              if (!previous || previous.expires < now() ||
+              if (!previous ||
                   !sameState(previous.state,s) || previous.marker !== fingerprint ||
                   previous.current !== JSON.stringify(m) || previous.url !== owner.sourceUrl) {
                 retirement = {state:s, marker:fingerprint, current:JSON.stringify(m),
@@ -674,6 +715,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
             owner.retired = {id:id, marker:fingerprint};
             s.previousCatalogId = null; s.revision += 1;
             owner.preflight = s;
+            api.store('appState').put({key:'pendingRetirement',catalogId:id,marker:fingerprint});
             api.store('appState').put(s);
           });
         }); });
@@ -906,13 +948,13 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
     function sync(input, callback) {
       input = input || {};
       var owner = { token: 'sx-'+now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-'+(++serial), timer: null,
-        sourceUrl: typeof input.sourceUrl === 'string' ? input.sourceUrl.trim() : input.sourceUrl, callback: callback, onProgress: input.onProgress, done: false, finishing: false, published: false };
+        sourceUrl: typeof input.sourceUrl === 'string' ? input.sourceUrl.trim() : input.sourceUrl, callback: callback, onProgress: input.onProgress, done: false, finishing: false, published: false, syncOwner: true };
       owner.id = owner.token;
       var job = { cancel: function () { cancel(owner); }, progress: function () { return { phase: owner.progress ? owner.progress.phase : 'initializing', entries: owner.progress ? owner.progress.entries : 0 }; } };
       if (op || resetting) { callback(err('REPO_SYNC_BUSY')); owner.done = true; return job; }
       if (fenced()) { callback(err('REPO_STORAGE_UNCERTAIN')); owner.done = true; return job; }
       if (!sourceUrl(owner.sourceUrl) || (typeof input.text !== 'string' && typeof input.load !== 'function')) { callback(err('REPO_INPUT_INVALID')); owner.done = true; owner.sourceUrl = null; return job; }
-      if (retirement && retirement.ticket === input.approval) owner.approval = retirement;
+      if (retirement && retirement.ticket === input.approval && retirement.expires >= now()) owner.approval = retirement;
       retirement = null;
       auditEpoch++;if(provisional)verified=null;provisional=null;op = owner;stopInfo();
       storageReport = newReport('preflight');
@@ -1146,7 +1188,10 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
           orphans(metaPhase,id);
         });
       }
-      scan('');
+      resumeRetirement(owner,function (retirementError) {
+        if (retirementError) callback(retirementError);
+        else scan('');
+      });
     }
     function startup(callback) {
       var countSpan, span=measure('begin','catalog.consistency');
