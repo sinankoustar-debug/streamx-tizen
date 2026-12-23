@@ -1,0 +1,2775 @@
+{
+  "benchmark": "StreamX 6D.1b.2 repeated synthetic catalog workloads",
+  "sourceSha": "d8501351cb4971fb813739040dab3f5d92b4f7c8",
+  "fixture": {
+    "generator": "scripts/synthetic-playlist-fixture.js",
+    "entryCounts": [
+      2000,
+      10000,
+      50000
+    ],
+    "utf8Bytes": {
+      "2000": 501189
+    },
+    "sha256_2k": "3eb80456dd110889902b6f9ec54ce890cb9b0653ec4ff1f47e5716ba085cef24"
+  },
+  "runtime": {
+    "node": "v24.22.1",
+    "platform": "linux x64",
+    "chromium": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36"
+  },
+  "repetitionsPerAdapterSize": 3,
+  "raw": [
+    {
+      "adapter": "model",
+      "size": 2000,
+      "repeat": 1,
+      "fixtureBytes": 501189,
+      "syncMs": 203.573,
+      "syncCallsMs": [
+        158.296,
+        153.688,
+        13.369,
+        203.573
+      ],
+      "phaseSummary": {
+        "sync.append": {
+          "runs": 10,
+          "totalMs": 91,
+          "lastMs": 2,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.candidate": {
+          "runs": 1,
+          "totalMs": 18,
+          "lastMs": 18,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.recheck": {
+          "runs": 1,
+          "totalMs": 8,
+          "lastMs": 8,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.complete": {
+          "runs": 58,
+          "totalMs": 179,
+          "lastMs": 0,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.abort": null,
+        "catalog.validation": {
+          "runs": 2,
+          "totalMs": 31,
+          "lastMs": 18,
+          "errors": 0,
+          "aborted": 0
+        }
+      },
+      "activeValidationMs": 11.819,
+      "groupsReadMs": 0.468,
+      "firstPageReadMs": 0.361,
+      "firstPageRecords": 35,
+      "startupMs": 69.532,
+      "startupIndexCountMs": 5,
+      "confirmationMs": 13.369,
+      "firstUsableViewMs": 56.272,
+      "inputLatencyMs": 2.057,
+      "readDuringSyncLatencyMs": 20.669,
+      "sameStoreRead": {
+        "issuedWhileWriterOpen": true,
+        "resultWhileAnyWriterOpen": false,
+        "issuingWriterStillOpenAtResult": false
+      },
+      "cleanup": {
+        "ms": 50,
+        "rows": 2000,
+        "batches": 8
+      },
+      "overlap": {
+        "readIssuedWhileWriterOpen": true,
+        "readResultWhileWriterOpen": false,
+        "writerRequestsCompleted": 2000,
+        "readerValue": "synthetic",
+        "events": [
+          {
+            "name": "write.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 0
+          },
+          {
+            "name": "write.first-result-delivered",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "read.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "write.transaction.complete",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 2000
+          },
+          {
+            "name": "read.result-delivered",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 2000
+          },
+          {
+            "name": "read.transaction.complete",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 2000
+          }
+        ]
+      },
+      "inputDuringSyncLatencyMs": null,
+      "limitation": "Model serializes transactions; UI/input values are host-model proxies, not paint/physical remote latency."
+    },
+    {
+      "adapter": "model",
+      "size": 2000,
+      "repeat": 2,
+      "fixtureBytes": 501189,
+      "syncMs": 193.562,
+      "syncCallsMs": [
+        101.429,
+        120.415,
+        12.41,
+        193.562
+      ],
+      "phaseSummary": {
+        "sync.append": {
+          "runs": 10,
+          "totalMs": 83,
+          "lastMs": 2,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.candidate": {
+          "runs": 1,
+          "totalMs": 18,
+          "lastMs": 18,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.recheck": {
+          "runs": 1,
+          "totalMs": 9,
+          "lastMs": 9,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.complete": {
+          "runs": 58,
+          "totalMs": 165,
+          "lastMs": 0,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.abort": null,
+        "catalog.validation": {
+          "runs": 2,
+          "totalMs": 30,
+          "lastMs": 18,
+          "errors": 0,
+          "aborted": 0
+        }
+      },
+      "activeValidationMs": 11.448,
+      "groupsReadMs": 0.381,
+      "firstPageReadMs": 0.329,
+      "firstPageRecords": 35,
+      "startupMs": 42.552,
+      "startupIndexCountMs": 5,
+      "confirmationMs": 12.41,
+      "firstUsableViewMs": 26.299,
+      "inputLatencyMs": 1.033,
+      "readDuringSyncLatencyMs": 9.818,
+      "sameStoreRead": {
+        "issuedWhileWriterOpen": true,
+        "resultWhileAnyWriterOpen": false,
+        "issuingWriterStillOpenAtResult": false
+      },
+      "cleanup": {
+        "ms": 42,
+        "rows": 2000,
+        "batches": 8
+      },
+      "overlap": {
+        "readIssuedWhileWriterOpen": true,
+        "readResultWhileWriterOpen": false,
+        "writerRequestsCompleted": 2000,
+        "readerValue": "synthetic",
+        "events": [
+          {
+            "name": "write.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 0
+          },
+          {
+            "name": "write.first-result-delivered",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "read.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "write.transaction.complete",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 2000
+          },
+          {
+            "name": "read.result-delivered",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 2000
+          },
+          {
+            "name": "read.transaction.complete",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 2000
+          }
+        ]
+      },
+      "inputDuringSyncLatencyMs": null,
+      "limitation": "Model serializes transactions; UI/input values are host-model proxies, not paint/physical remote latency."
+    },
+    {
+      "adapter": "model",
+      "size": 2000,
+      "repeat": 3,
+      "fixtureBytes": 501189,
+      "syncMs": 179.384,
+      "syncCallsMs": [
+        100.028,
+        111.514,
+        11.646,
+        179.384
+      ],
+      "phaseSummary": {
+        "sync.append": {
+          "runs": 10,
+          "totalMs": 74,
+          "lastMs": 2,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.candidate": {
+          "runs": 1,
+          "totalMs": 21,
+          "lastMs": 21,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.recheck": {
+          "runs": 1,
+          "totalMs": 9,
+          "lastMs": 9,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.complete": {
+          "runs": 58,
+          "totalMs": 153,
+          "lastMs": 0,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.abort": null,
+        "catalog.validation": {
+          "runs": 2,
+          "totalMs": 32,
+          "lastMs": 21,
+          "errors": 0,
+          "aborted": 0
+        }
+      },
+      "activeValidationMs": 15.489,
+      "groupsReadMs": 0.368,
+      "firstPageReadMs": 0.342,
+      "firstPageRecords": 35,
+      "startupMs": 26.948,
+      "startupIndexCountMs": 4,
+      "confirmationMs": 11.646,
+      "firstUsableViewMs": 21.809,
+      "inputLatencyMs": 0.983,
+      "readDuringSyncLatencyMs": 12.327,
+      "sameStoreRead": {
+        "issuedWhileWriterOpen": true,
+        "resultWhileAnyWriterOpen": false,
+        "issuingWriterStillOpenAtResult": false
+      },
+      "cleanup": {
+        "ms": 38,
+        "rows": 2000,
+        "batches": 8
+      },
+      "overlap": {
+        "readIssuedWhileWriterOpen": true,
+        "readResultWhileWriterOpen": false,
+        "writerRequestsCompleted": 2000,
+        "readerValue": "synthetic",
+        "events": [
+          {
+            "name": "write.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 0
+          },
+          {
+            "name": "write.first-result-delivered",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "read.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "write.transaction.complete",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 2000
+          },
+          {
+            "name": "read.result-delivered",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 2000
+          },
+          {
+            "name": "read.transaction.complete",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 2000
+          }
+        ]
+      },
+      "inputDuringSyncLatencyMs": null,
+      "limitation": "Model serializes transactions; UI/input values are host-model proxies, not paint/physical remote latency."
+    },
+    {
+      "adapter": "model",
+      "size": 10000,
+      "repeat": 1,
+      "fixtureBytes": 2528136,
+      "syncMs": 937.942,
+      "syncCallsMs": [
+        495.952,
+        619.96,
+        54.856,
+        937.942
+      ],
+      "phaseSummary": {
+        "sync.append": {
+          "runs": 47,
+          "totalMs": 370,
+          "lastMs": 5,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.candidate": {
+          "runs": 1,
+          "totalMs": 68,
+          "lastMs": 68,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.recheck": {
+          "runs": 1,
+          "totalMs": 46,
+          "lastMs": 46,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.complete": {
+          "runs": 191,
+          "totalMs": 839,
+          "lastMs": 0,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.abort": null,
+        "catalog.validation": {
+          "runs": 2,
+          "totalMs": 123,
+          "lastMs": 68,
+          "errors": 0,
+          "aborted": 0
+        }
+      },
+      "activeValidationMs": 43.107,
+      "groupsReadMs": 0.404,
+      "firstPageReadMs": 0.428,
+      "firstPageRecords": 50,
+      "startupMs": 46.439,
+      "startupIndexCountMs": 21,
+      "confirmationMs": 54.856,
+      "firstUsableViewMs": 40.532,
+      "inputLatencyMs": 2.805,
+      "readDuringSyncLatencyMs": 15.97,
+      "sameStoreRead": {
+        "issuedWhileWriterOpen": true,
+        "resultWhileAnyWriterOpen": false,
+        "issuingWriterStillOpenAtResult": false
+      },
+      "cleanup": {
+        "ms": 301,
+        "rows": 10000,
+        "batches": 40
+      },
+      "overlap": {
+        "readIssuedWhileWriterOpen": true,
+        "readResultWhileWriterOpen": false,
+        "writerRequestsCompleted": 10000,
+        "readerValue": "synthetic",
+        "events": [
+          {
+            "name": "write.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 0
+          },
+          {
+            "name": "write.first-result-delivered",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "read.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "write.transaction.complete",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 10000
+          },
+          {
+            "name": "read.result-delivered",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 10000
+          },
+          {
+            "name": "read.transaction.complete",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 10000
+          }
+        ]
+      },
+      "inputDuringSyncLatencyMs": null,
+      "limitation": "Model serializes transactions; UI/input values are host-model proxies, not paint/physical remote latency."
+    },
+    {
+      "adapter": "model",
+      "size": 10000,
+      "repeat": 2,
+      "fixtureBytes": 2528136,
+      "syncMs": 940.837,
+      "syncCallsMs": [
+        500.268,
+        559.425,
+        43.728,
+        940.837
+      ],
+      "phaseSummary": {
+        "sync.append": {
+          "runs": 47,
+          "totalMs": 387,
+          "lastMs": 5,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.candidate": {
+          "runs": 1,
+          "totalMs": 73,
+          "lastMs": 73,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.recheck": {
+          "runs": 1,
+          "totalMs": 42,
+          "lastMs": 42,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.complete": {
+          "runs": 191,
+          "totalMs": 855,
+          "lastMs": 0,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.abort": null,
+        "catalog.validation": {
+          "runs": 2,
+          "totalMs": 123,
+          "lastMs": 73,
+          "errors": 0,
+          "aborted": 0
+        }
+      },
+      "activeValidationMs": 46.118,
+      "groupsReadMs": 0.359,
+      "firstPageReadMs": 0.45,
+      "firstPageRecords": 50,
+      "startupMs": 42.369,
+      "startupIndexCountMs": 17,
+      "confirmationMs": 43.728,
+      "firstUsableViewMs": 37.329,
+      "inputLatencyMs": 1.018,
+      "readDuringSyncLatencyMs": 17.508,
+      "sameStoreRead": {
+        "issuedWhileWriterOpen": true,
+        "resultWhileAnyWriterOpen": false,
+        "issuingWriterStillOpenAtResult": false
+      },
+      "cleanup": {
+        "ms": 307,
+        "rows": 10000,
+        "batches": 40
+      },
+      "overlap": {
+        "readIssuedWhileWriterOpen": true,
+        "readResultWhileWriterOpen": false,
+        "writerRequestsCompleted": 10000,
+        "readerValue": "synthetic",
+        "events": [
+          {
+            "name": "write.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 0
+          },
+          {
+            "name": "write.first-result-delivered",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "read.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "write.transaction.complete",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 10000
+          },
+          {
+            "name": "read.result-delivered",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 10000
+          },
+          {
+            "name": "read.transaction.complete",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 10000
+          }
+        ]
+      },
+      "inputDuringSyncLatencyMs": null,
+      "limitation": "Model serializes transactions; UI/input values are host-model proxies, not paint/physical remote latency."
+    },
+    {
+      "adapter": "model",
+      "size": 10000,
+      "repeat": 3,
+      "fixtureBytes": 2528136,
+      "syncMs": 871.129,
+      "syncCallsMs": [
+        467.569,
+        544.805,
+        49.021,
+        871.129
+      ],
+      "phaseSummary": {
+        "sync.append": {
+          "runs": 47,
+          "totalMs": 377,
+          "lastMs": 4,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.candidate": {
+          "runs": 1,
+          "totalMs": 67,
+          "lastMs": 67,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.recheck": {
+          "runs": 1,
+          "totalMs": 39,
+          "lastMs": 39,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.complete": {
+          "runs": 191,
+          "totalMs": 792,
+          "lastMs": 1,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.abort": null,
+        "catalog.validation": {
+          "runs": 2,
+          "totalMs": 112,
+          "lastMs": 67,
+          "errors": 0,
+          "aborted": 0
+        }
+      },
+      "activeValidationMs": 45.176,
+      "groupsReadMs": 0.398,
+      "firstPageReadMs": 0.443,
+      "firstPageRecords": 50,
+      "startupMs": 49.019,
+      "startupIndexCountMs": 21,
+      "confirmationMs": 49.021,
+      "firstUsableViewMs": 44.167,
+      "inputLatencyMs": 1.16,
+      "readDuringSyncLatencyMs": 20.477,
+      "sameStoreRead": {
+        "issuedWhileWriterOpen": true,
+        "resultWhileAnyWriterOpen": false,
+        "issuingWriterStillOpenAtResult": false
+      },
+      "cleanup": {
+        "ms": 262,
+        "rows": 10000,
+        "batches": 40
+      },
+      "overlap": {
+        "readIssuedWhileWriterOpen": true,
+        "readResultWhileWriterOpen": false,
+        "writerRequestsCompleted": 10000,
+        "readerValue": "synthetic",
+        "events": [
+          {
+            "name": "write.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 0
+          },
+          {
+            "name": "write.first-result-delivered",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "read.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "write.transaction.complete",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 10000
+          },
+          {
+            "name": "read.result-delivered",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 10000
+          },
+          {
+            "name": "read.transaction.complete",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 10000
+          }
+        ]
+      },
+      "inputDuringSyncLatencyMs": null,
+      "limitation": "Model serializes transactions; UI/input values are host-model proxies, not paint/physical remote latency."
+    },
+    {
+      "adapter": "model",
+      "size": 50000,
+      "repeat": 1,
+      "fixtureBytes": 12862794,
+      "syncMs": 7617.361,
+      "syncCallsMs": [
+        2376.9,
+        2682.44,
+        205.41,
+        7617.361
+      ],
+      "phaseSummary": {
+        "sync.append": {
+          "runs": 234,
+          "totalMs": 1882,
+          "lastMs": 2,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.candidate": {
+          "runs": 1,
+          "totalMs": 324,
+          "lastMs": 324,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.recheck": {
+          "runs": 1,
+          "totalMs": 202,
+          "lastMs": 202,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.complete": {
+          "runs": 858,
+          "totalMs": 7192,
+          "lastMs": 0,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.abort": null,
+        "catalog.validation": {
+          "runs": 2,
+          "totalMs": 532,
+          "lastMs": 324,
+          "errors": 0,
+          "aborted": 0
+        }
+      },
+      "activeValidationMs": 202.739,
+      "groupsReadMs": 0.401,
+      "firstPageReadMs": 0.46,
+      "firstPageRecords": 50,
+      "startupMs": 106.864,
+      "startupIndexCountMs": 61,
+      "confirmationMs": 205.41,
+      "firstUsableViewMs": 100.45,
+      "inputLatencyMs": 1.953,
+      "readDuringSyncLatencyMs": 38.939,
+      "sameStoreRead": {
+        "issuedWhileWriterOpen": true,
+        "resultWhileAnyWriterOpen": false,
+        "issuingWriterStillOpenAtResult": false
+      },
+      "cleanup": {
+        "ms": 4605,
+        "rows": 50000,
+        "batches": 200
+      },
+      "overlap": {
+        "readIssuedWhileWriterOpen": true,
+        "readResultWhileWriterOpen": false,
+        "writerRequestsCompleted": 50000,
+        "readerValue": "synthetic",
+        "events": [
+          {
+            "name": "write.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 0
+          },
+          {
+            "name": "write.first-result-delivered",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "read.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "write.transaction.complete",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 50000
+          },
+          {
+            "name": "read.result-delivered",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 50000
+          },
+          {
+            "name": "read.transaction.complete",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 50000
+          }
+        ]
+      },
+      "inputDuringSyncLatencyMs": null,
+      "limitation": "Model serializes transactions; UI/input values are host-model proxies, not paint/physical remote latency."
+    },
+    {
+      "adapter": "model",
+      "size": 50000,
+      "repeat": 2,
+      "fixtureBytes": 12862794,
+      "syncMs": 7485.016,
+      "syncCallsMs": [
+        2435.041,
+        2642.653,
+        207.06,
+        7485.016
+      ],
+      "phaseSummary": {
+        "sync.append": {
+          "runs": 234,
+          "totalMs": 1860,
+          "lastMs": 2,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.candidate": {
+          "runs": 1,
+          "totalMs": 325,
+          "lastMs": 325,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.recheck": {
+          "runs": 1,
+          "totalMs": 198,
+          "lastMs": 198,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.complete": {
+          "runs": 858,
+          "totalMs": 7083,
+          "lastMs": 0,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.abort": null,
+        "catalog.validation": {
+          "runs": 2,
+          "totalMs": 535,
+          "lastMs": 325,
+          "errors": 0,
+          "aborted": 0
+        }
+      },
+      "activeValidationMs": 204.287,
+      "groupsReadMs": 0.41,
+      "firstPageReadMs": 0.449,
+      "firstPageRecords": 50,
+      "startupMs": 107.927,
+      "startupIndexCountMs": 63,
+      "confirmationMs": 207.06,
+      "firstUsableViewMs": 101.578,
+      "inputLatencyMs": 2.028,
+      "readDuringSyncLatencyMs": 36.972,
+      "sameStoreRead": {
+        "issuedWhileWriterOpen": true,
+        "resultWhileAnyWriterOpen": false,
+        "issuingWriterStillOpenAtResult": false
+      },
+      "cleanup": {
+        "ms": 4507,
+        "rows": 50000,
+        "batches": 200
+      },
+      "overlap": {
+        "readIssuedWhileWriterOpen": true,
+        "readResultWhileWriterOpen": false,
+        "writerRequestsCompleted": 50000,
+        "readerValue": "synthetic",
+        "events": [
+          {
+            "name": "write.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 0
+          },
+          {
+            "name": "write.first-result-delivered",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "read.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "write.transaction.complete",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 50000
+          },
+          {
+            "name": "read.result-delivered",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 50000
+          },
+          {
+            "name": "read.transaction.complete",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 50000
+          }
+        ]
+      },
+      "inputDuringSyncLatencyMs": null,
+      "limitation": "Model serializes transactions; UI/input values are host-model proxies, not paint/physical remote latency."
+    },
+    {
+      "adapter": "model",
+      "size": 50000,
+      "repeat": 3,
+      "fixtureBytes": 12862794,
+      "syncMs": 7293.349,
+      "syncCallsMs": [
+        2385.775,
+        2653.349,
+        209.392,
+        7293.349
+      ],
+      "phaseSummary": {
+        "sync.append": {
+          "runs": 234,
+          "totalMs": 1856,
+          "lastMs": 2,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.candidate": {
+          "runs": 1,
+          "totalMs": 318,
+          "lastMs": 318,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.recheck": {
+          "runs": 1,
+          "totalMs": 200,
+          "lastMs": 200,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.complete": {
+          "runs": 858,
+          "totalMs": 6894,
+          "lastMs": 0,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.abort": null,
+        "catalog.validation": {
+          "runs": 2,
+          "totalMs": 527,
+          "lastMs": 318,
+          "errors": 0,
+          "aborted": 0
+        }
+      },
+      "activeValidationMs": 197.466,
+      "groupsReadMs": 0.381,
+      "firstPageReadMs": 0.463,
+      "firstPageRecords": 50,
+      "startupMs": 110.151,
+      "startupIndexCountMs": 62,
+      "confirmationMs": 209.392,
+      "firstUsableViewMs": 103.839,
+      "inputLatencyMs": 2.034,
+      "readDuringSyncLatencyMs": 39.869,
+      "sameStoreRead": {
+        "issuedWhileWriterOpen": true,
+        "resultWhileAnyWriterOpen": false,
+        "issuingWriterStillOpenAtResult": false
+      },
+      "cleanup": {
+        "ms": 4327,
+        "rows": 50000,
+        "batches": 200
+      },
+      "overlap": {
+        "readIssuedWhileWriterOpen": true,
+        "readResultWhileWriterOpen": false,
+        "writerRequestsCompleted": 50000,
+        "readerValue": "synthetic",
+        "events": [
+          {
+            "name": "write.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 0
+          },
+          {
+            "name": "write.first-result-delivered",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "read.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "write.transaction.complete",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 50000
+          },
+          {
+            "name": "read.result-delivered",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 50000
+          },
+          {
+            "name": "read.transaction.complete",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 50000
+          }
+        ]
+      },
+      "inputDuringSyncLatencyMs": null,
+      "limitation": "Model serializes transactions; UI/input values are host-model proxies, not paint/physical remote latency."
+    },
+    {
+      "adapter": "chromium",
+      "size": 2000,
+      "repeat": 1,
+      "fixtureBytes": 501189,
+      "syncMs": 970.7,
+      "syncCallsMs": [
+        780.8,
+        832.2
+      ],
+      "confirmationMs": 87.6,
+      "phaseSummary": {
+        "sync.append": {
+          "runs": 10,
+          "totalMs": 635,
+          "lastMs": 25,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.candidate": {
+          "runs": 1,
+          "totalMs": 85,
+          "lastMs": 85,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.recheck": {
+          "runs": 1,
+          "totalMs": 57,
+          "lastMs": 57,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.complete": {
+          "runs": 58,
+          "totalMs": 959,
+          "lastMs": 1,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.abort": null,
+        "catalog.validation": {
+          "runs": 2,
+          "totalMs": 173,
+          "lastMs": 85,
+          "errors": 0,
+          "aborted": 0
+        }
+      },
+      "activeValidationMs": 78.7,
+      "groupsReadMs": 2.2,
+      "firstPageReadMs": 1.8,
+      "firstPageRecords": 35,
+      "firstUsableViewMs": null,
+      "inputLatencyMs": null,
+      "readDuringSyncLatencyMs": 69.6,
+      "sameStoreRead": {
+        "issuedWhileWriterOpen": true,
+        "resultWhileAnyWriterOpen": true,
+        "writerIdAtIssue": 28,
+        "issuingWriterStillOpenAtResult": false,
+        "activeWriterCountAtIssue": 1,
+        "activeWriterCountAtResult": 1,
+        "scope": [
+          "catalogEntries"
+        ]
+      },
+      "cleanup": {
+        "ms": 86,
+        "rows": 2000,
+        "batches": 8
+      },
+      "overlap": {
+        "readIssuedWhileWriterOpen": true,
+        "readResultWhileWriterOpen": true,
+        "writerRequestsCompleted": 2000,
+        "readerValue": "synthetic",
+        "events": [
+          {
+            "name": "write.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 0
+          },
+          {
+            "name": "write.first-result-delivered",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "read.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "read.result-delivered",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "read.transaction.complete",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 2
+          },
+          {
+            "name": "write.transaction.complete",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 2000
+          }
+        ]
+      },
+      "inputDuringSyncLatencyMs": null,
+      "limitation": "Repo-only browser harness: UI first view and input latency are unknown; read timing is end-to-end including any unobservable IDB wait."
+    },
+    {
+      "adapter": "chromium",
+      "size": 2000,
+      "repeat": 2,
+      "fixtureBytes": 501189,
+      "syncMs": 980.2,
+      "syncCallsMs": [
+        799,
+        799.8
+      ],
+      "confirmationMs": 83.1,
+      "phaseSummary": {
+        "sync.append": {
+          "runs": 10,
+          "totalMs": 700,
+          "lastMs": 25,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.candidate": {
+          "runs": 1,
+          "totalMs": 78,
+          "lastMs": 78,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.recheck": {
+          "runs": 1,
+          "totalMs": 20,
+          "lastMs": 20,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.complete": {
+          "runs": 58,
+          "totalMs": 970,
+          "lastMs": 1,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.abort": null,
+        "catalog.validation": {
+          "runs": 2,
+          "totalMs": 157,
+          "lastMs": 78,
+          "errors": 0,
+          "aborted": 0
+        }
+      },
+      "activeValidationMs": 100.1,
+      "groupsReadMs": 2.2,
+      "firstPageReadMs": 1.7,
+      "firstPageRecords": 35,
+      "firstUsableViewMs": null,
+      "inputLatencyMs": null,
+      "readDuringSyncLatencyMs": 63.3,
+      "sameStoreRead": {
+        "issuedWhileWriterOpen": true,
+        "resultWhileAnyWriterOpen": true,
+        "writerIdAtIssue": 28,
+        "issuingWriterStillOpenAtResult": false,
+        "activeWriterCountAtIssue": 1,
+        "activeWriterCountAtResult": 1,
+        "scope": [
+          "catalogEntries"
+        ]
+      },
+      "cleanup": {
+        "ms": 84,
+        "rows": 2000,
+        "batches": 8
+      },
+      "overlap": {
+        "readIssuedWhileWriterOpen": true,
+        "readResultWhileWriterOpen": true,
+        "writerRequestsCompleted": 2000,
+        "readerValue": "synthetic",
+        "events": [
+          {
+            "name": "write.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 0
+          },
+          {
+            "name": "write.first-result-delivered",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "read.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "read.result-delivered",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "read.transaction.complete",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 2
+          },
+          {
+            "name": "write.transaction.complete",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 2000
+          }
+        ]
+      },
+      "inputDuringSyncLatencyMs": null,
+      "limitation": "Repo-only browser harness: UI first view and input latency are unknown; read timing is end-to-end including any unobservable IDB wait."
+    },
+    {
+      "adapter": "chromium",
+      "size": 2000,
+      "repeat": 3,
+      "fixtureBytes": 501189,
+      "syncMs": 912.2,
+      "syncCallsMs": [
+        798.1,
+        798.8
+      ],
+      "confirmationMs": 79.6,
+      "phaseSummary": {
+        "sync.append": {
+          "runs": 10,
+          "totalMs": 624,
+          "lastMs": 22,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.candidate": {
+          "runs": 1,
+          "totalMs": 82,
+          "lastMs": 82,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.recheck": {
+          "runs": 1,
+          "totalMs": 19,
+          "lastMs": 19,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.complete": {
+          "runs": 58,
+          "totalMs": 906,
+          "lastMs": 6,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.abort": null,
+        "catalog.validation": {
+          "runs": 2,
+          "totalMs": 162,
+          "lastMs": 82,
+          "errors": 0,
+          "aborted": 0
+        }
+      },
+      "activeValidationMs": 86,
+      "groupsReadMs": 2.2,
+      "firstPageReadMs": 1.9,
+      "firstPageRecords": 35,
+      "firstUsableViewMs": null,
+      "inputLatencyMs": null,
+      "readDuringSyncLatencyMs": 66.9,
+      "sameStoreRead": {
+        "issuedWhileWriterOpen": true,
+        "resultWhileAnyWriterOpen": true,
+        "writerIdAtIssue": 28,
+        "issuingWriterStillOpenAtResult": false,
+        "activeWriterCountAtIssue": 1,
+        "activeWriterCountAtResult": 1,
+        "scope": [
+          "catalogEntries"
+        ]
+      },
+      "cleanup": {
+        "ms": 71,
+        "rows": 2000,
+        "batches": 8
+      },
+      "overlap": {
+        "readIssuedWhileWriterOpen": true,
+        "readResultWhileWriterOpen": true,
+        "writerRequestsCompleted": 2000,
+        "readerValue": "synthetic",
+        "events": [
+          {
+            "name": "write.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 0
+          },
+          {
+            "name": "write.first-result-delivered",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "read.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "read.result-delivered",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "read.transaction.complete",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 2
+          },
+          {
+            "name": "write.transaction.complete",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 2000
+          }
+        ]
+      },
+      "inputDuringSyncLatencyMs": null,
+      "limitation": "Repo-only browser harness: UI first view and input latency are unknown; read timing is end-to-end including any unobservable IDB wait."
+    },
+    {
+      "adapter": "chromium",
+      "size": 10000,
+      "repeat": 1,
+      "fixtureBytes": 2528136,
+      "syncMs": 4580.5,
+      "syncCallsMs": [
+        3682.6,
+        3967.9
+      ],
+      "confirmationMs": 229.4,
+      "phaseSummary": {
+        "sync.append": {
+          "runs": 47,
+          "totalMs": 3582,
+          "lastMs": 54,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.candidate": {
+          "runs": 1,
+          "totalMs": 289,
+          "lastMs": 289,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.recheck": {
+          "runs": 1,
+          "totalMs": 100,
+          "lastMs": 100,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.complete": {
+          "runs": 191,
+          "totalMs": 4545,
+          "lastMs": 1,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.abort": null,
+        "catalog.validation": {
+          "runs": 2,
+          "totalMs": 505,
+          "lastMs": 289,
+          "errors": 0,
+          "aborted": 0
+        }
+      },
+      "activeValidationMs": 194.8,
+      "groupsReadMs": 2.2,
+      "firstPageReadMs": 3,
+      "firstPageRecords": 50,
+      "firstUsableViewMs": null,
+      "inputLatencyMs": null,
+      "readDuringSyncLatencyMs": 77.2,
+      "sameStoreRead": {
+        "issuedWhileWriterOpen": true,
+        "resultWhileAnyWriterOpen": true,
+        "writerIdAtIssue": 92,
+        "issuingWriterStillOpenAtResult": false,
+        "activeWriterCountAtIssue": 1,
+        "activeWriterCountAtResult": 1,
+        "scope": [
+          "catalogEntries"
+        ]
+      },
+      "cleanup": {
+        "ms": 336,
+        "rows": 10000,
+        "batches": 40
+      },
+      "overlap": {
+        "readIssuedWhileWriterOpen": true,
+        "readResultWhileWriterOpen": true,
+        "writerRequestsCompleted": 10000,
+        "readerValue": "synthetic",
+        "events": [
+          {
+            "name": "write.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 0
+          },
+          {
+            "name": "write.first-result-delivered",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "read.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "read.result-delivered",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "read.transaction.complete",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 2
+          },
+          {
+            "name": "write.transaction.complete",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 10000
+          }
+        ]
+      },
+      "inputDuringSyncLatencyMs": null,
+      "limitation": "Repo-only browser harness: UI first view and input latency are unknown; read timing is end-to-end including any unobservable IDB wait."
+    },
+    {
+      "adapter": "chromium",
+      "size": 10000,
+      "repeat": 2,
+      "fixtureBytes": 2528136,
+      "syncMs": 4409.2,
+      "syncCallsMs": [
+        4107.2,
+        4334.1
+      ],
+      "confirmationMs": 242.7,
+      "phaseSummary": {
+        "sync.append": {
+          "runs": 47,
+          "totalMs": 3396,
+          "lastMs": 48,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.candidate": {
+          "runs": 1,
+          "totalMs": 314,
+          "lastMs": 314,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.recheck": {
+          "runs": 1,
+          "totalMs": 100,
+          "lastMs": 100,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.complete": {
+          "runs": 191,
+          "totalMs": 4388,
+          "lastMs": 0,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.abort": null,
+        "catalog.validation": {
+          "runs": 2,
+          "totalMs": 535,
+          "lastMs": 314,
+          "errors": 0,
+          "aborted": 0
+        }
+      },
+      "activeValidationMs": 214,
+      "groupsReadMs": 2.2,
+      "firstPageReadMs": 2.7,
+      "firstPageRecords": 50,
+      "firstUsableViewMs": null,
+      "inputLatencyMs": null,
+      "readDuringSyncLatencyMs": 82.4,
+      "sameStoreRead": {
+        "issuedWhileWriterOpen": true,
+        "resultWhileAnyWriterOpen": true,
+        "writerIdAtIssue": 92,
+        "issuingWriterStillOpenAtResult": false,
+        "activeWriterCountAtIssue": 1,
+        "activeWriterCountAtResult": 1,
+        "scope": [
+          "catalogEntries"
+        ]
+      },
+      "cleanup": {
+        "ms": 332,
+        "rows": 10000,
+        "batches": 40
+      },
+      "overlap": {
+        "readIssuedWhileWriterOpen": true,
+        "readResultWhileWriterOpen": true,
+        "writerRequestsCompleted": 10000,
+        "readerValue": "synthetic",
+        "events": [
+          {
+            "name": "write.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 0
+          },
+          {
+            "name": "write.first-result-delivered",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "read.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "read.result-delivered",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 2
+          },
+          {
+            "name": "read.transaction.complete",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 3
+          },
+          {
+            "name": "write.transaction.complete",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 10000
+          }
+        ]
+      },
+      "inputDuringSyncLatencyMs": null,
+      "limitation": "Repo-only browser harness: UI first view and input latency are unknown; read timing is end-to-end including any unobservable IDB wait."
+    },
+    {
+      "adapter": "chromium",
+      "size": 10000,
+      "repeat": 3,
+      "fixtureBytes": 2528136,
+      "syncMs": 4484.4,
+      "syncCallsMs": [
+        3837.8,
+        4004.4
+      ],
+      "confirmationMs": 233.6,
+      "phaseSummary": {
+        "sync.append": {
+          "runs": 47,
+          "totalMs": 3516,
+          "lastMs": 237,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.candidate": {
+          "runs": 1,
+          "totalMs": 242,
+          "lastMs": 242,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.recheck": {
+          "runs": 1,
+          "totalMs": 98,
+          "lastMs": 98,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.complete": {
+          "runs": 191,
+          "totalMs": 4443,
+          "lastMs": 0,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.abort": null,
+        "catalog.validation": {
+          "runs": 2,
+          "totalMs": 465,
+          "lastMs": 242,
+          "errors": 0,
+          "aborted": 0
+        }
+      },
+      "activeValidationMs": 206.1,
+      "groupsReadMs": 2.2,
+      "firstPageReadMs": 2.9,
+      "firstPageRecords": 50,
+      "firstUsableViewMs": null,
+      "inputLatencyMs": null,
+      "readDuringSyncLatencyMs": 83.8,
+      "sameStoreRead": {
+        "issuedWhileWriterOpen": true,
+        "resultWhileAnyWriterOpen": true,
+        "writerIdAtIssue": 92,
+        "issuingWriterStillOpenAtResult": false,
+        "activeWriterCountAtIssue": 1,
+        "activeWriterCountAtResult": 1,
+        "scope": [
+          "catalogEntries"
+        ]
+      },
+      "cleanup": {
+        "ms": 343,
+        "rows": 10000,
+        "batches": 40
+      },
+      "overlap": {
+        "readIssuedWhileWriterOpen": true,
+        "readResultWhileWriterOpen": true,
+        "writerRequestsCompleted": 10000,
+        "readerValue": "synthetic",
+        "events": [
+          {
+            "name": "write.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 0
+          },
+          {
+            "name": "write.first-result-delivered",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "read.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "read.result-delivered",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 2
+          },
+          {
+            "name": "read.transaction.complete",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 3
+          },
+          {
+            "name": "write.transaction.complete",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 10000
+          }
+        ]
+      },
+      "inputDuringSyncLatencyMs": null,
+      "limitation": "Repo-only browser harness: UI first view and input latency are unknown; read timing is end-to-end including any unobservable IDB wait."
+    },
+    {
+      "adapter": "chromium",
+      "size": 50000,
+      "repeat": 1,
+      "fixtureBytes": 12862794,
+      "syncMs": 27375.6,
+      "syncCallsMs": [
+        20153.7,
+        22860.8
+      ],
+      "confirmationMs": 1023.7,
+      "phaseSummary": {
+        "sync.append": {
+          "runs": 234,
+          "totalMs": 19710,
+          "lastMs": 35,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.candidate": {
+          "runs": 1,
+          "totalMs": 1432,
+          "lastMs": 1432,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.recheck": {
+          "runs": 1,
+          "totalMs": 555,
+          "lastMs": 555,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.complete": {
+          "runs": 858,
+          "totalMs": 27202,
+          "lastMs": 0,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.abort": null,
+        "catalog.validation": {
+          "runs": 2,
+          "totalMs": 2498,
+          "lastMs": 1432,
+          "errors": 0,
+          "aborted": 0
+        }
+      },
+      "activeValidationMs": 984.2,
+      "groupsReadMs": 2.1,
+      "firstPageReadMs": 3,
+      "firstPageRecords": 50,
+      "firstUsableViewMs": null,
+      "inputLatencyMs": null,
+      "readDuringSyncLatencyMs": 82,
+      "sameStoreRead": {
+        "issuedWhileWriterOpen": true,
+        "resultWhileAnyWriterOpen": true,
+        "writerIdAtIssue": 412,
+        "issuingWriterStillOpenAtResult": false,
+        "activeWriterCountAtIssue": 1,
+        "activeWriterCountAtResult": 1,
+        "scope": [
+          "catalogEntries"
+        ]
+      },
+      "cleanup": {
+        "ms": 4402,
+        "rows": 50000,
+        "batches": 200
+      },
+      "overlap": {
+        "readIssuedWhileWriterOpen": true,
+        "readResultWhileWriterOpen": true,
+        "writerRequestsCompleted": 50000,
+        "readerValue": "synthetic",
+        "events": [
+          {
+            "name": "write.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 0
+          },
+          {
+            "name": "write.first-result-delivered",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "read.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "read.result-delivered",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "read.transaction.complete",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 2
+          },
+          {
+            "name": "write.transaction.complete",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 50000
+          }
+        ]
+      },
+      "inputDuringSyncLatencyMs": null,
+      "limitation": "Repo-only browser harness: UI first view and input latency are unknown; read timing is end-to-end including any unobservable IDB wait."
+    },
+    {
+      "adapter": "chromium",
+      "size": 50000,
+      "repeat": 2,
+      "fixtureBytes": 12862794,
+      "syncMs": 26912.5,
+      "syncCallsMs": [
+        23705.9,
+        22531.6
+      ],
+      "confirmationMs": 1034,
+      "phaseSummary": {
+        "sync.append": {
+          "runs": 234,
+          "totalMs": 19623,
+          "lastMs": 32,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.candidate": {
+          "runs": 1,
+          "totalMs": 1463,
+          "lastMs": 1463,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.recheck": {
+          "runs": 1,
+          "totalMs": 565,
+          "lastMs": 565,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.complete": {
+          "runs": 858,
+          "totalMs": 26721,
+          "lastMs": 3,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.abort": null,
+        "catalog.validation": {
+          "runs": 2,
+          "totalMs": 2527,
+          "lastMs": 1463,
+          "errors": 0,
+          "aborted": 0
+        }
+      },
+      "activeValidationMs": 994.8,
+      "groupsReadMs": 2.4,
+      "firstPageReadMs": 3.1,
+      "firstPageRecords": 50,
+      "firstUsableViewMs": null,
+      "inputLatencyMs": null,
+      "readDuringSyncLatencyMs": 83.5,
+      "sameStoreRead": {
+        "issuedWhileWriterOpen": true,
+        "resultWhileAnyWriterOpen": true,
+        "writerIdAtIssue": 412,
+        "issuingWriterStillOpenAtResult": false,
+        "activeWriterCountAtIssue": 1,
+        "activeWriterCountAtResult": 1,
+        "scope": [
+          "catalogEntries"
+        ]
+      },
+      "cleanup": {
+        "ms": 4069,
+        "rows": 50000,
+        "batches": 200
+      },
+      "overlap": {
+        "readIssuedWhileWriterOpen": true,
+        "readResultWhileWriterOpen": true,
+        "writerRequestsCompleted": 50000,
+        "readerValue": "synthetic",
+        "events": [
+          {
+            "name": "write.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 0
+          },
+          {
+            "name": "write.first-result-delivered",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "read.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "read.result-delivered",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "read.transaction.complete",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 2
+          },
+          {
+            "name": "write.transaction.complete",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 50000
+          }
+        ]
+      },
+      "inputDuringSyncLatencyMs": null,
+      "limitation": "Repo-only browser harness: UI first view and input latency are unknown; read timing is end-to-end including any unobservable IDB wait."
+    },
+    {
+      "adapter": "chromium",
+      "size": 50000,
+      "repeat": 3,
+      "fixtureBytes": 12862794,
+      "syncMs": 27164.2,
+      "syncCallsMs": [
+        26625.8,
+        22908.5
+      ],
+      "confirmationMs": 1075.1,
+      "phaseSummary": {
+        "sync.append": {
+          "runs": 234,
+          "totalMs": 19843,
+          "lastMs": 29,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.candidate": {
+          "runs": 1,
+          "totalMs": 1307,
+          "lastMs": 1307,
+          "errors": 0,
+          "aborted": 0
+        },
+        "sync.recheck": {
+          "runs": 1,
+          "totalMs": 548,
+          "lastMs": 548,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.complete": {
+          "runs": 858,
+          "totalMs": 26978,
+          "lastMs": 1,
+          "errors": 0,
+          "aborted": 0
+        },
+        "db.native.readwrite.abort": null,
+        "catalog.validation": {
+          "runs": 2,
+          "totalMs": 2383,
+          "lastMs": 1307,
+          "errors": 0,
+          "aborted": 0
+        }
+      },
+      "activeValidationMs": 1001.8,
+      "groupsReadMs": 2.1,
+      "firstPageReadMs": 2.9,
+      "firstPageRecords": 50,
+      "firstUsableViewMs": null,
+      "inputLatencyMs": null,
+      "readDuringSyncLatencyMs": 88.4,
+      "sameStoreRead": {
+        "issuedWhileWriterOpen": true,
+        "resultWhileAnyWriterOpen": true,
+        "writerIdAtIssue": 412,
+        "issuingWriterStillOpenAtResult": false,
+        "activeWriterCountAtIssue": 1,
+        "activeWriterCountAtResult": 1,
+        "scope": [
+          "catalogEntries"
+        ]
+      },
+      "cleanup": {
+        "ms": 4249,
+        "rows": 50000,
+        "batches": 200
+      },
+      "overlap": {
+        "readIssuedWhileWriterOpen": true,
+        "readResultWhileWriterOpen": true,
+        "writerRequestsCompleted": 50000,
+        "readerValue": "synthetic",
+        "events": [
+          {
+            "name": "write.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 0
+          },
+          {
+            "name": "write.first-result-delivered",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "read.request-issued",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "read.result-delivered",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 1
+          },
+          {
+            "name": "read.transaction.complete",
+            "writerTerminal": false,
+            "writerRequestsCompleted": 2
+          },
+          {
+            "name": "write.transaction.complete",
+            "writerTerminal": true,
+            "writerRequestsCompleted": 50000
+          }
+        ]
+      },
+      "inputDuringSyncLatencyMs": null,
+      "limitation": "Repo-only browser harness: UI first view and input latency are unknown; read timing is end-to-end including any unobservable IDB wait."
+    }
+  ],
+  "summary": [
+    {
+      "adapter": "model",
+      "size": 2000,
+      "repetitions": 3,
+      "timings": {
+        "startupMs": {
+          "n": 3,
+          "median": 42.552,
+          "p95": 69.532
+        },
+        "startupIndexCountMs": {
+          "n": 3,
+          "median": 5,
+          "p95": 5
+        },
+        "confirmationMs": {
+          "n": 3,
+          "median": 12.41,
+          "p95": 13.369
+        },
+        "syncMs": {
+          "n": 3,
+          "median": 193.562,
+          "p95": 203.573
+        },
+        "activeValidationMs": {
+          "n": 3,
+          "median": 11.819,
+          "p95": 15.489
+        },
+        "groupsReadMs": {
+          "n": 3,
+          "median": 0.381,
+          "p95": 0.468
+        },
+        "firstPageReadMs": {
+          "n": 3,
+          "median": 0.342,
+          "p95": 0.361
+        },
+        "cleanupMs": {
+          "n": 3,
+          "median": 42,
+          "p95": 50
+        },
+        "appendTotalMs": {
+          "n": 3,
+          "median": 83,
+          "p95": 91
+        },
+        "candidateMs": {
+          "n": 3,
+          "median": 18,
+          "p95": 21
+        },
+        "publishRecheckMs": {
+          "n": 3,
+          "median": 9,
+          "p95": 9
+        },
+        "nativeReadwriteTerminalMs": {
+          "n": 3,
+          "median": 165,
+          "p95": 179
+        },
+        "firstUsableViewMs": {
+          "n": 3,
+          "median": 26.299,
+          "p95": 56.272
+        },
+        "inputLatencyMs": {
+          "n": 3,
+          "median": 1.033,
+          "p95": 2.057
+        },
+        "inputDuringSyncLatencyMs": {
+          "n": 0,
+          "median": null,
+          "p95": null
+        },
+        "readDuringSyncLatencyMs": {
+          "n": 3,
+          "median": 12.327,
+          "p95": 20.669
+        }
+      },
+      "phaseErrors": {
+        "sync.append": 0,
+        "sync.candidate": 0,
+        "sync.recheck": 0,
+        "db.native.readwrite.complete": 0,
+        "db.native.readwrite.abort": 0
+      },
+      "cleanupRows": [
+        2000,
+        2000,
+        2000
+      ],
+      "cleanupBatches": [
+        8,
+        8,
+        8
+      ],
+      "disjointStoreReadResultBeforeWriterTerminal": {
+        "n": 3,
+        "yes": 0,
+        "no": 3
+      },
+      "sameStoreReadIssuedWhileWriterOpen": {
+        "n": 3,
+        "yes": 3
+      },
+      "sameStoreReadResultWhileAnyWriterOpen": {
+        "n": 3,
+        "yes": 0
+      },
+      "sameStoreReadResultWhileIssuingWriterStillOpen": {
+        "n": 3,
+        "yes": 0
+      }
+    },
+    {
+      "adapter": "model",
+      "size": 10000,
+      "repetitions": 3,
+      "timings": {
+        "startupMs": {
+          "n": 3,
+          "median": 46.439,
+          "p95": 49.019
+        },
+        "startupIndexCountMs": {
+          "n": 3,
+          "median": 21,
+          "p95": 21
+        },
+        "confirmationMs": {
+          "n": 3,
+          "median": 49.021,
+          "p95": 54.856
+        },
+        "syncMs": {
+          "n": 3,
+          "median": 937.942,
+          "p95": 940.837
+        },
+        "activeValidationMs": {
+          "n": 3,
+          "median": 45.176,
+          "p95": 46.118
+        },
+        "groupsReadMs": {
+          "n": 3,
+          "median": 0.398,
+          "p95": 0.404
+        },
+        "firstPageReadMs": {
+          "n": 3,
+          "median": 0.443,
+          "p95": 0.45
+        },
+        "cleanupMs": {
+          "n": 3,
+          "median": 301,
+          "p95": 307
+        },
+        "appendTotalMs": {
+          "n": 3,
+          "median": 377,
+          "p95": 387
+        },
+        "candidateMs": {
+          "n": 3,
+          "median": 68,
+          "p95": 73
+        },
+        "publishRecheckMs": {
+          "n": 3,
+          "median": 42,
+          "p95": 46
+        },
+        "nativeReadwriteTerminalMs": {
+          "n": 3,
+          "median": 839,
+          "p95": 855
+        },
+        "firstUsableViewMs": {
+          "n": 3,
+          "median": 40.532,
+          "p95": 44.167
+        },
+        "inputLatencyMs": {
+          "n": 3,
+          "median": 1.16,
+          "p95": 2.805
+        },
+        "inputDuringSyncLatencyMs": {
+          "n": 0,
+          "median": null,
+          "p95": null
+        },
+        "readDuringSyncLatencyMs": {
+          "n": 3,
+          "median": 17.508,
+          "p95": 20.477
+        }
+      },
+      "phaseErrors": {
+        "sync.append": 0,
+        "sync.candidate": 0,
+        "sync.recheck": 0,
+        "db.native.readwrite.complete": 0,
+        "db.native.readwrite.abort": 0
+      },
+      "cleanupRows": [
+        10000,
+        10000,
+        10000
+      ],
+      "cleanupBatches": [
+        40,
+        40,
+        40
+      ],
+      "disjointStoreReadResultBeforeWriterTerminal": {
+        "n": 3,
+        "yes": 0,
+        "no": 3
+      },
+      "sameStoreReadIssuedWhileWriterOpen": {
+        "n": 3,
+        "yes": 3
+      },
+      "sameStoreReadResultWhileAnyWriterOpen": {
+        "n": 3,
+        "yes": 0
+      },
+      "sameStoreReadResultWhileIssuingWriterStillOpen": {
+        "n": 3,
+        "yes": 0
+      }
+    },
+    {
+      "adapter": "model",
+      "size": 50000,
+      "repetitions": 3,
+      "timings": {
+        "startupMs": {
+          "n": 3,
+          "median": 107.927,
+          "p95": 110.151
+        },
+        "startupIndexCountMs": {
+          "n": 3,
+          "median": 62,
+          "p95": 63
+        },
+        "confirmationMs": {
+          "n": 3,
+          "median": 207.06,
+          "p95": 209.392
+        },
+        "syncMs": {
+          "n": 3,
+          "median": 7485.016,
+          "p95": 7617.361
+        },
+        "activeValidationMs": {
+          "n": 3,
+          "median": 202.739,
+          "p95": 204.287
+        },
+        "groupsReadMs": {
+          "n": 3,
+          "median": 0.401,
+          "p95": 0.41
+        },
+        "firstPageReadMs": {
+          "n": 3,
+          "median": 0.46,
+          "p95": 0.463
+        },
+        "cleanupMs": {
+          "n": 3,
+          "median": 4507,
+          "p95": 4605
+        },
+        "appendTotalMs": {
+          "n": 3,
+          "median": 1860,
+          "p95": 1882
+        },
+        "candidateMs": {
+          "n": 3,
+          "median": 324,
+          "p95": 325
+        },
+        "publishRecheckMs": {
+          "n": 3,
+          "median": 200,
+          "p95": 202
+        },
+        "nativeReadwriteTerminalMs": {
+          "n": 3,
+          "median": 7083,
+          "p95": 7192
+        },
+        "firstUsableViewMs": {
+          "n": 3,
+          "median": 101.578,
+          "p95": 103.839
+        },
+        "inputLatencyMs": {
+          "n": 3,
+          "median": 2.028,
+          "p95": 2.034
+        },
+        "inputDuringSyncLatencyMs": {
+          "n": 0,
+          "median": null,
+          "p95": null
+        },
+        "readDuringSyncLatencyMs": {
+          "n": 3,
+          "median": 38.939,
+          "p95": 39.869
+        }
+      },
+      "phaseErrors": {
+        "sync.append": 0,
+        "sync.candidate": 0,
+        "sync.recheck": 0,
+        "db.native.readwrite.complete": 0,
+        "db.native.readwrite.abort": 0
+      },
+      "cleanupRows": [
+        50000,
+        50000,
+        50000
+      ],
+      "cleanupBatches": [
+        200,
+        200,
+        200
+      ],
+      "disjointStoreReadResultBeforeWriterTerminal": {
+        "n": 3,
+        "yes": 0,
+        "no": 3
+      },
+      "sameStoreReadIssuedWhileWriterOpen": {
+        "n": 3,
+        "yes": 3
+      },
+      "sameStoreReadResultWhileAnyWriterOpen": {
+        "n": 3,
+        "yes": 0
+      },
+      "sameStoreReadResultWhileIssuingWriterStillOpen": {
+        "n": 3,
+        "yes": 0
+      }
+    },
+    {
+      "adapter": "chromium",
+      "size": 2000,
+      "repetitions": 3,
+      "timings": {
+        "startupMs": {
+          "n": 0,
+          "median": null,
+          "p95": null
+        },
+        "startupIndexCountMs": {
+          "n": 0,
+          "median": null,
+          "p95": null
+        },
+        "confirmationMs": {
+          "n": 3,
+          "median": 83.1,
+          "p95": 87.6
+        },
+        "syncMs": {
+          "n": 3,
+          "median": 970.7,
+          "p95": 980.2
+        },
+        "activeValidationMs": {
+          "n": 3,
+          "median": 86,
+          "p95": 100.1
+        },
+        "groupsReadMs": {
+          "n": 3,
+          "median": 2.2,
+          "p95": 2.2
+        },
+        "firstPageReadMs": {
+          "n": 3,
+          "median": 1.8,
+          "p95": 1.9
+        },
+        "cleanupMs": {
+          "n": 3,
+          "median": 84,
+          "p95": 86
+        },
+        "appendTotalMs": {
+          "n": 3,
+          "median": 635,
+          "p95": 700
+        },
+        "candidateMs": {
+          "n": 3,
+          "median": 82,
+          "p95": 85
+        },
+        "publishRecheckMs": {
+          "n": 3,
+          "median": 20,
+          "p95": 57
+        },
+        "nativeReadwriteTerminalMs": {
+          "n": 3,
+          "median": 959,
+          "p95": 970
+        },
+        "firstUsableViewMs": {
+          "n": 0,
+          "median": null,
+          "p95": null
+        },
+        "inputLatencyMs": {
+          "n": 0,
+          "median": null,
+          "p95": null
+        },
+        "inputDuringSyncLatencyMs": {
+          "n": 0,
+          "median": null,
+          "p95": null
+        },
+        "readDuringSyncLatencyMs": {
+          "n": 3,
+          "median": 66.9,
+          "p95": 69.6
+        }
+      },
+      "phaseErrors": {
+        "sync.append": 0,
+        "sync.candidate": 0,
+        "sync.recheck": 0,
+        "db.native.readwrite.complete": 0,
+        "db.native.readwrite.abort": 0
+      },
+      "cleanupRows": [
+        2000,
+        2000,
+        2000
+      ],
+      "cleanupBatches": [
+        8,
+        8,
+        8
+      ],
+      "disjointStoreReadResultBeforeWriterTerminal": {
+        "n": 3,
+        "yes": 3,
+        "no": 0
+      },
+      "sameStoreReadIssuedWhileWriterOpen": {
+        "n": 3,
+        "yes": 3
+      },
+      "sameStoreReadResultWhileAnyWriterOpen": {
+        "n": 3,
+        "yes": 3
+      },
+      "sameStoreReadResultWhileIssuingWriterStillOpen": {
+        "n": 3,
+        "yes": 0
+      }
+    },
+    {
+      "adapter": "chromium",
+      "size": 10000,
+      "repetitions": 3,
+      "timings": {
+        "startupMs": {
+          "n": 0,
+          "median": null,
+          "p95": null
+        },
+        "startupIndexCountMs": {
+          "n": 0,
+          "median": null,
+          "p95": null
+        },
+        "confirmationMs": {
+          "n": 3,
+          "median": 233.6,
+          "p95": 242.7
+        },
+        "syncMs": {
+          "n": 3,
+          "median": 4484.4,
+          "p95": 4580.5
+        },
+        "activeValidationMs": {
+          "n": 3,
+          "median": 206.1,
+          "p95": 214
+        },
+        "groupsReadMs": {
+          "n": 3,
+          "median": 2.2,
+          "p95": 2.2
+        },
+        "firstPageReadMs": {
+          "n": 3,
+          "median": 2.9,
+          "p95": 3
+        },
+        "cleanupMs": {
+          "n": 3,
+          "median": 336,
+          "p95": 343
+        },
+        "appendTotalMs": {
+          "n": 3,
+          "median": 3516,
+          "p95": 3582
+        },
+        "candidateMs": {
+          "n": 3,
+          "median": 289,
+          "p95": 314
+        },
+        "publishRecheckMs": {
+          "n": 3,
+          "median": 100,
+          "p95": 100
+        },
+        "nativeReadwriteTerminalMs": {
+          "n": 3,
+          "median": 4443,
+          "p95": 4545
+        },
+        "firstUsableViewMs": {
+          "n": 0,
+          "median": null,
+          "p95": null
+        },
+        "inputLatencyMs": {
+          "n": 0,
+          "median": null,
+          "p95": null
+        },
+        "inputDuringSyncLatencyMs": {
+          "n": 0,
+          "median": null,
+          "p95": null
+        },
+        "readDuringSyncLatencyMs": {
+          "n": 3,
+          "median": 82.4,
+          "p95": 83.8
+        }
+      },
+      "phaseErrors": {
+        "sync.append": 0,
+        "sync.candidate": 0,
+        "sync.recheck": 0,
+        "db.native.readwrite.complete": 0,
+        "db.native.readwrite.abort": 0
+      },
+      "cleanupRows": [
+        10000,
+        10000,
+        10000
+      ],
+      "cleanupBatches": [
+        40,
+        40,
+        40
+      ],
+      "disjointStoreReadResultBeforeWriterTerminal": {
+        "n": 3,
+        "yes": 3,
+        "no": 0
+      },
+      "sameStoreReadIssuedWhileWriterOpen": {
+        "n": 3,
+        "yes": 3
+      },
+      "sameStoreReadResultWhileAnyWriterOpen": {
+        "n": 3,
+        "yes": 3
+      },
+      "sameStoreReadResultWhileIssuingWriterStillOpen": {
+        "n": 3,
+        "yes": 0
+      }
+    },
+    {
+      "adapter": "chromium",
+      "size": 50000,
+      "repetitions": 3,
+      "timings": {
+        "startupMs": {
+          "n": 0,
+          "median": null,
+          "p95": null
+        },
+        "startupIndexCountMs": {
+          "n": 0,
+          "median": null,
+          "p95": null
+        },
+        "confirmationMs": {
+          "n": 3,
+          "median": 1034,
+          "p95": 1075.1
+        },
+        "syncMs": {
+          "n": 3,
+          "median": 27164.2,
+          "p95": 27375.6
+        },
+        "activeValidationMs": {
+          "n": 3,
+          "median": 994.8,
+          "p95": 1001.8
+        },
+        "groupsReadMs": {
+          "n": 3,
+          "median": 2.1,
+          "p95": 2.4
+        },
+        "firstPageReadMs": {
+          "n": 3,
+          "median": 3,
+          "p95": 3.1
+        },
+        "cleanupMs": {
+          "n": 3,
+          "median": 4249,
+          "p95": 4402
+        },
+        "appendTotalMs": {
+          "n": 3,
+          "median": 19710,
+          "p95": 19843
+        },
+        "candidateMs": {
+          "n": 3,
+          "median": 1432,
+          "p95": 1463
+        },
+        "publishRecheckMs": {
+          "n": 3,
+          "median": 555,
+          "p95": 565
+        },
+        "nativeReadwriteTerminalMs": {
+          "n": 3,
+          "median": 26978,
+          "p95": 27202
+        },
+        "firstUsableViewMs": {
+          "n": 0,
+          "median": null,
+          "p95": null
+        },
+        "inputLatencyMs": {
+          "n": 0,
+          "median": null,
+          "p95": null
+        },
+        "inputDuringSyncLatencyMs": {
+          "n": 0,
+          "median": null,
+          "p95": null
+        },
+        "readDuringSyncLatencyMs": {
+          "n": 3,
+          "median": 83.5,
+          "p95": 88.4
+        }
+      },
+      "phaseErrors": {
+        "sync.append": 0,
+        "sync.candidate": 0,
+        "sync.recheck": 0,
+        "db.native.readwrite.complete": 0,
+        "db.native.readwrite.abort": 0
+      },
+      "cleanupRows": [
+        50000,
+        50000,
+        50000
+      ],
+      "cleanupBatches": [
+        200,
+        200,
+        200
+      ],
+      "disjointStoreReadResultBeforeWriterTerminal": {
+        "n": 3,
+        "yes": 3,
+        "no": 0
+      },
+      "sameStoreReadIssuedWhileWriterOpen": {
+        "n": 3,
+        "yes": 3
+      },
+      "sameStoreReadResultWhileAnyWriterOpen": {
+        "n": 3,
+        "yes": 3
+      },
+      "sameStoreReadResultWhileIssuingWriterStillOpen": {
+        "n": 3,
+        "yes": 0
+      }
+    }
+  ],
+  "limits": {
+    "firstUsableView": "unknown: repository-only benchmark does not instantiate/render the app UI",
+    "inputLatency": "unknown: no UI/remote input dispatch in this benchmark",
+    "readDuringSyncLatency": "unknown: standalone read samples are after sync; disjoint-store overlap is not same-store active catalog concurrency",
+    "idbQueueTime": "unknown: not observable and not estimated",
+    "terminalPhaseAssociation": "unknown: native terminal totals are not correlated to individual sync phases"
+  }
+}

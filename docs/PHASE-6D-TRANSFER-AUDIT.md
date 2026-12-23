@@ -267,3 +267,13 @@ Wechsel unter realer Quota und die 1.4.3-TV-Abnahme sind nicht nachgewiesen:
 **Freigabe bleibt gesperrt**, ebenso Merge und Release. Quell-Rückweg vor
 Installation ist `2b42a7935a5c5261185ebe16efb7cb69e822f945`; er ist keine
 Sicherung der Gerätedaten und garantiert keinen Downgrade.
+
+## Phase 6D.1b.2 – abgeschlossene Host-Benchmarks
+
+Die damals offenen wiederholten 2k/10k/50k-Läufe wurden später mit drei
+Wiederholungen je Adapter und Größe ausgeführt. Messverfahren, Median/p95,
+Einzelmessungen, Grenzen und die P1-Empfehlung stehen im
+[Benchmarkbericht](PHASE-6D.1B2-BENCHMARK.md); die [Rohdaten](PHASE-6D.1B2-BENCHMARK-RAW.json)
+sind an den Benchmark-Quell-SHA `d8501351cb4971fb813739040dab3f5d92b4f7c8`
+gebunden. Das schließt nicht die offenen TV-, Quota-, Crash-/Neustart- oder
+AVPlay-Nachweise und ändert die **Freigabesperre** nicht.
