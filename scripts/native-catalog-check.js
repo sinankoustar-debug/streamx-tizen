@@ -60,9 +60,13 @@ server.listen(local?8955:0,'127.0.0.1',()=>{
  const url='http://127.0.0.1:'+server.address().port+'/';
  console.log(url);
  if(local)return;
- profile=fs.mkdtempSync(path.join(os.tmpdir(),'streamx-synthetic-'));
+ profile=fs.mkdtempSync(path.join(process.env.RUNNER_TEMP||os.tmpdir(),'streamx-synthetic-'));
  chrome=spawn('google-chrome',['--headless','--disable-background-networking','--no-first-run','--user-data-dir='+profile,url+'?ci'],{stdio:'ignore'});
  timer=setTimeout(()=>stop(1),600000);
  chrome.on('error',()=>stop(1));
- chrome.on('close',()=>{if(server.listening)stop(1);fs.rmSync(profile,{recursive:true,force:true,maxRetries:3});});
+ chrome.on('close',()=>{
+  if(server.listening)stop(1);
+  // GitHub cleans RUNNER_TEMP at job end after Chrome's child processes stop.
+  if(!process.env.RUNNER_TEMP)fs.rmSync(profile,{recursive:true,force:true,maxRetries:10,retryDelay:250});
+ });
 });
