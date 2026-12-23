@@ -4,6 +4,7 @@
 // Synthetic model evidence only: not native Tizen IndexedDB or crash simulation.
 const test=require('node:test'),assert=require('node:assert/strict');
 const Repo=require('../js/catalog-repository.js'),Store=require('../js/idb-store.js');
+const Metrics=require('../js/performance-metrics.js');
 const {model}=require('./helpers/idb-model.js'),{harness,until}=require('./helpers/app-model.js');
 const make=require('../scripts/generate-synthetic-playlist.js').makePlaylist;
 const NAME=Repo.DATABASE_NAME,url='https://streamx-test.invalid/storage-134';
@@ -292,6 +293,20 @@ test('adapter: missing terminal event is bounded, fences writes only, and late e
  assert.equal(first.count(),1);assert.equal(s.uncertain(),0);assert.deepEqual(s.outcomes(),{uncertain:0,lateCommits:1,lateAborts:0});
  assert(db.inspect(NAME,'appState').some(v=>v.key==='late'));
  assert.equal((await put(s,{key:'after'})).e,null);
+});
+
+test('adapter: repeated fenced writes do not exhaust bounded metrics handles',async()=>{
+ const db=model(),held=holdTerminal(db,()=>true),metrics=Metrics.create(),s=await adapter(db,{metrics});
+ const first=await put(s,{key:'late'});
+ assert.equal(first.e.outcome,'uncertain');
+ for(let i=0;i<70;i++)assert.equal((await put(s,{key:'blocked'})).e.code,'REPO_STORAGE_UNCERTAIN');
+ assert.equal(metrics.snapshot().pending,0);
+ const read=await new Promise(resolve=>s.run(['appState'],'readonly',api=>api.request(api.store('appState').get('bootstrap'),v=>api.result(v)),(e,v)=>resolve(e||v)));
+ assert.equal(read.key,'bootstrap');
+ assert.equal(metrics.snapshot().pending,0);
+ const span=metrics.begin('remote.response');assert.notEqual(span,null);metrics.end(span,'ok');
+ held.deliver();await wait(5);
+ assert.equal(s.uncertain(),0);assert.equal((await put(s,{key:'after'})).e,null);
 });
 
 test('adapter: a synchronously thrown native storage error stays the first cause after follow-up request aborts',async()=>{

@@ -131,10 +131,11 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
     }
     function run(names, mode, body, callback) {
       var tx, finished = false, reason = null, result, timer, watchdog, startEpoch = epoch, requests = 0, timedOut = false, pendingOutcome = false;
-      var began = now(), measured = measure('begin','db.transaction');
+      var began = now(), measured;
       // A readwrite transaction whose native outcome is still unknown fences all
       // further mutations. Reads continue; the native terminal event lifts it.
       if (uncertain && mode !== 'readonly') { callback(error('REPO_STORAGE_UNCERTAIN')); return { abort: function () {} }; }
+      measured = measure('begin','db.transaction');
       function abort(e) {
         if (finished) return;
         // The first failure is the cause; a later timeout/cancel only requests abort.
