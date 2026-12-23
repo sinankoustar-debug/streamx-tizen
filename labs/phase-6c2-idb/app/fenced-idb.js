@@ -145,6 +145,17 @@
     return target === 'A' || target === 'B';
   }
 
+  function validIdentifier(value) {
+    return typeof value === 'string' && /^[0-9a-f]{32}$/.test(value);
+  }
+
+  function validGenerationMetadata(metadata) {
+    return !!metadata && metadata.verified === true && metadata.fixtureVersion === 1 &&
+      typeof metadata.count === 'number' && metadata.count > 0 &&
+      metadata.count <= MAX_FIXTURE_RECORDS && Math.floor(metadata.count) === metadata.count &&
+      validIdentifier(metadata.generationId) && validIdentifier(metadata.exchangeId);
+  }
+
   function storeName(target) {
     return target === 'A' ? STORE_A : STORE_B;
   }
@@ -174,17 +185,34 @@
         !isTarget(state.active) || PHASES.indexOf(state.phase) === -1) return false;
     if (state.phase === 'idle') {
       return state.owner === null && state.target === null &&
-        typeof state.written === 'undefined';
+        typeof state.written === 'undefined' &&
+        (typeof state.activeGenerationId === 'undefined' ||
+          validIdentifier(state.activeGenerationId)) &&
+        (typeof state.activeExchangeId === 'undefined' ||
+          validIdentifier(state.activeExchangeId)) &&
+        (typeof state.inactiveGenerationId === 'undefined' ||
+          validIdentifier(state.inactiveGenerationId)) &&
+        (typeof state.inactiveExchangeId === 'undefined' ||
+          validIdentifier(state.inactiveExchangeId)) &&
+        (typeof state.targetGenerationId === 'undefined' ||
+          validIdentifier(state.targetGenerationId)) &&
+        (typeof state.targetExchangeId === 'undefined' ||
+          validIdentifier(state.targetExchangeId));
     }
     return typeof state.owner === 'string' && state.owner.length > 0 &&
       isTarget(state.target) && state.target !== state.active &&
+      (typeof state.exchangeId === 'undefined' || validIdentifier(state.exchangeId)) &&
+      (typeof state.targetGenerationId === 'undefined' ||
+        validIdentifier(state.targetGenerationId)) &&
+      (typeof state.targetExchangeId === 'undefined' ||
+        validIdentifier(state.targetExchangeId)) &&
       typeof state.written === 'number' && state.written >= 0 &&
       state.written <= MAX_FIXTURE_RECORDS && Math.floor(state.written) === state.written &&
       (state.phase !== 'verified' || state.written > 0);
   }
 
   function cloneToken(state) {
-    return {
+    var token = {
       instance: state.instance,
       revision: state.revision,
       owner: state.owner,
@@ -192,6 +220,12 @@
       target: state.target,
       active: state.active
     };
+    ['activeGenerationId', 'activeExchangeId', 'inactiveGenerationId',
+      'inactiveExchangeId', 'exchangeId', 'targetGenerationId', 'targetExchangeId']
+      .forEach(function (field) {
+        if (typeof state[field] !== 'undefined') token[field] = state[field];
+      });
+    return token;
   }
 
   function matches(state, expected) {
@@ -201,7 +235,13 @@
       state.owner === expected.owner &&
       state.phase === expected.phase &&
       state.target === expected.target &&
-      state.active === expected.active;
+      state.active === expected.active &&
+      ['activeGenerationId', 'activeExchangeId', 'inactiveGenerationId',
+        'inactiveExchangeId', 'exchangeId', 'targetGenerationId', 'targetExchangeId']
+        .every(function (field) {
+          return !Object.prototype.hasOwnProperty.call(expected, field) ||
+            state[field] === expected[field];
+        });
   }
 
   function nextRevision(state) {
@@ -310,6 +350,10 @@
       var control;
       var active;
       var instance;
+      var generationId;
+      var exchangeId;
+      var inactiveGenerationId;
+      var inactiveExchangeId;
       if (!operationIsCurrent(self, generation)) {
         try { tx.abort(); } catch (ignoreCancelled) {}
         return;
@@ -321,6 +365,10 @@
       }
       try {
         instance = makeInstance();
+        generationId = makeInstance();
+        exchangeId = makeInstance();
+        inactiveGenerationId = makeInstance();
+        inactiveExchangeId = makeInstance();
         control = db.createObjectStore(CONTROL, { keyPath: 'key' });
         db.createObjectStore(STORE_A, { keyPath: 'key' });
         db.createObjectStore(STORE_B, { keyPath: 'key' });
@@ -331,7 +379,11 @@
           owner: null,
           phase: 'idle',
           target: null,
-          active: 'A'
+          active: 'A',
+          activeGenerationId: generationId,
+          activeExchangeId: exchangeId,
+          inactiveGenerationId: inactiveGenerationId,
+          inactiveExchangeId: inactiveExchangeId
         });
         active = tx.objectStore(STORE_A);
         active.add(fixtureRecord(1));
@@ -339,7 +391,9 @@
           key: 0,
           fixtureVersion: 1,
           count: 1,
-          verified: true
+          verified: true,
+          generationId: generationId,
+          exchangeId: exchangeId
         });
         initialized = true;
       } catch (error) {
@@ -557,6 +611,11 @@
         }
         try {
           nextRevision(state);
+          state.exchangeId = makeInstance();
+          state.targetGenerationId = makeInstance();
+          state.targetExchangeId = state.exchangeId;
+          state.inactiveGenerationId = state.targetGenerationId;
+          state.inactiveExchangeId = state.exchangeId;
           state.owner = owner;
           state.phase = 'writing';
           state.target = target;
@@ -627,7 +686,14 @@
           }
           try {
             nextRevision(state);
-            store.put({ key: 0, fixtureVersion: 1, count: seen, verified: true });
+            store.put({
+              key: 0,
+              fixtureVersion: 1,
+              count: seen,
+              verified: true,
+              generationId: state.targetGenerationId,
+              exchangeId: state.targetExchangeId
+            });
             state.phase = 'verified';
             control.put(state);
           } catch (error) {
@@ -652,6 +718,8 @@
       var cursorRequest;
       var seen = 0;
       var invalid = false;
+      var previousGenerationId;
+      var previousExchangeId;
       if (state.phase !== 'verified' || state.target === state.active ||
           state.written < 1) {
         fail('SWITCH_REJECTED');
@@ -662,7 +730,9 @@
       metadataRequest.onsuccess = function () {
         var metadata = metadataRequest.result;
         if (!metadata || metadata.verified !== true ||
-            metadata.fixtureVersion !== 1 || metadata.count !== state.written) {
+            metadata.fixtureVersion !== 1 || metadata.count !== state.written ||
+            metadata.generationId !== state.targetGenerationId ||
+            metadata.exchangeId !== state.targetExchangeId) {
           fail('CANDIDATE_UNVERIFIED');
           return;
         }
@@ -675,11 +745,20 @@
               return;
             }
             try {
+              previousGenerationId = state.activeGenerationId;
+              previousExchangeId = state.activeExchangeId;
               nextRevision(state);
               state.active = state.target;
+              state.activeGenerationId = metadata.generationId;
+              state.activeExchangeId = metadata.exchangeId;
+              state.inactiveGenerationId = previousGenerationId;
+              state.inactiveExchangeId = previousExchangeId;
               state.owner = null;
               state.phase = 'idle';
               state.target = null;
+              delete state.exchangeId;
+              delete state.targetGenerationId;
+              delete state.targetExchangeId;
               delete state.written;
               control.put(state);
             } catch (error) {
@@ -709,6 +788,7 @@
       }
       try {
         nextRevision(state);
+        state.recoveryOf = state.phase;
         state.owner = recoveryOwner;
         state.phase = 'recovering';
         control.put(state);
@@ -731,6 +811,12 @@
         state.owner = null;
         state.phase = 'idle';
         state.target = null;
+        delete state.exchangeId;
+        if (state.recoveryOf !== 'cleanup') {
+          delete state.targetGenerationId;
+          delete state.targetExchangeId;
+        }
+        delete state.recoveryOf;
         delete state.written;
         control.put(state);
       } catch (error) {
@@ -740,26 +826,204 @@
     }, callback);
   };
 
+  function checkpointMatches(checkpoint, state, activeMetadata, inactiveMetadata) {
+    var inactive = state.active === 'A' ? 'B' : 'A';
+    return !!checkpoint && checkpoint.key === 'restart-checkpoint' &&
+      validIdentifier(checkpoint.checkpointId) &&
+      checkpoint.instance === state.instance && checkpoint.revision === state.revision &&
+      checkpoint.active === state.active && checkpoint.inactive === inactive &&
+      checkpoint.activeGenerationId === activeMetadata.generationId &&
+      checkpoint.activeExchangeId === activeMetadata.exchangeId &&
+      checkpoint.inactiveGenerationId === state.inactiveGenerationId &&
+      checkpoint.inactiveExchangeId === state.inactiveExchangeId &&
+      (!inactiveMetadata ||
+        (inactiveMetadata.generationId === state.inactiveGenerationId &&
+          inactiveMetadata.exchangeId === state.inactiveExchangeId)) &&
+      checkpoint.exchangeId === activeMetadata.exchangeId &&
+      state.activeGenerationId === activeMetadata.generationId &&
+      state.activeExchangeId === activeMetadata.exchangeId &&
+      validIdentifier(state.inactiveGenerationId) &&
+      validIdentifier(state.inactiveExchangeId);
+  }
+
+  Owner.prototype.saveRestartCheckpoint = function (expected, callback) {
+    var self = this;
+    var generation = operationGeneration(this);
+    var tx;
+    var control;
+    var stateRequest;
+    var activeRequest;
+    var inactiveRequest;
+    var state;
+    var activeMetadata;
+    var inactiveMetadata;
+    var checkpoint;
+    var failure = null;
+    var callbackSent = false;
+    var ready = 0;
+    var inactive;
+
+    function fail(code) {
+      if (!failure) failure = makeError(code);
+      try { tx.abort(); } catch (ignore) {}
+    }
+
+    function maybeSave() {
+      if (ready !== 2 || failure || callbackSent ||
+          !operationIsCurrent(self, generation)) return;
+      if (!validGenerationMetadata(activeMetadata) ||
+          (inactiveMetadata && (!validGenerationMetadata(inactiveMetadata) ||
+            inactiveMetadata.generationId !== state.inactiveGenerationId ||
+            inactiveMetadata.exchangeId !== state.inactiveExchangeId)) ||
+          state.activeGenerationId !== activeMetadata.generationId ||
+          state.activeExchangeId !== activeMetadata.exchangeId) {
+        fail('CHECKPOINT_UNAVAILABLE');
+        return;
+      }
+      try {
+        checkpoint = {
+          key: 'restart-checkpoint',
+          checkpointId: makeInstance(),
+          instance: state.instance,
+          revision: state.revision,
+          active: state.active,
+          inactive: inactive,
+          activeGenerationId: activeMetadata.generationId,
+          activeExchangeId: activeMetadata.exchangeId,
+          inactiveGenerationId: state.inactiveGenerationId,
+          inactiveExchangeId: state.inactiveExchangeId,
+          exchangeId: activeMetadata.exchangeId
+        };
+      } catch (error) {
+        fail(error.code || 'CHECKPOINT_ID_UNAVAILABLE');
+        return;
+      }
+      control.put(checkpoint);
+    }
+
+    try {
+      inactive = expected && expected.active === 'A' ? 'B' : 'A';
+      tx = requireOpen(this).transaction([CONTROL, STORE_A, STORE_B], 'readwrite');
+      trackTransaction(this, tx, 'restart-checkpoint');
+      control = tx.objectStore(CONTROL);
+      stateRequest = control.get('state');
+    } catch (error) {
+      callback(makeError('CHECKPOINT_FAILED', error.message));
+      return;
+    }
+    stateRequest.onsuccess = function () {
+      if (!operationIsCurrent(self, generation)) return;
+      state = stateRequest.result;
+      if (!matches(state, expected) || state.phase !== 'idle' || !isTarget(inactive)) {
+        fail('CHECKPOINT_STATE_CHANGED');
+        return;
+      }
+      activeRequest = tx.objectStore(storeName(state.active)).get(0);
+      inactiveRequest = tx.objectStore(storeName(inactive)).get(0);
+      activeRequest.onsuccess = function () {
+        activeMetadata = activeRequest.result;
+        ready += 1;
+        maybeSave();
+      };
+      inactiveRequest.onsuccess = function () {
+        inactiveMetadata = inactiveRequest.result;
+        ready += 1;
+        maybeSave();
+      };
+      activeRequest.onerror = function () {};
+      inactiveRequest.onerror = function () {};
+    };
+    stateRequest.onerror = function () {};
+    tx.oncomplete = function () {
+      callbackSent = true;
+      if (!operationIsCurrent(self, generation)) return;
+      callback(null, checkpoint);
+    };
+    tx.onabort = function () {
+      callbackSent = true;
+      if (operationIsCurrent(self, generation)) {
+        callback(failure || transactionError(tx, 'CHECKPOINT_ABORTED'));
+      }
+    };
+    tx.onerror = function () {};
+  };
+
   Owner.prototype.verifyRestart = function (expected, callback) {
     var self = this;
     var generation = operationGeneration(this);
     var ownerState = privateState(this);
     var tx;
     var controlRequest;
+    var checkpointRequest;
     var metadataRequest;
+    var inactiveMetadataRequest;
     var cursorRequest;
     var state;
+    var checkpoint;
     var metadata;
+    var inactiveMetadata;
     var seen = 0;
     var invalid = false;
     var result;
     var completed = false;
+    var failure = null;
+    var ready = 0;
+
+    function fail(code) {
+      if (!failure) failure = makeError(code);
+      try { tx.abort(); } catch (ignore) {}
+    }
+
+    function scanIfReady() {
+      if (ready !== 3 || failure || !operationIsCurrent(self, generation)) return;
+      if (!checkpoint || checkpoint.key !== 'restart-checkpoint') {
+        fail('RESTART_CHECKPOINT_MISSING');
+        return;
+      }
+      if (!validGenerationMetadata(metadata) ||
+          (inactiveMetadata && !validGenerationMetadata(inactiveMetadata)) ||
+          !checkpointMatches(checkpoint, state, metadata, inactiveMetadata)) {
+        fail('RESTART_CHECKPOINT_STALE');
+        return;
+      }
+      cursorRequest = tx.objectStore(storeName(state.active))
+        .openCursor(root.IDBKeyRange.lowerBound(1));
+      cursorRequest.onsuccess = function (event) {
+        var cursor = event.target.result;
+        if (!operationIsCurrent(self, generation)) return;
+        if (!cursor) {
+          if (invalid || seen !== metadata.count) {
+            fail('RESTART_CONTENT_INVALID');
+            return;
+          }
+          result = {
+            instance: state.instance,
+            revision: state.revision,
+            active: state.active,
+            count: seen,
+            checkpointId: checkpoint.checkpointId,
+            activeGenerationId: metadata.generationId,
+            activeExchangeId: metadata.exchangeId,
+            inactive: state.active === 'A' ? 'B' : 'A',
+            inactiveGenerationId: state.inactiveGenerationId,
+            inactiveExchangeId: state.inactiveExchangeId,
+            exchangeId: metadata.exchangeId
+          };
+          return;
+        }
+        seen += 1;
+        if (cursor.key !== seen || !validFixtureRecord(cursor.value)) invalid = true;
+        cursor.continue();
+      };
+      cursorRequest.onerror = function () {};
+    }
+
     try {
       if (!ownerState || !ownerState.openedExisting || !ownerState.db) {
         callback(makeError('REOPEN_REQUIRED'));
         return;
       }
-      tx = requireOpen(this).transaction([CONTROL, storeName(expected && expected.active)], 'readonly');
+      tx = requireOpen(this).transaction([CONTROL, STORE_A, STORE_B], 'readonly');
       trackTransaction(this, tx, 'verification');
       controlRequest = tx.objectStore(CONTROL).get('state');
     } catch (error) {
@@ -770,50 +1034,41 @@
       if (!operationIsCurrent(self, generation)) return;
       state = controlRequest.result;
       if (!matches(state, expected) || state.phase !== 'idle') {
-        try { tx.abort(); } catch (ignore) {}
+        fail('RESTART_STATE_CHANGED');
         return;
       }
+      checkpointRequest = tx.objectStore(CONTROL).get('restart-checkpoint');
       metadataRequest = tx.objectStore(storeName(state.active)).get(0);
+      inactiveMetadataRequest = tx.objectStore(
+        storeName(state.active === 'A' ? 'B' : 'A')).get(0);
       metadataRequest.onsuccess = function () {
         if (!operationIsCurrent(self, generation)) return;
         metadata = metadataRequest.result;
-        if (!metadata || metadata.verified !== true || metadata.fixtureVersion !== 1 ||
-            metadata.count < 1 || metadata.count > MAX_FIXTURE_RECORDS) {
-          try { tx.abort(); } catch (ignoreMetadata) {}
-          return;
-        }
-        cursorRequest = tx.objectStore(storeName(state.active))
-          .openCursor(root.IDBKeyRange.lowerBound(1));
-        cursorRequest.onsuccess = function (event) {
-          var cursor = event.target.result;
-          if (!operationIsCurrent(self, generation)) return;
-          if (!cursor) {
-            if (invalid || seen !== metadata.count) {
-              try { tx.abort(); } catch (ignoreContent) {}
-              return;
-            }
-            result = {
-              instance: state.instance,
-              revision: state.revision,
-              active: state.active,
-              count: seen
-            };
-            return;
-          }
-          seen += 1;
-          if (cursor.key !== seen || !validFixtureRecord(cursor.value)) invalid = true;
-          cursor.continue();
-        };
-        cursorRequest.onerror = function () {};
+        ready += 1;
+        scanIfReady();
+      };
+      inactiveMetadataRequest.onsuccess = function () {
+        if (!operationIsCurrent(self, generation)) return;
+        inactiveMetadata = inactiveMetadataRequest.result;
+        ready += 1;
+        scanIfReady();
+      };
+      checkpointRequest.onsuccess = function () {
+        if (!operationIsCurrent(self, generation)) return;
+        checkpoint = checkpointRequest.result;
+        ready += 1;
+        scanIfReady();
       };
       metadataRequest.onerror = function () {};
+      inactiveMetadataRequest.onerror = function () {};
+      checkpointRequest.onerror = function () {};
     };
     controlRequest.onerror = function () {};
     tx.oncomplete = function () {
       completed = true;
       if (!operationIsCurrent(self, generation)) return;
       if (!result) {
-        callback(makeError('RESTART_PROOF_FAILED'));
+        callback(failure || makeError('RESTART_PROOF_FAILED'));
         return;
       }
       if (privateState(self) !== ownerState || !ownerState.db ||
@@ -830,12 +1085,21 @@
         instance: result.instance,
         revision: result.revision,
         active: result.active,
-        count: result.count
+        count: result.count,
+        checkpointId: result.checkpointId,
+        inactive: result.inactive,
+        activeGenerationId: result.activeGenerationId,
+        activeExchangeId: result.activeExchangeId,
+        inactiveGenerationId: result.inactiveGenerationId,
+        inactiveExchangeId: result.inactiveExchangeId,
+        exchangeId: result.exchangeId
       });
       callback(null, result);
     };
     tx.onabort = function () {
-      if (!completed && operationIsCurrent(self, generation)) callback(makeError('RESTART_PROOF_FAILED'));
+      if (!completed && operationIsCurrent(self, generation)) {
+        callback(failure || makeError('RESTART_PROOF_FAILED'));
+      }
     };
     tx.onerror = function () {};
   };
@@ -854,12 +1118,69 @@
       proof.revision === proofEntry.revision &&
       proof.active === proofEntry.active &&
       proof.count === proofEntry.count &&
+      proof.checkpointId === proofEntry.checkpointId &&
+      proof.inactive === proofEntry.inactive &&
+      proof.activeGenerationId === proofEntry.activeGenerationId &&
+      proof.activeExchangeId === proofEntry.activeExchangeId &&
+      proof.inactiveGenerationId === proofEntry.inactiveGenerationId &&
+      proof.inactiveExchangeId === proofEntry.inactiveExchangeId &&
+      proof.exchangeId === proofEntry.exchangeId &&
+      proof.inactive === target &&
       proofEntry.instance === expected.instance &&
       proofEntry.revision === expected.revision &&
       proofEntry.active === expected.active;
-    mutate(this, expected, [storeName(target)], function (tx, control, state, fail) {
+    mutate(this, expected, isTarget(target) && expected ?
+      [storeName(target), storeName(expected.active)] : [],
+      function (tx, control, state, fail) {
       var store;
+      var checkpointRequest;
+      var metadataRequest;
+      var activeMetadataRequest;
       var countRequest;
+      var ready = 0;
+      var checkpoint;
+      var metadata;
+      var activeMetadata;
+
+      function reserveIfValid() {
+        if (ready !== 3) return;
+        if (!checkpointMatches(checkpoint, state, activeMetadata, metadata) ||
+            checkpoint.checkpointId !== proof.checkpointId ||
+            proof.instance !== state.instance || proof.revision !== state.revision ||
+            proof.active !== state.active || proof.inactive !== target ||
+            proof.activeGenerationId !== activeMetadata.generationId ||
+            proof.activeExchangeId !== activeMetadata.exchangeId ||
+            proof.inactiveGenerationId !== state.inactiveGenerationId ||
+            proof.inactiveExchangeId !== state.inactiveExchangeId ||
+            (metadata && (!validGenerationMetadata(metadata) ||
+              proof.inactiveGenerationId !== metadata.generationId ||
+              proof.inactiveExchangeId !== metadata.exchangeId)) ||
+            proof.exchangeId !== activeMetadata.exchangeId) {
+          fail('CLEANUP_AUTHORIZATION_REQUIRED');
+          return;
+        }
+        countRequest = store.count(root.IDBKeyRange.lowerBound(1));
+        countRequest.onsuccess = function () {
+          if (countRequest.result < 1) {
+            fail('CLEANUP_TARGET_EMPTY');
+            return;
+          }
+          try {
+            nextRevision(state);
+            state.owner = owner;
+            state.phase = 'cleanup';
+            state.target = target;
+            state.targetGenerationId = proof.inactiveGenerationId;
+            state.targetExchangeId = proof.inactiveExchangeId;
+            state.written = 0;
+            control.put(state);
+          } catch (error) {
+            fail(error);
+          }
+        };
+        countRequest.onerror = function () {};
+      }
+
       if (state.phase !== 'idle' || !isTarget(target) || target === state.active ||
           typeof owner !== 'string' || !owner.length || confirmed !== true ||
           !proofValid) {
@@ -867,29 +1188,32 @@
         return null;
       }
       store = tx.objectStore(storeName(target));
-      countRequest = store.count();
-      countRequest.onsuccess = function () {
-        if (countRequest.result < 1) {
-          fail('CLEANUP_TARGET_EMPTY');
-          return;
-        }
-        try {
-          nextRevision(state);
-          state.owner = owner;
-          state.phase = 'cleanup';
-          state.target = target;
-          state.written = 0;
-          control.put(state);
-        } catch (error) {
-          fail(error);
-        }
+      checkpointRequest = control.get('restart-checkpoint');
+      metadataRequest = store.get(0);
+      activeMetadataRequest = tx.objectStore(storeName(state.active)).get(0);
+      checkpointRequest.onsuccess = function () {
+        checkpoint = checkpointRequest.result;
+        ready += 1;
+        reserveIfValid();
       };
-      countRequest.onerror = function () {};
+      metadataRequest.onsuccess = function () {
+        metadata = metadataRequest.result;
+        ready += 1;
+        reserveIfValid();
+      };
+      activeMetadataRequest.onsuccess = function () {
+        activeMetadata = activeMetadataRequest.result;
+        ready += 1;
+        reserveIfValid();
+      };
+      checkpointRequest.onerror = function () {};
+      metadataRequest.onerror = function () {};
+      activeMetadataRequest.onerror = function () {};
       return state;
     }, function (error, token) {
       if (!error && proofValid) privateOwnerState.restartProofs.splice(proofIndexValue, 1);
       callback(error, token);
-    }.bind(this));
+    });
   };
 
   Owner.prototype.cleanupBatch = function (expected, limit, callback) {
@@ -897,53 +1221,67 @@
       [storeName(expected.target)] : [], function (tx, control, state, fail) {
       var store;
       var countRequest;
+      var metadataRequest;
       if (state.phase !== 'cleanup' || state.target === state.active ||
+          !validIdentifier(state.targetGenerationId) ||
+          !validIdentifier(state.targetExchangeId) ||
           typeof limit !== 'number' || limit < 1 || limit > 50 ||
           Math.floor(limit) !== limit) {
         fail('CLEANUP_REJECTED');
         return null;
       }
       store = tx.objectStore(storeName(state.target));
-      countRequest = store.count(root.IDBKeyRange.lowerBound(1));
-      countRequest.onsuccess = function () {
-        var remaining = countRequest.result;
-        var budget = Math.min(limit, remaining);
-        var cursorRequest;
-        var removed = 0;
-        function committed() {
-          try {
-            nextRevision(state);
-            state.written = removed;
-            control.put(state);
-          } catch (error) {
-            fail(error);
+      metadataRequest = store.get(0);
+      metadataRequest.onsuccess = function () {
+        var metadata = metadataRequest.result;
+        countRequest = store.count(root.IDBKeyRange.lowerBound(1));
+        countRequest.onsuccess = function () {
+          var remaining = countRequest.result;
+          var budget = Math.min(limit, remaining);
+          var cursorRequest;
+          var removed = 0;
+          if (metadata && (!validGenerationMetadata(metadata) ||
+              metadata.generationId !== state.targetGenerationId ||
+              metadata.exchangeId !== state.targetExchangeId)) {
+            fail('CLEANUP_TARGET_CHANGED');
+            return;
           }
-        }
-        if (remaining === 0) {
-          store.delete(0);
-          committed();
-          return;
-        }
-        cursorRequest = store.openCursor(root.IDBKeyRange.lowerBound(1));
-        cursorRequest.onsuccess = function (event) {
-          var cursor = event.target.result;
-          if (!cursor || removed >= budget) {
-            if (removed === remaining) store.delete(0);
+          function committed() {
+            try {
+              nextRevision(state);
+              state.written = removed;
+              control.put(state);
+            } catch (error) {
+              fail(error);
+            }
+          }
+          if (remaining === 0) {
+            store.delete(0);
             committed();
             return;
           }
-          cursor.delete();
-          removed += 1;
-          if (removed >= budget) {
-            if (removed === remaining) store.delete(0);
-            committed();
-            return;
-          }
-          cursor.continue();
+          cursorRequest = store.openCursor(root.IDBKeyRange.lowerBound(1));
+          cursorRequest.onsuccess = function (event) {
+            var cursor = event.target.result;
+            if (!cursor || removed >= budget) {
+              if (removed === remaining) store.delete(0);
+              committed();
+              return;
+            }
+            cursor.delete();
+            removed += 1;
+            if (removed >= budget) {
+              if (removed === remaining) store.delete(0);
+              committed();
+              return;
+            }
+            cursor.continue();
+          };
+          cursorRequest.onerror = function () {};
         };
-        cursorRequest.onerror = function () {};
+        countRequest.onerror = function () {};
       };
-      countRequest.onerror = function () {};
+      metadataRequest.onerror = function () {};
       return state;
     }, callback);
   };
@@ -972,6 +1310,8 @@
           state.owner = null;
           state.phase = 'idle';
           state.target = null;
+          delete state.targetGenerationId;
+          delete state.targetExchangeId;
           delete state.written;
           control.put(state);
         } catch (error) {
@@ -1026,10 +1366,9 @@
       metadataRequest.onsuccess = function () {
         if (!operationIsCurrent(self, generation)) return;
         metadata = metadataRequest.result;
-        if (!metadata || metadata.fixtureVersion !== 1 ||
-            metadata.verified !== true || typeof metadata.count !== 'number' ||
-            metadata.count < 1 || Math.floor(metadata.count) !== metadata.count ||
-            metadata.count > MAX_FIXTURE_RECORDS) {
+        if (!validGenerationMetadata(metadata) ||
+            metadata.generationId !== state.activeGenerationId ||
+            metadata.exchangeId !== state.activeExchangeId) {
           failRead('READ_METADATA_INVALID');
           return;
         }

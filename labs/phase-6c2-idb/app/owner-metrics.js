@@ -16,7 +16,7 @@
         typeof run.id !== 'string' || !/^[a-z0-9-]{1,80}$/.test(run.id) ||
         run.variant !== 'fenced' || typeof run.phase !== 'string' ||
         !/^[a-z0-9/-]{1,80}$/.test(run.phase) ||
-        ['prepare', 'quick-read', 'full-verification', 'explicit-recovery'].indexOf(run.path) < 0 ||
+        ['prepare', 'checkpoint', 'quick-read', 'full-verification', 'explicit-recovery'].indexOf(run.path) < 0 ||
         ['pending', 'complete', 'error'].indexOf(run.status) < 0 ||
         typeof run.error !== 'string' || !/^[A-Z0-9_]{0,64}$/.test(run.error) ||
         typeof run.missing !== 'string' || run.missing.length > 128) return false;

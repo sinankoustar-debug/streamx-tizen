@@ -413,6 +413,20 @@
       });
     });
   };
+  byId('owner-checkpoint').onclick = function () {
+    run('checkpoint', function (action) {
+      action.open(false, function () {
+        action.invoke('snapshot', [], function (snapshot) {
+          action.phase('persistent-restart-checkpoint');
+          action.invoke('saveRestartCheckpoint', [snapshot], function (checkpoint) {
+            action.finish(null, 'Prüfpunkt ' + checkpoint.checkpointId +
+              ' dauerhaft gespeichert: Instanz, Revision, aktive/inaktive Generation und Wechsel-ID gebunden. ' +
+              'Kein Prozessneustartnachweis; Owner-Cleanup bleibt in der UI nicht verfügbar.');
+          });
+        });
+      });
+    });
+  };
   byId('owner-quick').onclick = function () {
     if (preparedHere) return;
     run('quick-read', function (action) {
@@ -437,7 +451,8 @@
           action.phase('full-active-scan');
           action.invoke('verifyRestart', [snapshot], function (proof) {
             action.finish(null, proof.count +
-              ' aktive Fixtures vollständig geprüft. Nachweis verworfen; keine Cleanup-Autorisierung der UI.');
+              ' aktive Fixtures vollständig geprüft; persistenter Prüfpunkt stimmt. ' +
+              'Dies belegt keinen Prozessneustart. Nachweis verworfen; keine Cleanup-Autorisierung der UI.');
           });
         });
       });
@@ -457,10 +472,13 @@
           action.phase('recover-release');
           action.invoke('recover', [snapshot, action.record.id], function (recovered) {
             action.invoke('release', [recovered], function (released) {
-              action.phase('full-active-scan');
-              action.invoke('verifyRestart', [released], function (proof) {
-                action.finish(null, 'Reservierung freigegeben; ' + proof.count +
-                  ' aktive Fixtures voll geprüft. Kandidaten bleiben erhalten/ggf. belegt. Keine Löschung, kein Cleanup-Nachweis.');
+              action.invoke('saveRestartCheckpoint', [released], function () {
+                action.phase('full-active-scan');
+                action.invoke('verifyRestart', [released], function (proof) {
+                  action.finish(null, 'Reservierung freigegeben; ' + proof.count +
+                    ' aktive Fixtures voll geprüft. Kandidaten bleiben erhalten/ggf. belegt. ' +
+                    'Kein Prozessneustartnachweis, keine Löschung.');
+                });
               });
             });
           });

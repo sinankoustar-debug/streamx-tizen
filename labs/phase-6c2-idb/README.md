@@ -41,13 +41,20 @@ Keine Fenced-Datenbank wird beim Laden geöffnet oder geprüft.
    Kontroll-/Generationsmetadaten. Kein `inspect`, Vollscan, Schreiben,
    automatisches Erzeugen oder Cleanup-Proof. Nach Vorbereitung im selben
    Dokument bleibt die Schnelltaste bis zum Reload gesperrt.
-3. Fehler verwerfen die gesamte Seite; keine automatische Reparatur oder
-   Löschung. **Separater Vollscan** prüft alle aktiven Fixtures.
+3. **Neustart-Prüfpunkt speichern** ist ein separater, fernbedienbarer
+   Kontrollrecord. Er bindet Instanz, Revision, beide Slot-/Generations-IDs
+   und die eindeutige Wechsel-ID. **Er ist ausdrücklich kein Prozess- oder
+   TV-Neustartnachweis.** Der getrennte Vollscan nach einem Dokument-Reopen
+   vergleicht den Prüfpunkt und prüft alle aktiven Fixtures vollständig;
+   weder Reload noch Vollscan geben im Owner-Experiment eine Cleanup-Aktion
+   frei.
+4. Fehler verwerfen die gesamte Seite; keine automatische Reparatur oder
+   Löschung.
    **Separate Recovery** braucht zwei Bestätigungen; Zurück oder Fokusverlust
    hebt die Bestätigung auf. Sie fencet/übernimmt eine unterbrochene
    Reservierung, gibt sie frei und prüft dann den aktiven Bestand vollständig.
    Kandidatendaten bleiben liegen. Es gibt keine Cleanup-Taste und keinen
-   gespeicherten/verwendbaren Cleanup-Proof in dieser UI.
+   verwendbaren Cleanup-Proof in dieser UI.
 
 **Grenzen:** Der bounded read ist kein vollständiger Inhaltsbeweis; ein Fehler
 bei Key 80 bleibt außerhalb der Seite unentdeckt und wird erst im separaten
@@ -98,6 +105,7 @@ Löschung; die Kapazitätsfreigabe für diese Altbestände bleibt offen.
 node --expose-internals --test labs/phase-6c2-idb/tests/*.test.js
 node --expose-internals labs/phase-6c2-idb/tests/validate.js
 node labs/phase-6c2-idb/tests/run-browser.js
+node labs/phase-6c2-idb/tests/run-owner-process-restart.js
 node scripts/prepare-release.js --check
 ```
 
@@ -105,8 +113,9 @@ Der neue dependency-freie Browserrunner benötigt Node 22+ (`WebSocket`) und
 installiertes Chromium (`CHROMIUM` optional). Er startet einen lokalen
 HTTP-Server und je Browserseite einen frischen Browserkontext, wartet auf
 echtes IDB ohne Virtual-Time-Budget und entfernt sein ausschließlich unter
-dem Testverzeichnis erzeugtes Profil. Alle sieben bisherigen/neuen
-Browserseiten bleiben enthalten. `browser-owner-ui.html` startet auf einer
+dem Testverzeichnis erzeugtes Profil. Der separate Lifecycle-Runner wartet auf
+den Prozess-Exit, nutzt denselben temporären Profilpfad und dieselbe Origin
+für zwei Chromium-Prozesse und entfernt das Profil danach. `browser-owner-ui.html` startet auf einer
 Origin ohne Datenbank, bereitet 50.000 Fixtures **über die echte App-UI**
 vor, lädt das iframe neu, prüft 50 beobachtete Records / null
 Katalog-Schreibtransaktionen, persistente Messwerte, fehlerhafte Seiten/
@@ -121,9 +130,17 @@ prüft genau eine Owner-Aktion ohne A/B-Messwertänderung.
 Physische Fernbedienung, tatsächliches Tizen-4.0-IDB-/Lifecycle-Scheduling,
 Quota/Power-Loss und Prozessneustart sind weiterhin **nicht geprüft**.
 Keine TV-/Installations-/Mergefreigabe. Rücknahme: ausschließlich diesen
-Labordiff auf Basis `e8365e9` zurücknehmen; persistierte Labordaten werden
+Labordiff auf Basis `e5eed38` zurücknehmen; persistierte Labordaten werden
 dabei nicht automatisch gelöscht. Der folgende Komponentenbericht bleibt
 als historischer Vor-UI-Stand erkennbar.
+
+Der separate Host-only B/A-Neustarttest wird mit
+`node labs/phase-6c2-idb/tests/run-owner-process-restart.js` gestartet. Er
+beendet Chromium vollständig, startet einen neuen Prozess mit demselben
+temporären Profil/Origin und führt die Cleanup-Bestätigung ausschließlich im
+Harness aus. Das ist kein TV-Nachweis und keine App-UI-Berechtigung; Samsung
+dokumentiert für Tizen 4.0 keinen App-seitigen Prozess-Generationsbeleg. Der
+Test löscht sein Profil unter dem System-Tempverzeichnis.
 
 ## Noch nicht abgeschlossen
 

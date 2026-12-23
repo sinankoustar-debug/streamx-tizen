@@ -1,5 +1,81 @@
 # Separates Owner-UI-Experiment – Hostbericht 2026-12-22
 
+## Nachtrag 2026-12-23: Persistenter Prüfpunkt und Prozessneustart-Harness
+
+Die Owner-Komponente speichert auf expliziten UI-Befehl `Neustart-Prüfpunkt
+dauerhaft speichern` einen Kontrollrecord in derselben Labor-IDB wie
+Kontrollzustand und beide Generationen. Der Prüfpunkt bindet die
+Datenbankinstanz, Revision, aktiven/inaktiven Slot, beide eindeutigen
+Generation- und Wechsel-IDs sowie eine frische Prüfpunkt-ID. Bei neu
+reserviertem/recyceltem Slot werden Generation und Wechsel neu identifiziert.
+Ein Altbestand ohne diese IDs, eine widersprüchliche Metadatenzeile oder ein
+veralteter Prüfpunkt wird nicht nachträglich als gültig behandelt.
+`verifyRestart()` liest Zustand, Prüfpunkt und beide Metadaten konsistent in
+einer `readonly`-Transaktion und scannt danach den aktiven synthetischen
+Bestand vollständig; erst bei passender Identität und unveränderter Revision
+liefert es einen prozesslokalen Proof. Die aktive Generation wird nie zur
+Bereinigung freigegeben.
+
+**Tizen-Neustartevidenz bleibt unzureichend:** Die offiziellen Tizen-4.0-
+Unterlagen beschreiben `contextId` als Kennung eines laufenden App-Kontexts,
+garantieren aber weder Stabilität über Dokumentwechsel noch Nicht-Wiederverwendung
+über Prozessneustarts. Der seit Tizen 4.0 dokumentierte Statuslistener meldet
+Aktivierung/Deaktivierung, nicht dauerhaft nachlesbare Ereignisse oder eine
+Prozessgeneration. Web-Storage-Persistenz ersetzt diesen fehlenden Beleg nicht.
+Es wurden keine Berechtigungen ergänzt. Quellen:
+[Application contextId](https://github.com/Samsung/tizen-docs/blob/master/docs/application/web/api/4.0/device_api/tv/tizen/application.html#L395-L424),
+[App status listener](https://github.com/Samsung/tizen-docs/blob/master/docs/application/web/api/4.0/device_api/tv/tizen/application.html#L1226-L1278),
+[Storage FAQ](https://developer.samsung.com/smarttv/develop/faq/data-and-file-handling.html).
+Darum bleibt Cleanup im fernbedienbaren Owner-Experiment nicht verfügbar;
+Prüfpunkt, Dokument-Reopen und Vollscan innerhalb der App sind kein
+tatsächlicher TV-Prozessneustartnachweis. Ein bloßer UI-/API-Aufruf kann
+Lifecycle-Evidenz nicht herstellen. Bestehende A/B-Laboraktionen wurden
+nicht geändert.
+
+Der neue Hostrunner `node labs/phase-6c2-idb/tests/run-owner-process-restart.js`
+führt zwei getrennte Chromium-Prozesse auf derselben Origin mit demselben
+temporären Profil aus. Er wartet auf den sauberen Exit des ersten Prozesses,
+startet einen neuen PID, prüft die persistierte Kontroll-IDB und bindet die
+Lifecycle-Beobachtung ausschließlich im Harness ein. Dort werden nach
+Checkpoint und vollständigem aktiven Scan nur die inaktive synthetische
+Generation bestätigt und stückweise bereinigt; Inhalt/Zeiger der aktiven
+Generation werden davor/danach verglichen. Anschließend publiziert die echte
+Owner-UI in den nun freien Slot und zeigt nach Dokument-Reopen die erste
+Seite. Ein weiterer Owner-Cleanup-Control oder ein Cleanup-Bypass wurde der
+Paket-UI nicht hinzugefügt. Dieser Host-Harness-Beleg gilt nicht für Tizen,
+den Fernseher oder reale Katalogdaten.
+
+Die UI-Prüfung deckt außerdem einen normalen Dokument-Reload mit vorhandenem
+Prüfpunkt ab: Vollscan kann den aktiven Fixture-Bestand bestätigen, aber es
+wird kein `reserveCleanup()` aus der UI aufgerufen. Persistente Prüfpunkt-
+Messwerte sind ein separater Owner-Pfad und verdrängen keine A/B-Messwerte.
+
+Host-Ergebnisse für diesen Nachtrag (Node 24.22.1 / Chromium 158, Linux,
+synthetisch):
+
+- `node --expose-internals --test labs/phase-6c2-idb/tests/*.test.js`:
+  **117/117 PASS**.
+- `node --expose-internals labs/phase-6c2-idb/tests/validate.js`:
+  **PASS**, ES5 aller App-Dateien, Bytegleichheit und Isolation.
+- `node labs/phase-6c2-idb/tests/run-browser.js`:
+  **alle 8 Browserseiten PASS**, darunter nativer Owner-Komponententest und
+  Owner-UI mit **80 Assertions**; vertrauenswürdiges Remote-Enter genau einmal,
+  A/B-Messwerte unverändert.
+- `node labs/phase-6c2-idb/tests/run-owner-process-restart.js`:
+  **PASS**, Vorbereitung **7 Assertions**, Neustart-/A→B→A-Phase
+  **14 Assertions**; zwei verschiedene, sequenziell beendete Chromium-PIDs,
+  dasselbe temporäre Profil und dieselbe Origin.
+- Repository/C1/C2-Gesamtsuite vor der abschließenden Owner-Härtung:
+  **966 Tests, 965 PASS, 1 FAIL**. Die einzelne, unveränderte
+  `tests/phase2-final-fixes.test.js`-Prüfung ruft
+  `git show 370c03b7ff53053d9ec2b7fea79923726c36b881:js/catalog.js` auf;
+  Git meldet, dass `js/catalog.js` an diesem Commit nicht existiert. Kein
+  Bezug zu den Laboränderungen.
+
+Rollbackpunkt für diesen Nachtrag: `e5eed38`. Host-Prozessbelege bleiben von
+TV-Ergebnissen getrennt; keine Installations-, Signier- oder TV-Prüfung wurde
+ausgeführt.
+
 ## Nachtrag 2026-12-23: Historie und Grenze des Folgewechsels
 
 Der zuvor gemeldete Gesamt-Node-Fehler hatte seine Ursache im flachen Checkout:

@@ -70,14 +70,16 @@
     var oldFrame;
     if (owner !== ownerB) return Promise.reject(new Error('restart proof requires the other context'));
     oldFrame = frameB;
-    ownerB.close();
-    if (oldFrame && oldFrame.parentNode) oldFrame.parentNode.removeChild(oldFrame);
-    frameB = null;
-    return frame('B-reopened').then(function (reopened) {
-      ownerB = reopened;
-      return call(ownerB, 'open');
-    }).then(function () {
-      return call(ownerB, 'verifyRestart', [token]);
+    return call(ownerB, 'saveRestartCheckpoint', [token]).then(function () {
+      ownerB.close();
+      if (oldFrame && oldFrame.parentNode) oldFrame.parentNode.removeChild(oldFrame);
+      frameB = null;
+      return frame('B-reopened').then(function (reopened) {
+        ownerB = reopened;
+        return call(ownerB, 'open');
+      }).then(function () {
+        return call(ownerB, 'verifyRestart', [token]);
+      });
     });
   }
 
@@ -191,6 +193,9 @@
         'instance must be a cryptographically random 128-bit identifier');
       assert(initial.phase === 'idle' && initial.active === 'A',
         'unexpected synthetic initial state');
+      return expectFailure(call(ownerB, 'verifyRestart', [initial]),
+        'RESTART_CHECKPOINT_MISSING').then(function () { return initial; });
+    }).then(function (initial) {
       var releaseBarrier;
       var barrier = new Promise(function (resolve) { releaseBarrier = resolve; });
       var first = barrier.then(function () {
@@ -283,6 +288,18 @@
         'bounded metadata plus first-page result incorrect');
       return restart(ownerB, current);
     }).then(function (proof) {
+      return mutateState(function (value) { value.revision += 1; })
+        .then(function () { return state(ownerA); })
+        .then(function (stale) {
+          return expectFailure(call(ownerB, 'verifyRestart', [stale]),
+            'RESTART_CHECKPOINT_STALE').then(function () {
+            return call(ownerB, 'saveRestartCheckpoint', [stale]);
+          }).then(function () {
+            current = stale;
+            return call(ownerB, 'verifyRestart', [stale]);
+          });
+        });
+    }).then(function (proof) {
       return expectFailure(beginCleanup(ownerB, current, 'B', proof, true),
         'CLEANUP_AUTHORIZATION_REQUIRED');
     }).then(function () {
@@ -290,12 +307,15 @@
     }).then(function (proof) {
       var revision = proof.revision;
       var active = proof.active;
+      var inactiveGenerationId = proof.inactiveGenerationId;
       proof.revision += 1;
       proof.active = 'A';
+      proof.inactiveGenerationId = '00000000000000000000000000000000';
       return expectFailure(beginCleanup(ownerB, current, 'A', proof, true),
         'CLEANUP_AUTHORIZATION_REQUIRED').then(function () {
         proof.revision = revision;
         proof.active = active;
+        proof.inactiveGenerationId = inactiveGenerationId;
       });
     }).then(function () {
       return restart(ownerB, current);
@@ -426,7 +446,7 @@
           return expectFailure(call(invalidSchema, 'create'), 'SCHEMA_INVALID');
         });
     }).then(function () {
-      output.textContent = 'PASS native IDB: reservation race; recovery/reuse and delete ABA; abort rollback/isolation; verified switch; active protection; private-snapshot restart proof; bounded/corrupt-page rejection; no-create reopen; invalid revision/schema fail closed';
+      output.textContent = 'PASS native IDB: reservation race; recovery/reuse and delete ABA; abort rollback/isolation; verified switch; active protection; checkpoint-bound proof; stale-revision rejection; bounded/corrupt-page rejection; no-create reopen; invalid revision/schema fail closed';
     });
   }
 

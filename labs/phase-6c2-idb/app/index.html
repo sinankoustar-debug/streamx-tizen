@@ -93,12 +93,13 @@
         <option value="50000">50.000</option>
       </select>
       <button id="owner-prepare" type="button">Testkatalog vorbereiten / voll prüfen / publizieren</button>
+      <button id="owner-checkpoint" type="button">Neustart-Prüfpunkt dauerhaft speichern</button>
       <button id="owner-reload" type="button">Neues Dokument laden (kein Prozessneustart)</button>
       <button id="owner-quick" type="button">Schnellstart: vorhandenen Bestand öffnen / erste Seite</button>
       <button id="owner-verify" type="button">Separater Vollscan des aktiven Bestands</button>
       <button id="owner-recover" type="button">Unterbrochene Reservierung freigeben (ohne Löschen)</button>
       <button id="owner-cancel" type="button" disabled>Owner-Aktion abbrechen</button>
-      <p id="owner-status" role="status" aria-live="polite">Nicht gestartet. Schnellstart erzeugt keinen Katalog, prüft höchstens 50 Records inklusive Lookahead plus Metadaten, keinen Restbestand. Keine Cleanup-Autorität.</p>
+      <p id="owner-status" role="status" aria-live="polite">Nicht gestartet. Der Prüfpunkt bindet Datenbankinstanz, Revision, beide Generationen und den letzten Wechsel; er beweist keinen Prozessneustart. Schnellstart erzeugt keinen Katalog, prüft höchstens 50 Records inklusive Lookahead plus Metadaten, keinen Restbestand. Keine Cleanup-Autorität.</p>
       <ol id="owner-list" aria-label="Begrenzt geprüfte Fixture-Seite"></ol>
       <h2>Separate persistente Owner-Messläufe</h2>
       <p>Zeiten ab Aktionswahl bis DOM-Liste bzw. wieder bedienbarer UI (Timer), keine Paint-/TV-Latenz.

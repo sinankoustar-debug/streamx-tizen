@@ -42,13 +42,21 @@ Das ist eine Dokumentationsprüfung, kein Lauf auf dem 2018-TV; fehlt
 Candidate-Publikation ist nur nach vollständiger Prüfung des fest definierten
 synthetischen Fixture-Formats möglich. Der Zeigerwechsel prüft zusätzlich
 Fixture-Metadaten und alle Candidate-Einträge innerhalb der
-Zeigerwechseltransaktion. `verifyRestart()` verlangt nur, dass die Instanz den
-Bestand über `open()` statt über `create()` geöffnet hat; es prüft die aktive
-synthetische Generation vollständig. Die Komponente erzwingt dabei keinen
-neuen Dokument-/Prozesskontext und keinen neuen Boot relativ zur
-Veröffentlichung. Cleanup verlangt im Labor explizite Bestätigung und einen
-privaten, an Instanz, Revision und aktive Generation gebundenen
-Fixture-Prüfnachweis. Das ist **kein tatsächlicher Restart-Proof und keine
+Zeigerwechseltransaktion. `saveRestartCheckpoint()` persistiert nur auf
+explizite Anforderung einen Record in `control`, gebunden an Datenbankinstanz,
+Revision, aktive/inaktive Slot-IDs und eindeutige Generation-/Wechsel-IDs.
+`verifyRestart()` verlangt danach ein vorhandenes DB, vergleicht Zustand,
+Prüfpunkt und Generationsmetadaten konsistent in einer
+`readonly`-Transaktion und scannt den aktiven synthetischen Bestand vollständig.
+Der zurückgegebene private Proof ist an diese Identität gebunden; Cleanup
+vergleicht zusätzlich den gespeicherten Prüfpunkt und das exakte inaktive
+Ziel in seiner Kontroll-/Katalogtransaktion. Die Komponente erzwingt trotzdem
+keinen neuen Dokument-/Prozesskontext oder neuen Boot relativ zur
+Veröffentlichung. Tizen 4.0 dokumentiert hierfür keine verlässliche
+Prozess-Generationskennung; daher besitzt die fernbedienbare Owner-UI
+weiterhin keine Cleanup-Aktion. Der separate Host-Harness führt Cleanup nur nach
+beobachtetem Ende und erneutem Start eines Chromium-Prozesses mit demselben
+Profil aus. Das ist **kein TV-Neustartnachweis und keine
 Produktions-Cleanup-Autorisierung**. Private Proof-Snapshots sind von den
 zurückgegebenen änderbaren JavaScript-Objekten getrennt; Mutation oder stale
 Wiederverwendung wird abgelehnt. Die Mutation der Daten und die Prüfung des
@@ -82,6 +90,14 @@ IndexedDB-Verbindung. Das belegt nur, dass dieser native Abort die eine
 unabhängige Folgeoperation nicht vergiftet.
 
 ## Verifikation
+
+Nachtrag 2026-12-23: `node --expose-internals --test
+labs/phase-6c2-idb/tests/*.test.js` bestand **117/117**. `node
+labs/phase-6c2-idb/tests/run-owner-process-restart.js` bestand mit **7**
+Vorbereitungs- und **14** Neustart-/Folgewechsel-Assertions auf zwei
+sequenziell beendeten Chromium-Prozessen, demselben temporären Profil und
+derselben Origin. Die Cleanup-Bestätigung bleibt dabei im externen Host-
+Harness; die Owner-UI hat keine Cleanup-Aktion. Das ist kein TV-Test.
 
 Am 2026-12-22 liefen in Node 24.22.1:
 
@@ -117,12 +133,16 @@ listet IndexedDB und Web Cryptography für den Tizen-4.0-Web-Engine-Zweig.
 Das ist eine dokumentierte Support-Angabe, kein Test des konkreten 2018-TV.
 
 `verifyRestart()` scannt vollständig nur das synthetische Format
-`{key, value: "fixture-<key>"}` mit maximal 50.000 Records und prüft, dass
-dieser Owner ein vorhandenes DB mit `open()` geöffnet hat. Der Browser-Test-
-Harness (nicht die Komponente) erzwingt vor jedem Aufruf ein neues
-gleich-originiges iframe-Dokument und einen neuen IndexedDB-Open. Das ist ein
-getesteter Dokument-/Connection-Reopen, aber kein vom Modul garantierter
-Kontextwechsel und kein Browserprozess-, Betriebssystem- oder TV-Neustart.
+`{key, value: "fixture-<key>"}` mit maximal 50.000 Records und vergleicht den
+persistenten Prüfpunkt, Instanz-/Revisionsstand sowie beide Slot- und
+Wechsel-IDs. Ein iframe-Reopen kann diese Methode bestehen, beweist jedoch
+keinen Prozessneustart; die fernbedienbare Owner-UI verwirft den Proof und
+besitzt keine Cleanup-Aktion. Der separate Lifecycle-Harness beendet Chromium
+vollständig, wartet den Prozess-Exit ab und startet mit demselben temporären
+Profil und derselben Origin neu. Nur dieser Host-Harness verwendet die externe
+Lifecycle-Beobachtung als Voraussetzung, bevor er die separate,
+synthetische Cleanup-API aufruft. Das ist ein Browserprozess-Neustarttest,
+aber kein Betriebssystem- oder TV-Neustartnachweis.
 Die Implementierung
 wehrt keine direkte externe/manuelle Datenbankmanipulation, alte oder
 abweichende Schreiber, Quota-/Power-Loss-Fälle, Browser-Mehrprozessdetails oder

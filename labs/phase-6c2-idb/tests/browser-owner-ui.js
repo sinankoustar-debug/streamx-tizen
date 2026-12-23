@@ -77,7 +77,7 @@
     };
     ['open', 'create', 'snapshot', 'readFirstPage', 'verifyRestart', 'verifyCandidate',
       'switchPointer', 'reserveWrite', 'writeBatch', 'recover', 'release', 'reserveCleanup',
-      'cleanupBatch', 'finishCleanup'].forEach(function (name) {
+      'cleanupBatch', 'finishCleanup', 'saveRestartCheckpoint'].forEach(function (name) {
       var method = w.Phase6C2FencedIDB.Owner.prototype[name];
       w.Phase6C2FencedIDB.Owner.prototype[name] = function () {
         audit.methods.push(name);
@@ -179,7 +179,12 @@
     doc().getElementById('measurements-next').disabled = true;
     doc().getElementById('owner-prepare').focus();
     key(40, 'ArrowDown');
+    assert(doc().activeElement.id === 'owner-checkpoint',
+      'remote can select the persistent checkpoint action');
+    key(40, 'ArrowDown');
     assert(doc().activeElement.id === 'owner-reload', 'remote moves between new controls');
+    key(38, 'ArrowUp');
+    assert(doc().activeElement.id === 'owner-checkpoint', 'remote returns to checkpoint action');
     key(38, 'ArrowUp');
     assert(doc().activeElement.id === 'owner-prepare', 'remote can return to prepare');
     doc().getElementById('owner-rows').focus();
@@ -193,17 +198,33 @@
     assert(audit.methods.indexOf('verifyCandidate') >= 0 &&
       audit.methods.indexOf('switchPointer') >= 0, 'preparation uses component full verification/publication');
     assert(audit.methods.indexOf('reserveCleanup') < 0, 'preparation never gains cleanup authority');
+    assert(!doc().getElementById('owner-cleanup'), 'owner UI exposes no cleanup control');
+    stage = 'persist explicit checkpoint through UI';
+    return action('owner-checkpoint');
+  }).then(function () {
+    assert(audit.methods.indexOf('saveRestartCheckpoint') >= 0,
+      'checkpoint is saved only by an explicit UI action');
+    assert(text().indexOf('Kein Prozessneustartnachweis') >= 0,
+      'checkpoint UI does not claim process restart evidence');
     return metricRows();
   }).then(function (rows) {
-    assert(rows.length === 2, 'missing and prepare metric runs retained');
+    assert(rows.length === 3, 'missing, prepare and checkpoint metric runs retained');
     assert(rows[1].path === 'prepare' || rows[0].path === 'prepare', 'prepare run persisted');
-    stage = 'new document quick';
+    stage = 'document reload and full verification are not cleanup authorization';
     return load();
   }).then(function () {
     assert(audit.methods.length === 0, 'reload does not automatically open catalog');
     return abMetrics();
   }).then(function (saved) {
     assert(saved === abBefore, 'preparation/reload preserve all prior real A/B runs');
+    return action('owner-verify');
+  }).then(function () {
+    assert(audit.methods.indexOf('verifyRestart') >= 0,
+      'UI full verification consumes the persistent checkpoint');
+    assert(audit.methods.indexOf('reserveCleanup') < 0,
+      'document reload plus full scan does not call cleanup reservation');
+    audit = { transactions: [], methods: [], visited: 0 };
+    stage = 'bounded quick read after document reload';
     return action('owner-quick');
   }).then(function () {
     quickAudit();
@@ -224,7 +245,7 @@
   }).then(function () {
     click('owner-metrics-refresh');
     return wait(function () {
-      return doc().getElementById('owner-metrics').children.length === 3;
+      return doc().getElementById('owner-metrics').children.length === 5;
     }, 'saved owner metrics display');
   }).then(function () {
     return metricRows();
@@ -268,12 +289,22 @@
   }).then(function () {
     stage = 'metadata error';
     return rawMutation('generationB', function (store) {
-      store.put({ key: 0, fixtureVersion: 1, count: 50000, verified: false });
+      var request = store.get(0);
+      request.onsuccess = function () {
+        var metadata = request.result;
+        metadata.verified = false;
+        store.put(metadata);
+      };
     });
   }).then(function () { return action('owner-quick'); }).then(function () {
     expectClosed('invalid metadata');
     return rawMutation('generationB', function (store) {
-      store.put({ key: 0, fixtureVersion: 1, count: 50000, verified: true });
+      var request = store.get(0);
+      request.onsuccess = function () {
+        var metadata = request.result;
+        metadata.verified = true;
+        store.put(metadata);
+      };
     });
   }).then(function () {
     stage = 'snapshot / concurrent exchange barrier';

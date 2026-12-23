@@ -16,7 +16,7 @@ function harness(options = {}) {
   let metricFinishes = 0;
   let metricIncarnation = 0;
   const nodes = {};
-  const ids = ['rows', 'prepare', 'reload', 'quick', 'verify', 'recover', 'metrics-refresh',
+  const ids = ['rows', 'prepare', 'checkpoint', 'reload', 'quick', 'verify', 'recover', 'metrics-refresh',
     'cancel', 'metric-run', 'metric-remove', 'metric-confirm',
     'status', 'list', 'metrics', 'capacity'];
   let time = 0;
@@ -25,7 +25,7 @@ function harness(options = {}) {
     getElementById(id) { return nodes[id]; },
     createElement(tag) { return element('', tag.toUpperCase()); },
     querySelectorAll() {
-      return ['rows', 'prepare', 'reload', 'quick', 'verify', 'recover',
+      return ['rows', 'prepare', 'checkpoint', 'reload', 'quick', 'verify', 'recover',
         'metrics-refresh', 'cancel', 'metric-remove'].map(id => nodes['owner-' + id]);
     },
     addEventListener(name, callback) { events[name] = callback; }
@@ -74,7 +74,8 @@ function harness(options = {}) {
     });
   };
   for (const name of ['open', 'create', 'snapshot', 'readFirstPage', 'reserveWrite',
-    'writeBatch', 'verifyCandidate', 'switchPointer', 'verifyRestart', 'recover', 'release']) {
+    'writeBatch', 'verifyCandidate', 'switchPointer', 'verifyRestart',
+    'saveRestartCheckpoint', 'recover', 'release']) {
     Owner.prototype[name] = function (...args) {
       const callback = args.pop();
       calls.push([name, ...args]);
@@ -88,6 +89,9 @@ function harness(options = {}) {
         metadata: { count: 1 }
       });
       else if (name === 'verifyRestart') callback(null, { count: 30 });
+      else if (name === 'saveRestartCheckpoint') callback(null, {
+        checkpointId: '0123456789abcdef0123456789abcdef'
+      });
       else callback(null, { active: 'B', target: 'A', phase: 'writing', revision: 2 });
     };
   }
@@ -211,6 +215,17 @@ test('preparation batches then fully verifies and publishes; quick requires new 
   assert.equal(reopened.rows[0].path, 'prepare');
 });
 
+test('checkpoint is an explicit measured action and exposes no cleanup operation', () => {
+  const h = harness();
+  h.click('checkpoint');
+  h.flush();
+  assert.deepEqual(h.calls.map(call => call[0]),
+    ['open', 'snapshot', 'saveRestartCheckpoint', 'close']);
+  assert.equal(h.rows[0].path, 'checkpoint');
+  assert.match(h.nodes['owner-status'].textContent, /Kein Prozessneustartnachweis/);
+  assert(!h.calls.some(call => call[0] === 'reserveCleanup'));
+});
+
 test('missing DB and stale page fail closed without creation or automatic recovery', () => {
   for (const failure of [
     { method: 'open', code: 'DB_NOT_INITIALIZED' },
@@ -276,7 +291,8 @@ test('verification proof is discarded; recovery needs confirmation, Back and blu
   h.click('recover');
   h.flush();
   assert.deepEqual(h.calls.map(call => call[0]),
-    ['open', 'snapshot', 'recover', 'release', 'verifyRestart', 'close']);
+    ['open', 'snapshot', 'recover', 'release', 'saveRestartCheckpoint',
+      'verifyRestart', 'close']);
 });
 
 test('cancel waits for owned transaction settlement, invalidates late callbacks, and preserves committed publication truth', () => {
@@ -334,7 +350,7 @@ test('blocked metric reservation exposes only safe navigation at deadline until 
   h.click('quick');
   h.expire();
   assert.match(h.nodes['owner-status'].textContent, /AUSGANG UNGEWISS/);
-  for (const id of ['quick', 'prepare', 'verify', 'recover', 'cancel', 'metric-remove']) {
+  for (const id of ['quick', 'prepare', 'checkpoint', 'verify', 'recover', 'cancel', 'metric-remove']) {
     assert.equal(h.nodes['owner-' + id].disabled, true, id + ' stays fenced');
   }
   for (const id of ['reload', 'metrics-refresh', 'metric-run', 'rows']) {

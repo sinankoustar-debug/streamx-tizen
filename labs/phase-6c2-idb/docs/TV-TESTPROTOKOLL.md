@@ -15,12 +15,34 @@ Schnellstart fehlen weiterhin. Die Labor-UI erfasst beim Wechsel eine begrenzte
 Leseprobe anhand der Schreibbatch-Ereignisse; eine Zeitüberschneidung beweist
 keine physische Parallelität. Beim Wechsel wird die Verzögerung vom
 keydown-Handler bis zum Timer-Callback gegen abgeschlossene Schreibintervalle
-abgeglichen; das ist keine gesamte Fernbedienungslatenz. Die Voraussetzungen
-für einen TV-Lauf sind damit nicht erfüllt.
-Ein neuer Revisionsdatensatz ist lediglich eine hostseitig geprüfte Grundlage;
-ein sicherer lesender Schnellstart und die Konfliktprüfung konkurrierender
-Zustandswechsel fehlen. Tizen-Unterstützung der Zufallsquelle ist unbestätigt;
-ohne sie wird keine verwendbare Kennung erzeugt.
+abgeglichen; das ist keine gesamte Fernbedienungslatenz. Ein getrennter
+Fenced-IDB-Owner-Schnellstart ist inzwischen hostseitig vorhanden; der
+bisherige A/B-Produktpfad hat dadurch keinen schnellen Start erhalten. Die
+Voraussetzungen für einen TV-Lauf sind damit nicht erfüllt.
+
+## Neustart-Prüfpunkt: aktuelle Hostgrenze
+
+Die Owner-Labor-UI kann jetzt manuell einen dauerhaften Prüfpunkt speichern,
+der Instanz, Revision, beide Generationen und die Wechselkennung bindet. Ein
+vollständiger aktiver Scan nach einem Dokument-Reopen vergleicht diesen
+Prüfpunkt. Das ersetzt **keinen echten App-/TV-Prozessneustartnachweis**.
+Samsung dokumentiert Tizen-4.0-`contextId` als laufenden App-Kontext, aber
+keine Stabilitäts-/Nicht-Wiederverwendungsregel für Neustarts; der
+Statuslistener bietet keine dokumentierte Ereigniswiedergabe. Daher darf das
+Owner-Experiment Cleanup nicht freigeben, auch nicht nach Prüfpunkt, Reload
+oder Vollscan. Eine Inaktiv-Bereinigung dieses Owner-Experiments bleibt für einen
+späteren, separat freizugebenden Aufbau mit vertrauenswürdigem Lifecycle-
+Beleg gesperrt. Keine Berechtigung oder private Service-App wird hier
+vorgeschlagen.
+
+Der Host-only Test
+`node labs/phase-6c2-idb/tests/run-owner-process-restart.js` startet zwei
+getrennte Chromium-Prozesse auf demselben temporären Profil und derselben
+Origin. Nur sein externer Runner kennt den beobachteten Exit und veranlasst
+die explizit bestätigte synthetische Cleanup-Operation; danach wird A→B→A
+über die Labor-UI wiederholt. Diese Durchführung ist ausdrücklich kein
+physischer TV-Test. Die Owner-App-Paket-UI besitzt weiterhin keine
+Cleanup-Aktion; andere bestehende A/B-Laboraktionen wurden nicht geändert.
 
 ## Ziel und Vergleich
 
