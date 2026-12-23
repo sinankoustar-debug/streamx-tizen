@@ -79,6 +79,8 @@ async function trial(size,repeat){
    onFirstView(){if(firstUsableViewMs===null)firstUsableViewMs=elapsed(viewStart);}});
   await ui.settleForeground();
   const startupMs=elapsed(viewStart);
+  const startupCounts=ui.context.StreamXMetrics.session.snapshot().totals['catalog.start.counts'];
+  const startupIndexCountMs=startupCounts?startupCounts.lastMs:null;
   if(firstUsableViewMs===null||ui.items().length<1)throw new Error('MODEL_FIRST_VIEW_NOT_REACHED');
   ui.items()[0].focus();
   const focused=ui.document.activeElement,inputStart=now();
@@ -86,7 +88,7 @@ async function trial(size,repeat){
   if(ui.document.activeElement!==focused)inputLatencyMs=elapsed(inputStart);
   return {adapter:'model',size:size,repeat:repeat,fixtureBytes:Buffer.byteLength(fixture),syncMs:syncMs,syncCallsMs:syncTimes,
    phaseSummary:phaseSummary,   activeValidationMs:activeValidationMs,groupsReadMs:groupsMs,firstPageReadMs:firstPageMs,firstPageRecords:page.items.length,
-   startupMs:startupMs,confirmationMs:confirmationMs,firstUsableViewMs:firstUsableViewMs,inputLatencyMs:inputLatencyMs,readDuringSyncLatencyMs:readDuringSync,
+   startupMs:startupMs,startupIndexCountMs:startupIndexCountMs,confirmationMs:confirmationMs,firstUsableViewMs:firstUsableViewMs,inputLatencyMs:inputLatencyMs,readDuringSyncLatencyMs:readDuringSync,
    sameStoreRead:{issuedWhileWriterOpen:readIssuedWhileWriterOpen,resultWhileAnyWriterOpen:readResultWhileWriterOpen,
     issuingWriterStillOpenAtResult:readResultWhileWriterOpen},
    cleanup:removal?{ms:removal.ms,rows:removal.rows,batches:removal.batches}:null,

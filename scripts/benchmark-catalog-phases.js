@@ -24,6 +24,7 @@ function summarize(raw){
   const runs=raw.filter(item=>item.adapter===adapter&&item.size===size);
   const fieldValues={
    startupMs:runs.map(item=>item.startupMs),
+   startupIndexCountMs:runs.map(item=>item.startupIndexCountMs),
    confirmationMs:runs.map(item=>item.confirmationMs),
    syncMs:runs.map(item=>item.syncMs),
    activeValidationMs:runs.map(item=>item.activeValidationMs),
