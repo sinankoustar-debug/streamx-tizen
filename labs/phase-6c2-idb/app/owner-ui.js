@@ -15,6 +15,7 @@
   var metricRows = [];
   var metricConfirmation = null;
   var metricsReadEpoch = 0;
+  var cleanupConfirm = null;
 
   function now() {
     var value;
@@ -145,6 +146,7 @@
       var finishEpoch;
       if (!cancellationRequested || !cancellationSummary || metricPending || actionDone) return;
       actionDone = true;
+      cleanupConfirm = null;
       clearDeadline();
       cancelActive = null;
       finishEpoch = epoch;
@@ -155,7 +157,10 @@
       errorCode = cancellationSummary.publicationCommitted ? 'PUBLICATION_COMMITTED' :
         (cancellationSummary.ambiguous ? 'PUBLICATION_UNCERTAIN' :
           (deadlineExpired ? 'ACTION_TIMEOUT' : 'ACTION_CANCELLED'));
-      if (cancellationSummary.publicationCommitted) {
+      if (path === 'lab-cleanup-no-restart') {
+        message = errorCode + ' · Laborbereinigung unterbrochen: Bereits bestätigte Löschbatches bleiben bestehen. ' +
+          'Aktiven Bestand nicht löschen; Zustand und Recovery manuell prüfen. Kein Neustartnachweis.';
+      } else if (cancellationSummary.publicationCommitted) {
         message = 'VERÖFFENTLICHT · PUBLICATION_COMMITTED: Der Abbruch kam nach dem atomaren Commit. Der neue aktive Zeiger ist bestätigt; nicht erneut veröffentlichen.';
       } else if (cancellationSummary.ambiguous) {
         message = 'PUBLICATION_UNCERTAIN · ABBRUCH UNGEWISS: Transaktion wurde nicht sicher als abgebrochen bestätigt. Nicht erneut starten; vollständige Prüfung/Recovery manuell ausführen.';
@@ -192,6 +197,7 @@
     function requestCancel(reason) {
       if (!busy || actionDone || cancellationRequested) return;
       cancellationRequested = true;
+      cleanupConfirm = null;
       deadlineExpired = reason === 'ACTION_TIMEOUT';
       epoch += 1;
       if (byId('owner-cancel')) byId('owner-cancel').disabled = true;
@@ -239,12 +245,16 @@
       var errorMessage;
       if (!current()) return;
       actionDone = true;
+      cleanupConfirm = null;
       clearDeadline();
       cancelActive = null;
       if (owner) owner.close();
       owner = null;
       if (error && !unrecorded) clearList();
-      if (error && code(error) === 'PUBLICATION_COMMIT_UNKNOWN') {
+      if (error && path === 'lab-cleanup-no-restart') {
+        errorMessage = code(error) + ' · Laborbereinigung gestoppt. Bestätigte Löschbatches können bestehen bleiben; ' +
+          'Zustand und Recovery manuell prüfen. Kein Neustartnachweis.';
+      } else if (error && code(error) === 'PUBLICATION_COMMIT_UNKNOWN') {
         errorMessage = 'PUBLICATION_UNCERTAIN: Der atomare Commit lieferte keinen bestätigten Zustand. Nicht erneut veröffentlichen; vollständige Prüfung/Recovery manuell ausführen.';
       } else if (error && publicationStarted) {
         errorMessage = code(error) + ' · PUBLICATION_NOT_COMMITTED: Die Veröffentlichung meldete einen Transaktionsfehler; der vorherige aktive Zeiger bleibt bestehen. Kandidaten/Reservierung können verbleiben.';
@@ -275,14 +285,19 @@
         }
       }, 0);
     }
-    function invoke(method, args, callback) {
+    function invoke(method, args, callback, allowedError) {
       if (!current() || actionDone) return;
       if (method === 'switchPointer') publicationStarted = true;
       args = args || [];
       args.push(function (error, value) {
         if (!error && method === 'switchPointer') publicationStarted = true;
         if (!current() || actionDone) return;
-        if (error) { finish(error); return; }
+        if (error) {
+          if (allowedError && code(error) === allowedError) {
+            callback(null, error);
+          } else finish(error);
+          return;
+        }
         callback(value);
       });
       try { owner[method].apply(owner, args); }
@@ -316,6 +331,21 @@
           byId('owner-list').appendChild(item);
         }
         record.firstListMs = elapsed(started);
+      },
+      confirmLabCleanup: function (proof, callback) {
+        if (!current() || actionDone) return;
+        record.phase = 'await-lab-cleanup-confirmation';
+        cleanupConfirm = function () {
+          cleanupConfirm = null;
+          byId('owner-lab-cleanup').disabled = true;
+          callback();
+        };
+        byId('owner-lab-cleanup').disabled = false;
+        byId('owner-lab-cleanup').focus();
+        status('WARNUNG: Rückfallkatalog ' + proof.inactive + ' · Generation ' +
+          proof.inactiveGenerationId + ' · Wechsel ' + proof.exchangeId +
+          ' wird entfernt. Beständigkeit nach echtem Neustart unbestätigt. ' +
+          'Erneut OK zur getrennten Bestätigung; Zurück oder Fokusverlust bricht ab.');
       },
       finish: finish
     };
@@ -421,7 +451,7 @@
           action.invoke('saveRestartCheckpoint', [snapshot], function (checkpoint) {
             action.finish(null, 'Prüfpunkt ' + checkpoint.checkpointId +
               ' dauerhaft gespeichert: Instanz, Revision, aktive/inaktive Generation und Wechsel-ID gebunden. ' +
-              'Kein Prozessneustartnachweis; Owner-Cleanup bleibt in der UI nicht verfügbar.');
+              'Kein Prozessneustartnachweis; die separate Laborbereinigung braucht eine neue Vollprüfung und Bestätigung.');
           });
         });
       });
@@ -453,6 +483,43 @@
             action.finish(null, proof.count +
               ' aktive Fixtures vollständig geprüft; persistenter Prüfpunkt stimmt. ' +
               'Dies belegt keinen Prozessneustart. Nachweis verworfen; keine Cleanup-Autorisierung der UI.');
+          });
+        });
+      });
+    });
+  };
+  byId('owner-lab-cleanup').onclick = function () {
+    if (cleanupConfirm) {
+      cleanupConfirm();
+      return;
+    }
+    if (busy) return;
+    run('lab-cleanup-no-restart', function (action) {
+      action.open(false, function () {
+        action.invoke('snapshot', [], function (snapshot) {
+          action.phase('full-active-scan-no-restart');
+          action.invoke('verifyForLabCleanup', [snapshot], function (proof) {
+            action.confirmLabCleanup(proof, function () {
+              action.phase('reserve-lab-cleanup');
+              action.invoke('reserveLabCleanup', [snapshot, action.record.id,
+                proof.inactive, true, proof], function (reservation) {
+                function batch(expected) {
+                  action.phase('lab-cleanup-batch');
+                  action.invoke('cleanupBatch', [expected, 50], function (updated) {
+                    action.invoke('finishCleanup', [updated], function (finished, incomplete) {
+                      if (incomplete) {
+                        window.setTimeout(function () { batch(updated); }, 0);
+                      } else {
+                        action.finish(null, 'Laborbereinigung abgeschlossen: inaktive Generation ' +
+                          proof.inactive + ' entfernt. Kein Neustartnachweis; ' +
+                          'Beständigkeit nach echtem Neustart unbestätigt.');
+                      }
+                    }, 'CLEANUP_INCOMPLETE');
+                  });
+                }
+                batch(reservation);
+              });
+            });
           });
         });
       });
@@ -529,10 +596,18 @@
     confirmation = false;
     byId('owner-recover').textContent = 'Unterbrochene Reservierung freigeben (ohne Löschen)';
   };
+  byId('owner-lab-cleanup').onblur = function () {
+    if (cleanupConfirm && cancelActive) cancelActive('USER_CANCEL');
+  };
   byId('owner-reload').onclick = function () {
     if (!busy || limitedNavigation) window.location.reload();
   };
   document.addEventListener('keydown', function (event) {
+    if ((event.keyCode === 10009 || event.key === 'Escape' || event.key === 'Backspace') &&
+        cleanupConfirm && cancelActive) {
+      cancelActive('USER_CANCEL');
+      event.preventDefault();
+    }
     if ((event.keyCode === 10009 || event.key === 'Escape' || event.key === 'Backspace') &&
         confirmation) {
       confirmation = false;
@@ -550,6 +625,7 @@
   window.addEventListener('beforeunload', function () {
     var closingOwner = owner;
     epoch += 1;
+    cleanupConfirm = null;
     owner = null;
     if (closingOwner) {
       if (typeof closingOwner.cancel === 'function') {

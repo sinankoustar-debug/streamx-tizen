@@ -1,5 +1,58 @@
 # Separates Owner-UI-Experiment – Hostbericht 2026-12-22
 
+## Nachtrag 2026-12-23: Bestätigte Laborbereinigung ohne Neustartnachweis
+
+PR-Kommentar 7985796871 erlaubt diese Ausnahme ausschließlich für das
+synthetische Owner-Labor; die älteren Angaben unten, dass die Owner-UI keine
+Bereinigung anbietet, beschreiben den damaligen Stand. Auf ausdrücklichen
+Befehl prüft die Aktion einen persistenten Prüfpunkt und scannt den aktiven
+Bestand frisch vollständig. Danach zeigt sie den inaktiven Slot, dessen
+Generations-ID und Wechsel-ID sowie die Warnung vor Verlust des
+Rückfallkatalogs und unbestätigter Beständigkeit nach echtem Neustart. Ein
+gesondertes OK reserviert erst dann den Löschvorgang. Zurück, Fokusverlust
+und Reload verwerfen die lokale Bestätigung. Sie ist an Instanz, Revision,
+beide Generationen und Wechsel gebunden und nicht wiederverwendbar. Die
+transaktionalen Kontrollen schützen den aktiven Bestand und lehnen veraltete
+Reservierungen ab. Der private Labor-Proof ist nicht mit dem strengen Proof
+austauschbar; letzterer erhält hier keinen neuen Prozessnachweis.
+
+Die Bereinigung läuft in 50er-Batches und verwendet den vorhandenen Abbruch
+und das 15-Minuten-Zeitlimit. Schon committete Teilbatches können bestehen
+bleiben; bei Fehler/Abbruch den Zustand prüfen und Recovery ausdrücklich
+ausführen, ohne automatischen Retry. Bei vollen 64 Messplätzen wird die
+Laborbereinigung nicht gestartet; Vollprüfung und Recovery bleiben wie zuvor
+auch ohne gespeicherte Messung verfügbar. Pending-Läufe bleiben geschützt.
+Kein Schnellstart oder Reopen allein autorisiert eine Löschung.
+
+**Tatsächlich ausgeführte Hostprüfungen** (Node 24.22.1, Chromium, synthetisch):
+
+- `node --expose-internals --test labs/phase-6c2-idb/tests/*.test.js`:
+  **120/120 PASS**.
+- `find tests -type f -name '*.test.js' ! -name 'release-package.test.js' -print0 | xargs -0 node --expose-internals --test --test-concurrency=1`:
+  **803/803 PASS**. Das historische Git-Objekt `370c03b7ff53053d9ec2b7fea79923726c36b881`
+  wurde zuvor abgerufen; der unveränderte Vergleichstest besteht.
+- `node --expose-internals --test tests/release-package.test.js labs/phase-6c1-idb-ab/tests/*.test.js`:
+  **46/46 PASS**.
+- `node labs/phase-6c2-idb/tests/run-browser.js`: **9/9 Seiten PASS**.
+  Der neue UI-Test erreicht A→B→A ohne Prozessneustart und ohne direkte
+  Cleanup-API-Aufrufe des Tests, vergleicht den gesamten aktiven Store vor
+  und nach dem Löschen und prüft Zurück, Fokusverlust, Reload, beschädigten
+  Inhalt und konkurrierenden Prüfpunktwechsel (14 Assertions). Die vorhandenen
+  nativen Zwei-Kontext-, Messwert-, Kapazitäts- und Remote-Tests bestehen.
+- `node labs/phase-6c2-idb/tests/run-owner-process-restart.js`:
+  **PASS**, zwei Prozesse und gleiches temporäres Profil, 7+14 Assertions.
+- `node --expose-internals labs/phase-6c2-idb/tests/validate.js`,
+  `node --expose-internals scripts/check-es5.js`,
+  `node scripts/prepare-release.js --check`,
+  `node scripts/validate-offline.js` und `python3 scripts/validate-project.py`:
+  **PASS**. Quota, Abbruch und Timeout im neuen UI-Pfad wurden simuliert;
+  kein nativer Quota-, Power-Loss- oder TV-Nachweis.
+
+Rollbackpunkt: `e417ea1`. Keine Installation, Signierung, TV-Aktion oder
+Zusammenführung. Für den Fernseher bleiben reale Prozess-/Stromausfälle,
+Tizen-4.0-Remote-Verhalten und Belastung mit signiertem Paket ungeprüft; diese
+Ausnahme ist kein Produktivverfahren und keine Leistungsaussage.
+
 ## Nachtrag 2026-12-23: Persistenter Prüfpunkt und Prozessneustart-Harness
 
 Die Owner-Komponente speichert auf expliziten UI-Befehl `Neustart-Prüfpunkt

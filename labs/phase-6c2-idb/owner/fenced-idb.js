@@ -948,10 +948,10 @@
     tx.onerror = function () {};
   };
 
-  Owner.prototype.verifyRestart = function (expected, callback) {
-    var self = this;
-    var generation = operationGeneration(this);
-    var ownerState = privateState(this);
+  function verifyCheckpoint(owner, expected, callback, purpose) {
+    var self = owner;
+    var generation = operationGeneration(owner);
+    var ownerState = privateState(owner);
     var tx;
     var controlRequest;
     var checkpointRequest;
@@ -981,6 +981,7 @@
         return;
       }
       if (!validGenerationMetadata(metadata) ||
+          (purpose === 'lab-cleanup' && !validGenerationMetadata(inactiveMetadata)) ||
           (inactiveMetadata && !validGenerationMetadata(inactiveMetadata)) ||
           !checkpointMatches(checkpoint, state, metadata, inactiveMetadata)) {
         fail('RESTART_CHECKPOINT_STALE');
@@ -1023,8 +1024,8 @@
         callback(makeError('REOPEN_REQUIRED'));
         return;
       }
-      tx = requireOpen(this).transaction([CONTROL, STORE_A, STORE_B], 'readonly');
-      trackTransaction(this, tx, 'verification');
+      tx = requireOpen(owner).transaction([CONTROL, STORE_A, STORE_B], 'readonly');
+      trackTransaction(owner, tx, 'verification');
       controlRequest = tx.objectStore(CONTROL).get('state');
     } catch (error) {
       callback(makeError('RESTART_VERIFY_FAILED', error.message));
@@ -1082,6 +1083,7 @@
       }
       ownerState.restartProofs.push({
         handle: result,
+        purpose: purpose,
         instance: result.instance,
         revision: result.revision,
         active: result.active,
@@ -1102,10 +1104,18 @@
       }
     };
     tx.onerror = function () {};
+  }
+
+  Owner.prototype.verifyRestart = function (expected, callback) {
+    verifyCheckpoint(this, expected, callback, 'restart');
   };
 
-  Owner.prototype.reserveCleanup = function (expected, owner, target, confirmed, proof, callback) {
-    var privateOwnerState = privateState(this);
+  Owner.prototype.verifyForLabCleanup = function (expected, callback) {
+    verifyCheckpoint(this, expected, callback, 'lab-cleanup');
+  };
+
+  function reserveConfirmedCleanup(instance, expected, owner, target, confirmed, proof, callback, purpose) {
+    var privateOwnerState = privateState(instance);
     if (!privateOwnerState || !expected) {
       callback(makeError('DB_NOT_OPEN'));
       return;
@@ -1113,7 +1123,7 @@
     var proofIndexValue = proofIndex(privateOwnerState, proof);
     var proofEntry = proofIndexValue === -1 ? null :
       privateOwnerState.restartProofs[proofIndexValue];
-    var proofValid = !!proofEntry && proof &&
+    var proofValid = !!proofEntry && proofEntry.purpose === purpose && proof &&
       proof.instance === proofEntry.instance &&
       proof.revision === proofEntry.revision &&
       proof.active === proofEntry.active &&
@@ -1129,7 +1139,7 @@
       proofEntry.instance === expected.instance &&
       proofEntry.revision === expected.revision &&
       proofEntry.active === expected.active;
-    mutate(this, expected, isTarget(target) && expected ?
+    mutate(instance, expected, isTarget(target) && expected ?
       [storeName(target), storeName(expected.active)] : [],
       function (tx, control, state, fail) {
       var store;
@@ -1144,7 +1154,9 @@
 
       function reserveIfValid() {
         if (ready !== 3) return;
-        if (!checkpointMatches(checkpoint, state, activeMetadata, metadata) ||
+        if (!validGenerationMetadata(activeMetadata) ||
+            (purpose === 'lab-cleanup' && !validGenerationMetadata(metadata)) ||
+            !checkpointMatches(checkpoint, state, activeMetadata, metadata) ||
             checkpoint.checkpointId !== proof.checkpointId ||
             proof.instance !== state.instance || proof.revision !== state.revision ||
             proof.active !== state.active || proof.inactive !== target ||
@@ -1214,6 +1226,14 @@
       if (!error && proofValid) privateOwnerState.restartProofs.splice(proofIndexValue, 1);
       callback(error, token);
     });
+  }
+
+  Owner.prototype.reserveCleanup = function (expected, owner, target, confirmed, proof, callback) {
+    reserveConfirmedCleanup(this, expected, owner, target, confirmed, proof, callback, 'restart');
+  };
+
+  Owner.prototype.reserveLabCleanup = function (expected, owner, target, confirmed, proof, callback) {
+    reserveConfirmedCleanup(this, expected, owner, target, confirmed, proof, callback, 'lab-cleanup');
   };
 
   Owner.prototype.cleanupBatch = function (expected, limit, callback) {

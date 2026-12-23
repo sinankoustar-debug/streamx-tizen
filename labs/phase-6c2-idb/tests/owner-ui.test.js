@@ -16,7 +16,7 @@ function harness(options = {}) {
   let metricFinishes = 0;
   let metricIncarnation = 0;
   const nodes = {};
-  const ids = ['rows', 'prepare', 'checkpoint', 'reload', 'quick', 'verify', 'recover', 'metrics-refresh',
+  const ids = ['rows', 'prepare', 'checkpoint', 'reload', 'quick', 'verify', 'lab-cleanup', 'recover', 'metrics-refresh',
     'cancel', 'metric-run', 'metric-remove', 'metric-confirm',
     'status', 'list', 'metrics', 'capacity'];
   let time = 0;
@@ -25,7 +25,7 @@ function harness(options = {}) {
     getElementById(id) { return nodes[id]; },
     createElement(tag) { return element('', tag.toUpperCase()); },
     querySelectorAll() {
-      return ['rows', 'prepare', 'checkpoint', 'reload', 'quick', 'verify', 'recover',
+      return ['rows', 'prepare', 'checkpoint', 'reload', 'quick', 'verify', 'lab-cleanup', 'recover',
         'metrics-refresh', 'cancel', 'metric-remove'].map(id => nodes['owner-' + id]);
     },
     addEventListener(name, callback) { events[name] = callback; }
@@ -75,7 +75,8 @@ function harness(options = {}) {
   };
   for (const name of ['open', 'create', 'snapshot', 'readFirstPage', 'reserveWrite',
     'writeBatch', 'verifyCandidate', 'switchPointer', 'verifyRestart',
-    'saveRestartCheckpoint', 'recover', 'release']) {
+    'saveRestartCheckpoint', 'recover', 'release', 'verifyForLabCleanup',
+    'reserveLabCleanup', 'cleanupBatch', 'finishCleanup']) {
     Owner.prototype[name] = function (...args) {
       const callback = args.pop();
       calls.push([name, ...args]);
@@ -89,6 +90,9 @@ function harness(options = {}) {
         metadata: { count: 1 }
       });
       else if (name === 'verifyRestart') callback(null, { count: 30 });
+      else if (name === 'verifyForLabCleanup') callback(null, {
+        count: 30, inactive: 'A', inactiveGenerationId: instance, exchangeId: instance
+      });
       else if (name === 'saveRestartCheckpoint') callback(null, {
         checkpointId: '0123456789abcdef0123456789abcdef'
       });
@@ -224,6 +228,72 @@ test('checkpoint is an explicit measured action and exposes no cleanup operation
   assert.equal(h.rows[0].path, 'checkpoint');
   assert.match(h.nodes['owner-status'].textContent, /Kein Prozessneustartnachweis/);
   assert(!h.calls.some(call => call[0] === 'reserveCleanup'));
+});
+
+test('laboratory cleanup requires a fresh scan and separate confirmation; Back and blur cancel', () => {
+  const h = harness();
+  h.click('lab-cleanup');
+  assert.deepEqual(h.calls.map(call => call[0]), ['open', 'snapshot', 'verifyForLabCleanup']);
+  assert.match(h.nodes['owner-status'].textContent, /Rückfallkatalog A.*Wechsel.*unbestätigt/);
+  h.events.keydown({ keyCode: 10009, preventDefault() {} });
+  h.flush();
+  assert(!h.calls.some(call => call[0] === 'reserveLabCleanup'));
+  h.calls.length = 0;
+  h.click('lab-cleanup');
+  h.nodes['owner-lab-cleanup'].onblur();
+  h.flush();
+  assert(!h.calls.some(call => call[0] === 'reserveLabCleanup'));
+  h.calls.length = 0;
+  h.click('lab-cleanup');
+  h.click('lab-cleanup');
+  h.flush();
+  assert.deepEqual(h.calls.map(call => call[0]), [
+    'open', 'snapshot', 'verifyForLabCleanup', 'reserveLabCleanup',
+    'cleanupBatch', 'finishCleanup', 'close'
+  ]);
+  assert.equal(h.rows[h.rows.length - 1].path, 'lab-cleanup-no-restart');
+  assert.match(h.nodes['owner-status'].textContent, /Kein Neustartnachweis/);
+});
+
+test('laboratory cleanup fails safely on quota and reservation errors without retry', () => {
+  for (const method of ['verifyForLabCleanup', 'reserveLabCleanup', 'cleanupBatch', 'finishCleanup']) {
+    const h = harness({ error: { method, code: 'QUOTA_SIMULATED' } });
+    h.click('lab-cleanup');
+    if (method !== 'verifyForLabCleanup') h.click('lab-cleanup');
+    h.flush();
+    assert.match(h.nodes['owner-status'].textContent, /QUOTA_SIMULATED.*Löschbatches.*Kein Neustartnachweis/);
+    assert.equal(h.calls.filter(call => call[0] === method).length, 1);
+    if (method === 'verifyForLabCleanup' || method === 'reserveLabCleanup') {
+      assert(!h.calls.some(call => call[0] === 'cleanupBatch'));
+    }
+    assert(!h.calls.some(call => call[0] === 'switchPointer'));
+    assert.equal(h.rows[0].status, 'error');
+  }
+});
+
+test('cancel and deadline invalidate late laboratory cleanup callbacks', () => {
+  for (const method of ['verifyForLabCleanup', 'reserveLabCleanup', 'cleanupBatch', 'finishCleanup']) {
+    for (const timeout of [false, true]) {
+      const options = { hold: method };
+      const h = harness(options);
+      h.click('lab-cleanup');
+      if (method !== 'verifyForLabCleanup') h.click('lab-cleanup');
+      if (timeout) h.expire();
+      else h.click('cancel');
+      h.flush();
+      assert.match(h.nodes['owner-status'].textContent, /Laborbereinigung unterbrochen.*Löschbatches/);
+      const calls = h.calls.length;
+      options.complete(null, { active: 'B', target: 'A', revision: 3 });
+      h.flush();
+      assert.equal(h.calls.length, calls, 'late transaction callback must not continue cleanup');
+      assert.equal(h.nodes['owner-prepare'].disabled, false);
+      assert.equal(h.rows[0].status, 'error');
+    }
+  }
+  const full = harness({ capacity: true });
+  full.click('lab-cleanup');
+  full.flush();
+  assert(!full.calls.some(call => call[0] === 'open'), 'full measurement store blocks cleanup');
 });
 
 test('missing DB and stale page fail closed without creation or automatic recovery', () => {

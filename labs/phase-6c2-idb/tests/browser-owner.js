@@ -305,6 +305,20 @@
     }).then(function () {
       return restart(ownerB, current);
     }).then(function (proof) {
+      return expectFailure(call(ownerB, 'reserveLabCleanup',
+        [current, 'cleanup-owner', 'A', true, proof]), 'CLEANUP_AUTHORIZATION_REQUIRED')
+        .then(function () { return call(ownerB, 'verifyForLabCleanup', [current]); })
+        .then(function (labProof) {
+          return expectFailure(beginCleanup(ownerB, current, 'A', labProof, true),
+            'CLEANUP_AUTHORIZATION_REQUIRED');
+        }).then(function () {
+          return state(ownerA);
+        }).then(function (unchanged) {
+          assert(unchanged.revision === current.revision && unchanged.phase === 'idle',
+            'strict and laboratory proofs cannot be exchanged or mutate state');
+          return proof;
+        });
+    }).then(function (proof) {
       var revision = proof.revision;
       var active = proof.active;
       var inactiveGenerationId = proof.inactiveGenerationId;

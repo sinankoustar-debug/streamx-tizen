@@ -53,8 +53,10 @@ vergleicht zusätzlich den gespeicherten Prüfpunkt und das exakte inaktive
 Ziel in seiner Kontroll-/Katalogtransaktion. Die Komponente erzwingt trotzdem
 keinen neuen Dokument-/Prozesskontext oder neuen Boot relativ zur
 Veröffentlichung. Tizen 4.0 dokumentiert hierfür keine verlässliche
-Prozess-Generationskennung; daher besitzt die fernbedienbare Owner-UI
-weiterhin keine Cleanup-Aktion. Der separate Host-Harness führt Cleanup nur nach
+Prozess-Generationskennung. Die später ausdrücklich autorisierte separate
+Owner-Laborbereinigung verzichtet darauf nur für synthetische Daten und meldet
+diese Einschränkung vor der Bestätigung; ihr Proof ist nicht mit dem strengen
+Proof austauschbar. Der separate Host-Harness führt seinen Cleanup nur nach
 beobachtetem Ende und erneutem Start eines Chromium-Prozesses mit demselben
 Profil aus. Das ist **kein TV-Neustartnachweis und keine
 Produktions-Cleanup-Autorisierung**. Private Proof-Snapshots sind von den

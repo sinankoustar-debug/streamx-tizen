@@ -76,7 +76,9 @@ for (const match of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
 }
 assert(html.indexOf('src="owner-metrics.js"') < html.indexOf('src="owner-ui.js"'));
 const ownerUI = fs.readFileSync(path.join(root, 'app/owner-ui.js'), 'utf8');
-assert.doesNotMatch(ownerUI, /indexedDB|reserveCleanup|cleanupBatch|finishCleanup|Phase6C2Storage/);
+assert.doesNotMatch(ownerUI, /indexedDB|['"]reserveCleanup['"]|Phase6C2Storage/);
+assert.match(ownerUI, /verifyForLabCleanup/);
+assert.match(ownerUI, /reserveLabCleanup/);
 assert.match(ownerUI, /'readFirstPage', \[snapshot, 49\]/);
 const ownerMetrics = fs.readFileSync(path.join(root, 'app/owner-metrics.js'), 'utf8');
 assert.match(ownerMetrics, /StreamX-Phase6C2-Owner-Metrics-v1/);

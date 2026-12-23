@@ -28,12 +28,14 @@ vollständiger aktiver Scan nach einem Dokument-Reopen vergleicht diesen
 Prüfpunkt. Das ersetzt **keinen echten App-/TV-Prozessneustartnachweis**.
 Samsung dokumentiert Tizen-4.0-`contextId` als laufenden App-Kontext, aber
 keine Stabilitäts-/Nicht-Wiederverwendungsregel für Neustarts; der
-Statuslistener bietet keine dokumentierte Ereigniswiedergabe. Daher darf das
-Owner-Experiment Cleanup nicht freigeben, auch nicht nach Prüfpunkt, Reload
-oder Vollscan. Eine Inaktiv-Bereinigung dieses Owner-Experiments bleibt für einen
-späteren, separat freizugebenden Aufbau mit vertrauenswürdigem Lifecycle-
-Beleg gesperrt. Keine Berechtigung oder private Service-App wird hier
-vorgeschlagen.
+Statuslistener bietet keine dokumentierte Ereigniswiedergabe. Der strenge
+Neustartpfad erhält daher keinen TV-Nachweis durch Prüfpunkt, Reload oder
+Vollscan. Eine gesonderte Owner-Aktion darf seit PR-Kommentar 7985796871
+ausschließlich synthetische Labordaten nach frischer aktiver Vollprüfung und
+expliziter Warnung/Bestätigung ohne diesen Nachweis bereinigen. Sie entfernt
+den Rückfallkatalog; dessen Beständigkeit nach echtem Neustart ist unbestätigt.
+Dies ist keine TV- oder Produktionsfreigabe. Keine Berechtigung oder private
+Service-App wird hier vorgeschlagen.
 
 Der Host-only Test
 `node labs/phase-6c2-idb/tests/run-owner-process-restart.js` startet zwei
@@ -41,8 +43,8 @@ getrennte Chromium-Prozesse auf demselben temporären Profil und derselben
 Origin. Nur sein externer Runner kennt den beobachteten Exit und veranlasst
 die explizit bestätigte synthetische Cleanup-Operation; danach wird A→B→A
 über die Labor-UI wiederholt. Diese Durchführung ist ausdrücklich kein
-physischer TV-Test. Die Owner-App-Paket-UI besitzt weiterhin keine
-Cleanup-Aktion; andere bestehende A/B-Laboraktionen wurden nicht geändert.
+physischer TV-Test. Die spätere separate Owner-UI-Ausnahme beansprucht keinen
+Prozessneustart; andere bestehende A/B-Laboraktionen wurden nicht geändert.
 
 ## Ziel und Vergleich
 

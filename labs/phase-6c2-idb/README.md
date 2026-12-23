@@ -46,22 +46,31 @@ Keine Fenced-Datenbank wird beim Laden geöffnet oder geprüft.
    und die eindeutige Wechsel-ID. **Er ist ausdrücklich kein Prozess- oder
    TV-Neustartnachweis.** Der getrennte Vollscan nach einem Dokument-Reopen
    vergleicht den Prüfpunkt und prüft alle aktiven Fixtures vollständig;
-   weder Reload noch Vollscan geben im Owner-Experiment eine Cleanup-Aktion
-   frei.
+   weder Reload noch Vollscan allein geben eine Bereinigung frei.
 4. Fehler verwerfen die gesamte Seite; keine automatische Reparatur oder
    Löschung.
    **Separate Recovery** braucht zwei Bestätigungen; Zurück oder Fokusverlust
    hebt die Bestätigung auf. Sie fencet/übernimmt eine unterbrochene
    Reservierung, gibt sie frei und prüft dann den aktiven Bestand vollständig.
-   Kandidatendaten bleiben liegen. Es gibt keine Cleanup-Taste und keinen
-   verwendbaren Cleanup-Proof in dieser UI.
+   Kandidatendaten bleiben liegen.
+5. **Laborbereinigung ohne Neustartnachweis** ist eine ausdrücklich
+   freigegebene Ausnahme nur für dieses synthetische Owner-Labor (PR-Kommentar
+   7985796871), keine Produktionsfreigabe. Bei vorhandenem Prüfpunkt prüft die
+   Aktion den aktiven Bestand frisch vollständig und zeigt vor einem separaten
+   OK inaktive Generation und Wechsel sowie den Verlust des Rückfallkatalogs
+   und die nach echtem Neustart unbestätigte Beständigkeit. Zurück, Fokusverlust
+   oder Reload verwerfen die Bestätigung. Jede 50er-Löschtransaktion prüft
+   weiterhin Zustand, Revision, Eigentümer und Ziel atomar; bereits bestätigte
+   Teilbatches bleiben bei Abbruch/Fehler bestehen. Aktive Daten bleiben
+   geschützt. Prüfpunkt erneut anlegen und Zustand/Recovery bei Fehler manuell
+   prüfen; keine automatische Wiederholung.
 
 **Grenzen:** Der bounded read ist kein vollständiger Inhaltsbeweis; ein Fehler
 bei Key 80 bleibt außerhalb der Seite unentdeckt und wird erst im separaten
 Vollscan gefunden. Bestehende Kandidaten/Altgenerationen werden nie
 automatisch geleert. Erneutes Vorbereiten kann deshalb `TARGET_NOT_EMPTY`
-melden; die UI bietet bewusst keine Löschung an. Recovery gibt nur die
-Reservierung frei, nicht die belegten Records. Ein Reopen ist ein neuer
+melden; die separate Laborbereinigung erfordert die genannten Voraussetzungen.
+Recovery gibt nur die Reservierung frei, nicht die belegten Records. Ein Reopen ist ein neuer
 Dokument-/Connection-Kontext, **kein Browserprozess-, Betriebssystem- oder
 TV-Neustart**.
 
