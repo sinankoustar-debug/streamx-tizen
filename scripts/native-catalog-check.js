@@ -9,6 +9,7 @@ async function exercise(overlapSmoke,benchmarkSizes,benchmarkRepetitions){
  const out=document.querySelector('pre');
  function check(value,label){if(!value)throw Error(label);out.textContent+='PASS '+label+'\n';}
  let name='synthetic-'+crypto.randomUUID();
+ let repoDbName=name;
  let benchmarkObserver=null;
  function instrument(db){
   if(db.__streamXBenchInstrumented)return;
@@ -46,7 +47,7 @@ async function exercise(overlapSmoke,benchmarkSizes,benchmarkRepetitions){
   };
  }
  const isolated={open:(db,v)=>{
-  const request=indexedDB.open(db,v);
+  const request=indexedDB.open(overlapSmoke==='benchmark'?repoDbName:db,v);
   request.addEventListener('success',()=>instrument(request.result));
   return request;
  }};
@@ -73,6 +74,7 @@ async function exercise(overlapSmoke,benchmarkSizes,benchmarkRepetitions){
    for(const size of benchmarkSizes)for(let repeat=1;repeat<=benchmarkRepetitions;repeat+=1){
     if([2000,10000,50000].indexOf(size)<0||benchmarkRepetitions<1||benchmarkRepetitions>3)throw Error('BENCHMARK_OPTIONS_INVALID');
     name='benchmark-'+size+'-'+repeat+'-'+crypto.randomUUID();
+    repoDbName=name;
     probeName=name+'-overlap';
     repo=open();
     const fixture=input('shared',size).text,urls=['https://streamx-test.invalid/a','https://streamx-test.invalid/b','https://streamx-test.invalid/c'];
