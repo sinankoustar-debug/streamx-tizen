@@ -203,9 +203,15 @@ test('interrupted approved retirement resumes from its persisted marker without 
  assert.equal(detached.activePlaylistUrl,url(2));
  assert.equal(h.db.inspect(NAME,'appState').find(s=>s.key==='pendingRetirement').catalogId,h.first);
  assert.equal(h.rows(h.first).length,501);
+ const retiredMeta=h.db.inspect(NAME,'catalogMeta').find(m=>m.catalogId===h.first);
  h.repo.close();
  const restarted=Repository.create({indexedDB:h.db,keyRange:h.db.keyRange,confirmRetirement:true,atomicRecheck:true});
  t.after(()=>restarted.close());
+ h.db.corrupt(NAME,'catalogMeta',['catalog',h.first],m=>({...m,syncedAt:m.syncedAt+1}));
+ await assert.rejects(invoke(restarted,'cleanup'),{code:'REPO_CLEANUP_CHANGED'});
+ assert.equal(h.rows(h.first).length,501);
+ assert.equal(h.db.inspect(NAME,'appState').some(s=>s.key==='pendingRetirement'),true);
+ h.db.corrupt(NAME,'catalogMeta',['catalog',h.first],()=>retiredMeta);
  await invoke(restarted,'cleanup');
  assert.equal(h.db.inspect(NAME,'appState').some(s=>s.key==='pendingRetirement'),false);
  assert.equal(h.rows(h.first).length,0);
