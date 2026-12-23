@@ -21,6 +21,8 @@ jobs:
       - run: node scripts/catalog-overlap-model-smoke.js
       - run: node scripts/native-catalog-check.js --overlap-smoke
       - run: node scripts/native-catalog-check.js
+      - name: Smoke real app UI with 2k synthetic entries, native IndexedDB and AVPlay stub
+        run: node scripts/check-player-settings.js /usr/bin/google-chrome --smoke-2k
       - run: node scripts/verify-streamx-transfer.js
       - name: Regress transaction observation and late native outcomes
         run: node --test --test-name-pattern='6D.1a|repeated fenced writes|complete stays authoritative' tests/storage-134.test.js

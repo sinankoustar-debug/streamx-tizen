@@ -6,7 +6,7 @@
 // Host Chrome evidence only; not Tizen/TV/AVPlay evidence. Optional argv[3]: screenshot directory.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),cp=require('node:child_process'),assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
-const browser=process.argv[2],shots=process.argv[3];if(!browser||!path.isAbsolute(browser)||!fs.existsSync(browser))throw Error('EXPLICIT_INSTALLED_BROWSER_REQUIRED');
+const browser=process.argv[2],smoke=process.argv[3]==='--smoke-2k',shots=smoke?null:process.argv[3];if(!browser||!path.isAbsolute(browser)||!fs.existsSync(browser))throw Error('EXPLICIT_INSTALLED_BROWSER_REQUIRED');
 if(shots)fs.mkdirSync(shots,{recursive:true});
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),'streamx-player-'));
 const SEED='https://streamx-test.invalid/phase3d-seed.m3u';
@@ -14,7 +14,7 @@ const SEED='https://streamx-test.invalid/phase3d-seed.m3u';
 const SENTINEL={host:'http://sentinel-host-3d.invalid:8080',user:'sentinel_user_3d',pass:'sentinel_pass_3d',url:'https://sentinel-url-3d.invalid/get.php?username=sentinel_u&password=sentinel_p'};
 const live=Array.from({length:30},(_,i)=>'#EXTINF:-1 group-title="Synthetic Live '+(i%2)+'",Fictional Channel '+i+(i===2?' with a deliberately long synthetic name for ellipsis checks':'')+'\nhttps://streamx-test.invalid/live/'+i+'.ts');
 const movies=Array.from({length:6},(_,i)=>'#EXTINF:-1 group-title="Synthetic Movies",Fictional Movie '+i+(i===0?' with a deliberately long synthetic title that must ellipsize in the transport panel':'')+'.mp4\nhttps://streamx-test.invalid/movie/'+i+'.mp4');
-const playlist='#EXTM3U\n'+live.concat(movies).join('\n');
+const playlist=smoke?require('./synthetic-playlist-fixture').makePlaylist(2000).replace(/ tvg-logo="[^"]*"/g,''):'#EXTM3U\n'+live.concat(movies).join('\n');
 // Minimal synchronous-state AVPlay recorder. Duration/position/tracks are scenario-controlled.
 const avplay=`window.__av={calls:[],duration:0,position:0,state:'NONE',listener:{}};window.webapis={avplay:{
  getState:function(){return __av.state;},open:function(u){__av.calls.push('open');__av.state='IDLE';},close:function(){__av.calls.push('close');__av.state='NONE';},
@@ -32,12 +32,15 @@ function stage(){
  fs.copyFileSync('styles.css',path.join(root,'styles.css'));
  const app=fs.readFileSync('app.js','utf8');assert(/\}\)\(\);\s*$/.test(app),'APP_HOOK_ANCHOR');
  fs.writeFileSync(path.join(root,'app.js'),app.replace(/\}\)\(\);\s*$/,'window.__p3d={state:state,setView:setView,items:itemList,remote:remote,player:player,vod:vod,repository:repository,openSettings:openSettings,settingsCategory:settingsCategory,screen:function(){return activeScreen;},busy:function(){return startupBusy||!!syncRun||!!reading||!!pendingLocal||pagingTimer!==null;},view:function(){return localSnapshot;}};\n})();'));
- fs.writeFileSync(path.join(root,'playlist-config.js'),avplay+'localStorage.setItem("streamx_playlist_url",'+JSON.stringify(SEED)+');window.fetch=function(url){return url==='+JSON.stringify(SEED)+'?Promise.resolve({ok:true,status:200,text:function(){return Promise.resolve('+JSON.stringify(playlist)+');}}):Promise.reject(new Error("BLOCKED_IN_HOST_CHECK"));};');
+ const idbProbe=smoke?"window.__nativeIdbOpens=0;(function(){var open=indexedDB.open;indexedDB.open=function(){var r=open.apply(indexedDB,arguments);r.addEventListener('success',function(){if(r.result instanceof IDBDatabase)window.__nativeIdbOpens++;});return r;};})();":"";
+ fs.writeFileSync(path.join(root,'playlist-config.js'),avplay+idbProbe+'localStorage.setItem("streamx_playlist_url",'+JSON.stringify(SEED)+');window.fetch=function(url){return url==='+JSON.stringify(SEED)+'?Promise.resolve({ok:true,status:200,text:function(){return Promise.resolve('+JSON.stringify(playlist)+');}}):Promise.reject(new Error("BLOCKED_IN_HOST_CHECK"));};');
  const html=fs.readFileSync('index.html','utf8').replace(/<script src="\$WEBAPIS[^"]*"><\/script>/,'');assert(html.includes('playlist-config.js'));
  fs.writeFileSync(path.join(root,'index.html'),html);return pathToFileURL(path.join(root,'index.html')).href;
 }
 function cdp(child){
  let id=0,buf=Buffer.alloc(0);const waiting=new Map();
+ function disconnected(){for(const w of waiting.values())w.reject(Error('BROWSER_CONNECTION_CLOSED'));waiting.clear();}
+ child.on('error',disconnected);child.on('close',disconnected);child.stdio[3].on('error',disconnected);child.stdio[4].on('error',disconnected);
  child.stdio[4].on('data',d=>{buf=Buffer.concat([buf,d]);let at;while((at=buf.indexOf(0))>=0){const msg=JSON.parse(buf.subarray(0,at).toString());buf=buf.subarray(at+1);
   if(msg.id&&waiting.has(msg.id)){const w=waiting.get(msg.id);waiting.delete(msg.id);msg.error?w.reject(Error(JSON.stringify(msg.error))):w.resolve(msg.result);}}});
  return (method,params,sessionId)=>new Promise((resolve,reject)=>{const m={id:++id,method,params:params||{}};if(sessionId)m.sessionId=sessionId;waiting.set(m.id,{resolve,reject});child.stdio[3].write(JSON.stringify(m)+'\0');});
@@ -47,6 +50,7 @@ async function run(w,h){
  const url=stage();
  const child=cp.spawn(browser,['--headless=new','--disable-gpu','--no-first-run','--disable-background-networking','--disable-extensions','--no-default-browser-check','--force-device-scale-factor=1',
   '--window-size='+w+','+h,'--user-data-dir='+path.join(temp,'profile-'+w),'--remote-debugging-pipe','about:blank'],{stdio:['ignore','ignore','pipe','pipe','pipe']});
+ const watchdog=smoke?setTimeout(()=>{console.error('TIMEOUT 2k app UI smoke');child.kill();process.exit(1);},120000):null;
  let stderr='';child.stderr.on('data',d=>{stderr+=d;});
  const send=cdp(child),evidence={viewport:w+'x'+h};
  try{
@@ -70,6 +74,24 @@ async function run(w,h){
   await until(function(){var p=window.__p3d;return !!(p&&p.state.local&&p.view()&&!p.busy());},'startup',60000);
   await until(function(){return document.getElementById('settings').classList.contains('hidden')&&window.__p3d.view().rows.length>0;},'live rows');
   await frame();
+
+  if(smoke){
+   assert(await evaluate(function(){return window.__nativeIdbOpens>0&&window.__p3d.state.catalog&&window.__p3d.state.catalog.count===2000;}),'NATIVE_IDB_2000_CATALOG');
+   await s('Page.reload',{ignoreCache:true});
+   await until(function(){var p=window.__p3d;return !!(p&&p.state.local&&p.state.catalog&&p.state.catalog.count===2000&&p.view()&&!p.busy()&&p.view().rows.length);},'reopened catalog',60000);
+   assert(await evaluate(function(){return window.__nativeIdbOpens>0&&__av.state==='NONE'&&__av.calls.length===0;}),'NATIVE_IDB_REOPEN_NO_AUTOPLAY');
+   await evaluate(function(){window.__p3d.items.focus(0);});
+   assert.equal(await evaluate(function(){return document.activeElement.streamxIndex;}),0,'INITIAL_ITEM_FOCUS');
+   await key(40,'ArrowDown');
+   assert.equal(await evaluate(function(){return document.activeElement.streamxIndex;}),1,'REMOTE_FOCUS_MOVED');
+   await key(13,'Enter');
+   await until(function(){return __av.state==='PLAYING'&&document.getElementById('app').classList.contains('playing-fullscreen');},'stub playback');
+   assert.equal(await opens(),1,'STUB_ONE_OPEN');
+   assert.equal(await evaluate(function(){return __av.calls.filter(function(c){return c==='prepareAsync';}).length;}),1,'STUB_ONE_PREPARE');
+   assert.equal(await evaluate(function(){return __av.calls.filter(function(c){return c==='play';}).length;}),1,'STUB_ONE_PLAY');
+   console.log('PASS 2k app UI smoke: native IndexedDB import/reopen, remote focus, stub AVPlay (host Chromium only)');
+   return;
+  }
 
   // 1. Live fullscreen: transparent surface, full-viewport video geometry, one open.
   await evaluate(function(){window.__p3d.items.focus(1);});const playingName=await evaluate(function(){return document.activeElement.streamxRecord&&document.activeElement.streamxRecord.name;});assert(/deliberately long/.test(playingName),'LONG_CHANNEL_FOCUSED '+playingName);await key(13,'Enter');
@@ -333,9 +355,9 @@ async function run(w,h){
   evidence.calls=await evaluate(function(){var c={};__av.calls.forEach(function(n){c[n]=(c[n]||0)+1;});return c;});
   assert.equal(evidence.calls.open,2,'TOTAL_OPENS');assert.equal(evidence.calls.prepareAsync,2,'TOTAL_PREPARES');
   console.log('PASS installed browser Phase 3D player/settings (host Chrome, production app, fictional data, stubbed AVPlay) '+JSON.stringify(evidence));
- }finally{child.kill();await wait(200);}
+ }finally{if(watchdog)clearTimeout(watchdog);child.kill();await wait(200);}
 }
-(async()=>{for(const [w,h] of [[1920,1080],[1280,720]])await run(w,h);})().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{
+(async()=>{for(const [w,h] of (smoke?[[1920,1080]]:[[1920,1080],[1280,720]]))await run(w,h);})().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{
  const target=fs.realpathSync(temp);assert.equal(path.dirname(target),fs.realpathSync(os.tmpdir()));assert(path.basename(target).startsWith('streamx-player-'));
  try{fs.rmSync(target,{recursive:true,force:true,maxRetries:3,retryDelay:200});}catch{console.log('Temporary isolated browser profile retained; fictional data only: '+target);}
 });

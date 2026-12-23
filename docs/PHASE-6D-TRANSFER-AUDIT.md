@@ -348,3 +348,17 @@ Jobs; ein späterer Dokumentationscommit ist damit nicht automatisch geprüft.
 Keine TV-Aktion, kein Merge/Release; reale Quota, Crash-/Neustartverhalten und
 AVPlay bleiben offen und **die Freigabe gesperrt**. Rückweg vor dieser Analyse:
 `0b15c98053c6d7a8055e31b5612a5b88fd741435`; dies ist kein Gerätedaten-Backup.
+
+## Phase 6D.3a – 2k App-UI-Smoke
+
+`node scripts/check-player-settings.js /usr/bin/google-chrome --smoke-2k`
+führt die echte App in einem frischen Chromium-Profil mit der gemeinsamen
+synthetischen 2k-Fixture, nativer IndexedDB und dem vorhandenen AVPlay-Stub aus.
+Der Test prüft Kataloggröße und native Datenbanköffnung, Wiederherstellung ohne
+Autoplay nach Reload, Remote-Fokuswechsel und je einen Stub-Aufruf für Open,
+Prepare und Play. Der Smoke läuft im bestehenden `native-catalog`-CI-Job;
+Start/Reload sind auf je 60 Sekunden, der Gesamtlauf auf 120 Sekunden begrenzt.
+Ein Browserstart ohne nutzbare Sandbox ist ein Fehler, kein Skip. Der lokale
+Agent-Container hatte keine nutzbare Chromium-Sandbox; die CI-Ausführung ist
+deshalb separat zu beurteilen. Keine Messreihe, kein Nachweis echter TV- oder
+AVPlay-Funktion und keine Freigabe; 10k/50k folgen erst nach grünem Smoke.
