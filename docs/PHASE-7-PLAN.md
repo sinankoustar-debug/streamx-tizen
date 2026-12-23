@@ -1,0 +1,131 @@
+# Phase 7.0 – Bestandsaufnahme und Arbeitsplan
+
+Stand der Bestandsaufnahme: PR #85, Branch
+`feature/1.4.3-streamx-catalog`, Quell-SHA
+`b10165b7c05ed3a8812e026739193ec900e32e59`; Basis
+`chore/phase-6a-tv-acceptance-1.4.2` bei
+`2b42a7935a5c5261185ebe16efb7cb69e822f945`. Der neue Plan ist eine
+Dokumentationsänderung über diesem Stand. Die Phase-2-Issues nennen dagegen
+den historischen Stand `16763e1d`; ihre alten Branch- und PR-Vorgaben sind
+kein Nachweis, dass ihr Inhalt auf PR #85 fehlt. Es wird kein zusätzlicher PR
+erstellt. Issue-Status ist kein Integrationsnachweis.
+
+**Nur 7.0 ist beauftragt.** Die folgenden Pakete sind Vorschläge zur
+gesonderten Prüfung, keine Implementierungsfreigabe. Statusbegriffe:
+*integriert* = Quelle/Test im untersuchten Checkout vorhanden;
+*Hostbeleg* = Modell-/Stub-Test, kein TV-Beweis; *offen* = nicht nachgewiesen;
+*reproduzierbare Einschränkung* ist nicht automatisch ein Fehler.
+
+## Abgleich der Issues
+
+| Auftrag | Tatsächlicher Integrationsstand und Beleg | Offen |
+| --- | --- | --- |
+| [#26](https://github.com/sinankoustar-debug/streamx-tizen/issues/26) Bestandsaudit | [Phase-6D-Abschluss](PHASE-6D-TRANSFER-AUDIT.md#phase-6d--abschließender-status-und-übergabevorschlag) ordnet F01–F11 Host-/TV-Belegen zu; dieser Plan aktualisiert die Funktionsbereiche. Die im historischen Issue genannte Datei `STREAMX-PHASE-2-COMPLETION-PLAN.md` ist im aktuellen Checkout nicht vorhanden. | Kein pauschaler Abschluss alter Issues und keine Übertragung früherer TV-Abnahmen auf 1.4.3. |
+| [#28](https://github.com/sinankoustar-debug/streamx-tizen/issues/28) Navigation/Suche/Fokus | [Issue-28-Bericht](STREAMX-ISSUE-28-NAVIGATION-REPORT.md#reproduction-and-fix) dokumentiert frühere reproduzierte Markerfehler und Fix. [`navigation-paging.test.js`](../tests/navigation-paging.test.js) prüft recycelten Fokus, Filter, veraltete Antworten und beide Richtungen an 49/50/51 und 99/100/101; [`streamx-transfer.test.js`](../tests/streamx-transfer.test.js) prüft F01/F02. | Auf diesem Stand kein weiterer reproduzierter Navigationsdefekt belegt; ob der frühere intermittierende TV-Marker denselben Grund hatte, ist unbekannt. F01/F02/F06/F09 auf 1.4.3 offen. |
+| [#29](https://github.com/sinankoustar-debug/streamx-tizen/issues/29) Playback/Resume | [Issue-29-Bericht](STREAMX-ISSUE-29-PLAYBACK-REPORT.md#demonstrated-defects-and-changes) dokumentiert drei behobene Hostdefekte. [`playback-session.test.js`](../tests/playback-session.test.js) prüft u. a. gleichen Owner ohne Reopen, Pause, nicht suchfähige Medien, späte Seek-Callbacks und Resume; [`avplay.test.js`](../tests/avplay.test.js) prüft Owner und Retry. | Kein weiterer aktueller funktionaler Defekt nachgewiesen; nativer AVPlay, F03 und tatsächliches Verhalten am TV bleiben offen. |
+| [#30](https://github.com/sinankoustar-debug/streamx-tizen/issues/30) Serien/Lesen | [`series-browser.js`](../js/series-browser.js) und [`series-progressive.test.js`](../tests/series-progressive.test.js) bieten bereits vorläufige Titelseiten, begrenzte Reads, Abbruch und Generation-Fencing. Der [Issue-30-Bericht](STREAMX-ISSUE-30-SERIES-PERFORMANCE-REPORT.md) dokumentiert außerdem begrenzte Stale-Recovery. | Hierarchie/Restore warten auf vollständigen Index; das ist reproduzierbar und schützt Vollständigkeit. Keine tatsächliche aktuelle App-/TV-Latenz oder sicher gleichwertige schnellere Hierarchie nachgewiesen. |
+
+Die [1.4.2-TV-Abnahme](STREAMX-1.4.2-TV-ACCEPTANCE.md) ist Geräte-Evidenz
+für ihren eigenen Stand, nicht für diesen Kandidaten. Der 2k-Chromium-App-Smoke
+verwendet native IndexedDB und AVPlay-Stubs, keine echte Wiedergabe. Die
+Repository-Benchmarks sind keine App-UI- oder TV-Messung.
+
+Für diese Bestandsaufnahme auf `b10165b`: lokal Node `v24.22.1`,
+`node --test --test-concurrency=1 tests/navigation-paging.test.js tests/avplay.test.js tests/playback-session.test.js tests/series-startup.test.js tests/series-progressive.test.js`
+vom Repositorywurzelverzeichnis: **211 bestanden, 0 fehlgeschlagen,
+0 übersprungen**. Die Tests simulieren Gerät und/oder Speicher; sie ersetzen
+keine physische Abnahme. Auf dem Produktstand `21a7037` war
+[CI 51451335960](https://github.com/sinankoustar-debug/streamx-tizen/actions/runs/51451335960)
+Versuch 2 mit drei Jobs erfolgreich. Der Dokumentationsstand `b10165b` hatte
+bei Prüfung [PR-Lauf 51454612353](https://github.com/sinankoustar-debug/streamx-tizen/actions/runs/51454612353)
+`action_required` und 0 Jobs; nicht als grün interpretieren.
+
+## Priorisierte reproduzierbare Grenzen und Beweislücken
+
+1. **P1 – Serienhierarchie wartet vollständig (nachgewiesenes Verhalten,
+   kein nachgewiesener Defekt).** In
+   [`series-progressive.test.js:109–115`](../tests/series-progressive.test.js)
+   einen vorläufigen Titel aus verschachtelten synthetischen Folgen öffnen:
+   Nach drei weiteren 250er-Leseschritten bleibt die Staffelabfrage offen;
+   erst nach vollständigem Scan kommen beide Staffeln mit den späten Folgen.
+   Das ist eine aktuelle, reproduzierbare funktionale Wartebedingung. Ein
+   vorzeitiges Öffnen ohne Vollständigkeitsnachweis könnte Folgen verlieren.
+   Wie stark dies am TV stört, ist unbekannt.
+2. **P2 – spärliche Seriensuche (nachgewiesenes Verhalten).**
+   [`series-progressive.test.js:94–106`](../tests/series-progressive.test.js)
+   zeigt eine erst am Ende gefundene Übereinstimmung und einen frühen Treffer
+   nach begrenzter Wartezeit; ein endgültig leeres Ergebnis darf erst nach
+   vollständigem Scan erscheinen. Dies betrifft den Series-Browser-Test;
+   daraus keine gemessene End-to-End-App-Latenz oder einen Defekt ableiten.
+3. **P3 – Navigation und Playback (nicht reproduziert auf aktuellem
+   Stand).** Frühere Marker-/Resume-Fehler sind mit Regressionen abgedeckt.
+   Offene physische Symptome sind keine hinreichende Grundlage für einen
+   erneuten Fix. F01/F02/F03/F09 bleiben als konkrete Geräteprüffälle erhalten.
+
+## Kleine Pakete für spätere gesonderte Beauftragung
+
+### 7.1 Navigation und Suche
+
+- **7.1a – Reproduktionsabgleich:** F01/F02 und den historischen
+  Suchgruppenmarker mit synthetischen Daten und bestehenden Tests prüfen;
+  exakte Eingaben, Fokus/aktiven Filter, erwartetes und tatsächliches Ergebnis
+  sowie SHA festhalten. Nur bei reproduziertem Fehler 7.1b beauftragen.
+- **7.1b – kleinster Fix:** nur den belegten Pfad ändern, mit Regressionen
+  für logischen Fokus, Filter, verzögerte Antworten, gehaltene Tasten und
+  beidseitige Grenzen 49/50/51 und 99/100/101; kein automatischer Retune.
+  Akzeptanz: neue Regression scheitert vor dem Fix und besteht danach; alte
+  gezielte Tests und 7.4 bestehen. Abhängigkeit: 7.1a, Freigabe und
+  Abstimmung gemeinsamer `app.js`-Änderungen.
+
+### 7.2 Playback und Resume
+
+- **7.2a – Reproduktionsabgleich:** F03 sowie fortgesetzte Live-Wiedergabe,
+  Pauseabsicht und Resume/Restart anhand bestehender Stubfälle und konkreter
+  Beobachtungen eingrenzen; kein realer AVPlay-Erfolg aus dem Stub folgern.
+- **7.2b – nur bei belegter Lücke:** kleinste Regression und Korrektur für
+  den betreffenden Zustandsübergang. Akzeptanz: ein nativer Owner, begrenzter
+  Retry, keine Ausführung veralteter Prepare-/Seek-Antworten, kein Reopen beim
+  bloßen Navigieren, unveränderte unabhängige Resume-History; gezielte Tests
+  und 7.4 grün. Abhängigkeit: 7.2a und Freigabe; keine HTML5-Alternative.
+
+### 7.3 Serien
+
+- **7.3a – Wartebedingung bewerten:** vorhandene manuell gesteuerte Regression
+  zu Titelseite und Hierarchie als reproduzierbare Basis nutzen; Anforderungen
+  für vollständige Staffeln/Folgen, Reihenfolge, Wiederherstellung und späte
+  Fehler vor jeder Alternative festlegen. Kein neuer Mess-Harness, keine
+  6D.3b-Wiederaufnahme.
+- **7.3b – optionale Alternative nur nach Freigabe und Nachweis:** falls ein
+  konkreter Bedarf besteht, begrenzte, nachweislich vollständige
+  titelbezogene Ergebnisse untersuchen; sonst bestehendes Warten behalten.
+  Akzeptanz: verschachtelte/späte Folgen, 0/1/49/50/51/100/101,
+  Sparse-Suche, kein falsches Leer-/Endergebnis, Abbruch, Fehler, veraltete
+  Generation, Fokus und Restore abgedeckt; jede publizierte Hierarchie ist
+  vollständig. Audit, Fencing und bestehende Batchgrenzen bleiben erhalten.
+  Abhängigkeit: 7.3a, Sicherheitsnachweis, separate Freigabe und 7.4.
+
+### 7.4 Integration vor einer späteren TV-Abnahme
+
+Nach gegebenenfalls separat genehmigten Paketen zusammenhängende
+Hostregressionen für Navigation/Suche, Playback/Resume, Serien, Startup,
+Katalogwechsel und Fehlerpfade auf demselben SHA ausführen; ES5, Offline,
+Manifest und bestehende CI-Validierung einschließen. Akzeptanz: alle
+erforderlichen Checks bestanden oder jede Abweichung ausdrücklich offen,
+keine Regression von F01–F11 und keine privaten Daten in Fixtures/Logs.
+Automatisierung ersetzt keine Geräteabnahme. Erst nach unabhängiger
+Betreiberentscheidung einen getrennten, datenerhaltenden TV-Plan für Remote,
+Kaltstart, Suche, Serienhierarchie, echtes AVPlay, Quota, Neustart und
+Katalogwechsel erstellen; bis dahin keine Geräteaktion.
+
+## Unveränderte Leitplanken
+
+Keine Produktänderung in 7.0, kein 6D.3b-Harness oder neuer Benchmark. ES5,
+Tizen 4.0, App-/Paket-ID, Profil und bestehende M3U-Unterstützung bleiben
+erhalten; keine neue Abhängigkeit, kein EPG, kein Schema-/Privilegwechsel.
+Aktiver Katalog, gespeicherte Quelle, Einstellungen und unabhängige
+Resume-History bleiben geschützt; kein automatischer Reset/Neuimport.
+Kandidatenvollprüfung, atomarer Publish-Recheck, Fencing und explizite
+Löschbestätigung bleiben bestehen. Reale Quota und Crashbeständigkeit sind
+unbekannt; die Freigabe bleibt gesperrt. Kein TV, Merge oder Release im
+Rahmen dieser Bestandsaufnahme. Quell-Rückweg vor Installation ist der
+unveränderte Basisbranch, keine Gerätedatensicherung.
