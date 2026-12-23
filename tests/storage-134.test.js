@@ -21,7 +21,7 @@ async function seed(t,n=2000,extra={},db=model()){
 }
 // Hold the native terminal event (complete or abort) of the next readwrite
 // transaction for which arm() returns true. Delivery happens only via release().
-function holdTerminal(db,arm){
+function holdTerminal(db,arm,modeToHold='readwrite'){
  const nativeOpen=db.open,held={tx:null,complete:false,abort:false,deliver(){}};
  db.open=function(...args){
   const req=nativeOpen(...args);let success;
@@ -29,7 +29,7 @@ function holdTerminal(db,arm){
    const native=req.result.transaction;
    req.result.transaction=function(names,mode){
     const tx=native(names,mode);
-    if(!held.tx&&mode==='readwrite'&&arm(names)){
+    if(!held.tx&&mode===modeToHold&&arm(names)){
      held.tx=tx;let complete,abort,open=false;
      Object.defineProperty(tx,'oncomplete',{set(fn){complete=fn;},get(){return open?complete:()=>{held.complete=true;};}});
      Object.defineProperty(tx,'onabort',{set(fn){abort=fn;},get(){return open?abort:()=>{held.abort=true;};}});
@@ -274,11 +274,14 @@ test('adapter: delayed abort keeps the first error; cancel does not overwrite it
 });
 
 test('adapter: complete stays authoritative when abort throws after a timeout',async()=>{
- const db=model(),held=holdTerminal(db,()=>true),s=await adapter(db,{timeoutMs:10,terminalGraceMs:1000});
+ const db=model(),held=holdTerminal(db,()=>true),metrics=Metrics.create(),s=await adapter(db,{timeoutMs:10,terminalGraceMs:1000,metrics});
  let n=0,result=null;s.run(['appState'],'readwrite',api=>{api.store('appState').put({key:'kept'});api.result('done');},(e,v)=>{n++;result=e||v;});
  await until(()=>held.complete);held.tx.abort=()=>{throw Object.assign(new Error('x'),{name:'InvalidStateError'});};
  await wait(30);assert.equal(n,0);held.deliver();await wait(5);
  assert.equal(n,1);assert.equal(result,'done');assert(db.inspect(NAME,'appState').some(v=>v.key==='kept'));
+ assert.equal(metrics.snapshot().totals['db.native.readwrite.timeout'].runs,1);
+ assert.equal(metrics.snapshot().totals['db.native.readwrite.complete'].runs,1);
+ assert.equal(metrics.snapshot().totals['db.transaction'].lastOutcome,'ok');
 });
 
 test('adapter: missing terminal event is bounded, fences writes only, and late events never call back twice',async()=>{
@@ -307,6 +310,71 @@ test('adapter: repeated fenced writes do not exhaust bounded metrics handles',as
  const span=metrics.begin('remote.response');assert.notEqual(span,null);metrics.end(span,'ok');
  held.deliver();await wait(5);
  assert.equal(s.uncertain(),0);assert.equal((await put(s,{key:'after'})).e,null);
+});
+
+test('6D.1a: native completion is observed separately from caller timeout and late commit',async()=>{
+ const db=model(),held=holdTerminal(db,()=>true),metrics=Metrics.create(),s=await adapter(db,{metrics});
+ const first=await put(s,{key:'private-fixture'});
+ assert.equal(first.e.outcome,'uncertain');
+ let snap=metrics.snapshot();
+ assert.equal(snap.pending,0);
+ assert.equal(snap.totals['db.transaction'].lastOutcome,'timer');
+ assert.equal(snap.totals['db.native.readwrite.timeout'].runs,1);
+ assert.equal(snap.totals['db.native.readwrite.complete'],undefined);
+ assert.equal(snap.totals['db.native.readwrite.late.complete'],undefined);
+ held.deliver();await wait(5);
+ snap=metrics.snapshot();
+ assert.equal(snap.totals['db.native.readwrite.late.complete'].runs,1);
+ assert.equal(snap.totals['db.native.readwrite.late.complete'].invalid,0);
+ assert.equal(snap.pending,0);assert.equal(first.count(),1);
+ assert(!JSON.stringify(snap).includes('private-fixture'));
+ assert(Metrics.describe(snap).includes('IDB-interne Queuezeit: unbekannt'));
+ assert.equal((await put(s,{key:'after'})).e,null);
+ assert.equal(metrics.snapshot().totals['db.native.readwrite.complete'].runs,1);
+ s.close();
+});
+
+test('6D.1a: native error is not terminal; late abort and unknown durations remain distinct',async()=>{
+ const db=model(),held=holdTerminal(db,()=>true),metrics=Metrics.create(),s=await adapter(db,{metrics});
+ db.onRequest=i=>i.method==='put'?'QuotaExceededError':null;
+ const first=await put(s,{key:'fixture'});
+ assert.equal(first.e.code,'REPO_QUOTA');assert.equal(first.e.outcome,'uncertain');
+ assert(held.abort);
+ held.tx.onerror({target:{error:{name:'UnknownError',message:'private-fixture'}}});
+ let snap=metrics.snapshot();
+ assert.equal(snap.totals['db.native.readwrite.late.error'].runs,1);
+ assert.equal(snap.totals['db.transaction'].lastOutcome,'error');
+ assert.equal(snap.totals['db.native.readwrite.late.abort'],undefined);
+ held.deliver();await wait(5);
+ snap=metrics.snapshot();
+ assert.equal(snap.totals['db.native.readwrite.late.abort'].runs,1);
+ assert.equal(snap.totals['db.native.readwrite.late.abort'].lastOutcome,'aborted');
+ assert.equal(snap.totals['db.native.readwrite.late.abort'].errors,0);
+ assert.equal(snap.totals['db.native.readwrite.late.complete'],undefined);
+ assert(!JSON.stringify(snap).includes('private-fixture'));
+ metrics.observe('db.native.readwrite.complete',NaN);
+ assert.equal(metrics.snapshot().totals['db.native.readwrite.complete'].lastMs,null);
+ assert.equal(metrics.snapshot().pending,0);s.close();
+});
+
+test('6D.1a: a broken metrics observer cannot affect transaction completion',async()=>{
+ const db=model(),metrics={begin(){throw Error('fixture');},end(){throw Error('fixture');},observe(){throw Error('fixture');}};
+ const s=await adapter(db,{metrics});
+ assert.equal((await put(s,{key:'fixture'})).e,null);
+ assert(db.inspect(NAME,'appState').some(v=>v.key==='fixture'));s.close();
+});
+
+test('6D.1a: readonly late completion is observed without fencing writes',async()=>{
+ const db=model();let armed=false;
+ const held=holdTerminal(db,()=>armed,'readonly'),metrics=Metrics.create(),s=await adapter(db,{metrics});
+ armed=true;
+ const result=await new Promise(resolve=>s.run(['appState'],'readonly',api=>api.request(api.store('appState').get('bootstrap'),v=>api.result(v)),e=>resolve(e)));
+ assert.equal(result.code,'REPO_TRANSACTION_TIMEOUT');assert.equal(s.uncertain(),0);
+ assert.equal(metrics.snapshot().totals['db.native.readonly.late.complete'],undefined);
+ assert.equal((await put(s,{key:'fixture'})).e,null);
+ held.deliver();await wait(5);
+ assert.equal(metrics.snapshot().totals['db.native.readonly.late.complete'].runs,1);
+ assert.equal(metrics.snapshot().pending,0);s.close();
 });
 
 test('adapter: a synchronously thrown native storage error stays the first cause after follow-up request aborts',async()=>{

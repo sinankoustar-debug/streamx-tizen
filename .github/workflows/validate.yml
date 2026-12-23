@@ -20,6 +20,8 @@ jobs:
           node-version: "22"
       - run: node scripts/native-catalog-check.js
       - run: node scripts/verify-streamx-transfer.js
+      - name: Regress transaction observation and late native outcomes
+        run: node --test --test-name-pattern='6D.1a|repeated fenced writes|complete stays authoritative' tests/storage-134.test.js
   static-validation:
     runs-on: ubuntu-latest
     steps:

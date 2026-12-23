@@ -2,15 +2,16 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const Repository=require('../js/catalog-repository');
+const Metrics=require('../js/performance-metrics');
 const {model}=require('./helpers/idb-model');
 const {harness}=require('./helpers/app-model');
 const make=require('../scripts/generate-synthetic-playlist').makePlaylist;
 const NAME=Repository.DATABASE_NAME;
 const url=n=>'https://streamx-test.invalid/source-'+n;
 const invoke=(repo,method,...args)=>new Promise((resolve,reject)=>repo[method](...args,(err,value)=>err?reject(Object.assign(err,{response:value})):resolve(value)));
-async function setup(t,flags={},size=501) {
+async function setup(t,flags={},size=501,metrics) {
  const db=model({rangeKeys:true,...flags});
- const repo=Repository.create({indexedDB:db,keyRange:db.keyRange,confirmRetirement:true,atomicRecheck:true});
+ const repo=Repository.create({indexedDB:db,keyRange:db.keyRange,confirmRetirement:true,atomicRecheck:true,metrics});
  t.after(()=>repo.close());
  const sync=(n,approval,extra={})=>invoke(repo,'sync',{sourceUrl:url(n),text:make(n===1?size:12),approval,...extra});
  const first=(await sync(1)).catalog.catalogId, second=(await sync(2)).catalog.catalogId;
@@ -85,7 +86,7 @@ test('same revision changed rollback marker needs fresh approval',async t=>{
  assert.equal(h.active().previousCatalogId,h.first);
 });
 test('marker mutation between committed batches stops cleanup before next deletion',async t=>{
- const h=await setup(t), ticket=await h.ask();
+ const metrics=Metrics.create(),h=await setup(t,{},501,metrics), ticket=await h.ask();
  let once=false;
  h.db.afterCommit=tx=>{
   if(once||!tx.changes.get('catalogEntries')?.size)return;
@@ -97,6 +98,9 @@ test('marker mutation between committed batches stops cleanup before next deleti
  assert.equal(h.rows(h.first).length,251);
  assert.equal(h.rows(h.second).length,12);
  assert.equal(h.active().catalogId,h.second);
+ assert.equal(h.active().activePlaylistUrl,url(2));
+ assert(metrics.snapshot().totals['db.native.readwrite.complete']);
+ assert(!JSON.stringify(metrics.snapshot()).includes('streamx-test.invalid'));
 });
 test('range transaction abort keeps active entries and old batch',async t=>{
  const h=await setup(t), ticket=await h.ask();

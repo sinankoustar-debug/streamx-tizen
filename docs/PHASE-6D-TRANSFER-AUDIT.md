@@ -112,6 +112,38 @@ P2 = spätere Erweiterung. Kein Eintrag ist eine Implementierungsfreigabe.
 
 ## Mess- und Evidenzgrenzen
 
+### 6D.1a: beobachtbare Transaktionsereignisse
+
+- `db.transaction` misst vom Adapteraufruf bis zum Caller-Callback; bei
+  Timeout und unbekanntem Ausgang endet dieser Span vor dem nativen Ergebnis.
+  Ein Timeout wird zusätzlich unabhängig als `db.native.<modus>.timeout`
+  erfasst, auch wenn danach innerhalb der Grace-Zeit `complete` eintritt.
+- `db.native.<modus>.(complete|abort|error)` misst von der Rückkehr von
+  `db.transaction()` bis zum jeweiligen zugestellten Ereignis. Ereignisse
+  nach dem Caller-Ende tragen `.late.`; das gilt auch für Readonly. `error`
+  kann von einem Request hochbubblen und ist **kein Terminalereignis**;
+  nur `complete` und `abort` belegen den beobachteten Transaktionsausgang.
+  Ein nie zugestelltes Ereignis hat keinen Dauerwert; aus dem fehlenden
+  Ereignis darf weder Commit noch Rollback abgeleitet werden. Der bestehende
+  Unsicherheitszaun bleibt davon unabhängig.
+- Diese End-to-End-Zeiten enthalten Warte- und Ausführungsanteile, erlauben
+  aber **keine Messung der internen IndexedDB-Queuezeit**. Sie bleibt
+  unbekannt. Die Zeit basiert auf `Date.now()`; Rückwärtssprünge oder
+  ungültige Zeiten ergeben `null`, nicht null Millisekunden. Injizierte
+  Testuhren können voneinander abweichen; Werte verschiedener Uhren nicht
+  subtrahieren. Das ist weder TV-Performance noch ein Crash-Nachweis.
+- Ereignisse verwenden nur feste Phasen und Zahlen, keine URLs, Schlüssel,
+  Datensätze oder Fehlermeldungen; sie bleiben im bestehenden Ring von 256
+  Ereignissen im Speicher. Native Beobachtungen benötigen keinen offenen
+  Mess-Handle, auch wenn nie ein Terminalereignis eintrifft. Die bisherigen
+  64 gleichzeitigen Caller-Spans bleiben begrenzt. Ring-Verdrängung und
+  fehlende Ereignisse sind keine erfolgreichen Messungen.
+- Die gezielten Modellregressionen in `tests/storage-134.test.js` decken
+  Quota, Abort, fehlendes Ereignis, späten Commit, Ausfall der Messung und
+  Datenschutz ab. Bestehende Storage-/Transfer-Tests prüfen fremde Besitzer,
+  Markeränderung und Erhalt von Katalog, URL und Wiedergabe. 6D.1b mit
+  wiederholten Modell-/Chromium-Vergleichen ist separat offen.
+
 - **Physischer TV, 1.4.2:** laut #77 Quota bei angezeigten 1.300 Einträgen
   (`append`); alter Katalog nach Neustart nutzbar. Fortschritt und freie
   Gerätespeicheranzeige sind keine IndexedDB-Quota. 1.4.2 meldete 4–6 s
