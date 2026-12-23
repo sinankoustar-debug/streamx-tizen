@@ -73,6 +73,10 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
     function step(e, name) { e = clean(e); if (!e.subphase && name) e.subphase = name; return e; }
     function orphan(token) { orphanTokens[token] = true; }
     function measure(action,phase,handle,counts) { try { if(options.metrics)return action==='begin'?options.metrics.begin(phase):options.metrics.end(handle,phase,counts); } catch(ignore) {} }
+    function phaseStart() { try { return now(); } catch(ignore) { return null; } }
+    function phaseEnd(phase,start,failed) {
+      try { if(options.metrics && options.metrics.observe) options.metrics.observe(phase,start===null?null:now()-start,failed?'error':'ok'); } catch(ignore) {}
+    }
     function err(code) { return Store.error(code); }
     function clean(e) { return Store.safeError(e); }
     function init(callback) {
@@ -741,6 +745,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
       },callback);
     }
     function append(owner, batch, callback) {
+      var started=phaseStart();
       run(owner,['appState','catalogMeta','catalogEntries'],'readwrite',function (api) {
         lease(api,owner,function () {
           api.request(api.store('catalogMeta').get(metaKey(owner.id)),function (m) {
@@ -778,7 +783,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
             next();
           });
         });
-      },callback);
+      },function(e,count){phaseEnd('sync.append',started,!!e);callback(e,count);});
     }
     function navDigest(value) {
       if (typeof options.digest !== 'function' || typeof value !== 'string' || value.length > 65536) throw err('REPO_NAVIGATION_INVALID');
@@ -913,6 +918,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
       next();
     }
     function publish(owner, proof, callback) {
+      var recheckStart=null, recheckStarted=false, recheckEnded=false;
       run(owner,['appState','catalogMeta','catalogEntries'],'readwrite',function (api) {
         lease(api,owner,function () {
           api.request(api.store('appState').get('active'),function (s) {
@@ -932,7 +938,11 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
                 api.result(m);
               }
               function commit(){
-                if (options.atomicRecheck) publicationScan(api,owner.id,proof,activate);
+                if (options.atomicRecheck) {
+                  recheckStarted=true;
+                  recheckStart=phaseStart();
+                  publicationScan(api,owner.id,proof,function(){phaseEnd('sync.recheck',recheckStart,false);recheckEnded=true;activate();});
+                }
                 else activate();
               }
               if(owner.matchGroup){
@@ -943,7 +953,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
             });
           });
         });
-      },callback,true);
+      },function(e,result){if(recheckStarted&&!recheckEnded)phaseEnd('sync.recheck',recheckStart,true);callback(e,result);},true);
     }
     function sync(input, callback) {
       input = input || {};
@@ -1021,7 +1031,9 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
                 if (sealError) { fail(owner,sealError); return; }
                 try { progress(owner,'validating',p.entries); } catch (e2) { fail(owner,e2); return; }
                 owner.step = 'validate-staged';
+                var candidateStarted=phaseStart();
                 validate(owner.id,true,owner,function (bad,proof) {
+                  phaseEnd('sync.candidate',candidateStarted,!!bad);
                   if (bad) { fail(owner,bad); return; }
                   owner.step = 'prepare';
                   prepare(owner,proof,input,function (prepareError) {

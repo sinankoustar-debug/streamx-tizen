@@ -9,6 +9,36 @@ const make=require('../scripts/generate-synthetic-playlist').makePlaylist;
 const NAME=Repository.DATABASE_NAME;
 const url=n=>'https://streamx-test.invalid/source-'+n;
 const invoke=(repo,method,...args)=>new Promise((resolve,reject)=>repo[method](...args,(err,value)=>err?reject(Object.assign(err,{response:value})):resolve(value)));
+test('6D.1b.1 identifies append, candidate validation and publication recheck without exposing fixture data',async t=>{
+ const metrics=Metrics.create(),db=model({bulk:true}),repo=Repository.create({indexedDB:db,keyRange:db.keyRange,atomicRecheck:true,metrics});
+ t.after(()=>repo.close());
+ await invoke(repo,'sync',{sourceUrl:'https://streamx-test.invalid/synthetic-source',text:make(25)});
+ const snap=metrics.snapshot();
+ for(const name of ['sync.append','sync.candidate','sync.recheck']) {
+  assert.equal(snap.totals[name].runs,1,name);
+  assert.equal(snap.totals[name].lastOutcome,'ok');
+  assert(snap.totals[name].lastMs>=0);
+ }
+ assert(!JSON.stringify(snap).includes('streamx-test.invalid'));
+ assert.equal((await invoke(repo,'getActive')).catalog.count,25);
+});
+test('6D.1b.1 failed append is reported without replacing active catalog or source',async t=>{
+ const metrics=Metrics.create(),db=model({bulk:true}),repo=Repository.create({indexedDB:db,keyRange:db.keyRange,atomicRecheck:true,metrics});
+ t.after(()=>repo.close());
+ const first=await invoke(repo,'sync',{sourceUrl:url(1),text:make(25)});
+ metrics.clear();
+ db.onRequest=r=>r.method==='add'&&r.store==='catalogEntries'?'QuotaExceededError':null;
+ await assert.rejects(invoke(repo,'sync',{sourceUrl:url(2),text:make(25)}),{code:'REPO_QUOTA'});
+ db.onRequest=null;
+ const snap=metrics.snapshot();
+ assert.equal(snap.totals['sync.append'].lastOutcome,'error');
+ assert.equal(snap.totals['sync.candidate'],undefined);
+ assert.equal(snap.totals['sync.recheck'],undefined);
+ assert.equal(snap.pending,0);
+ assert.equal((await invoke(repo,'getActive')).catalog.catalogId,first.catalog.catalogId);
+ assert.equal(db.inspect(NAME,'appState').find(s=>s.key==='active').activePlaylistUrl,url(1));
+ assert(!JSON.stringify(snap).includes('streamx-test.invalid'));
+});
 async function setup(t,flags={},size=501,metrics) {
  const db=model({rangeKeys:true,...flags});
  const repo=Repository.create({indexedDB:db,keyRange:db.keyRange,confirmRetirement:true,atomicRecheck:true,metrics});
@@ -111,9 +141,10 @@ test('range transaction abort keeps active entries and old batch',async t=>{
  assert.equal(h.rows(h.second).length,12);
 });
 for(const bulk of [true,false])test('atomic recheck rejects late entry corruption, bulk='+bulk,async t=>{
- const h=await setup(t,{bulk},51);
+ const metrics=Metrics.create(),h=await setup(t,{bulk},51,metrics);
  const save=h.rows(h.second);
  const ticket=await h.ask();
+ metrics.clear();
  await assert.rejects(h.sync(3,ticket,{onProgress(p){
   if(p.phase!=='publishing')return;
   const marker=h.db.inspect(NAME,'catalogMeta').find(m=>m.status==='validating');
@@ -121,6 +152,7 @@ for(const bulk of [true,false])test('atomic recheck rejects late entry corruptio
  }}),{code:'REPO_STAGE_CHANGED'});
  assert.equal(h.active().catalogId,h.second);
  assert.deepEqual(h.rows(h.second),save);
+ assert.equal(metrics.snapshot().totals['sync.recheck'].lastOutcome,'error');
 });
 
 test('1.4.3 both horizontal directions follow header order with playback',async t=>{

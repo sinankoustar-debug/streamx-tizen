@@ -169,6 +169,36 @@ P2 = spätere Erweiterung. Kein Eintrag ist eine Implementierungsfreigabe.
   das 6C.2-TV-Protokoll ist eine Planung. Eine übersprungene oder nicht
   belegte TV-Abnahme bleibt **offen**, nicht bestanden.
 
+## 6D.1b.1 – Zwischenstand Phasenzuordnung
+
+Aufbauend auf `df394cc3f40400684652ce8fcc67d7b7fce70f8b` erfassen die
+begrenzten, nicht persistenten Metriken `sync.append` vom Aufruf bis zum
+Repository-Callback, `sync.candidate` vom Aufruf bis zum Callback der
+versiegelten Kandidatenprüfung und `sync.recheck` vom Beginn des Scans bis
+zu dessen Abschluss beziehungsweise zum Fehlercallback. Der Recheck-Wert
+endet vor der Veröffentlichung; er ist **nicht** die Dauer der gesamten
+Transaktion oder ein Commit-Nachweis. Ausbleibende Callbacks führen zu
+fehlenden Werten, nicht zu einem Erfolg. Native Terminalereignisse bleiben
+separat; eine Zuordnung einzelner Terminalereignisse zu einer konkreten
+Phase und die interne IndexedDB-Warteschlangenzeit sind unbekannt. Die
+Erfassung verwendet keine offenen Mess-Handles und enthält keine URLs oder
+Katalogidentitäten.
+
+Gezielt reproduzierbar ab Repository-Wurzel:
+`node --test tests/streamx-transfer.test.js tests/storage-134.test.js tests/phase2-c.test.js`
+und `node --expose-internals scripts/check-es5.js`. Die Tests prüfen unter
+anderem erfolgreiche Phasen, Append-Quota, veränderten Kandidaten beim
+Publish-Recheck und Erhalt des aktiven Katalogs. Die bestehende CI-Auswahl
+führt diese Tests bereits aus.
+Der lokale Zwischenstand bestand 79/79 dieser gezielten Tests sowie die
+ES5-, Offline-, Manifest- und Release-Allowlist-Prüfungen.
+
+**Noch offen:** gemeinsame identische Fixtures für Modell und Chromium,
+ein Nachweis überlappender Schreib- und Leseanforderungen und der
+angeforderte 2k-Smoke-Test. Die vorhandenen unabhängigen Modell- und
+Chromium-Tests beweisen keinen solchen Vergleich. Dieser Teilstand ist
+keine 6D.1b-Auswertung, kein Benchmark und keine TV-Evidenz.
+
 ## Vorgeschlagene nächste Schritte – jeweils separat beauftragen
 
 1. **P0 Mess- und Sicherheitsvertrag:** Sync-Phasen, beide aktiven

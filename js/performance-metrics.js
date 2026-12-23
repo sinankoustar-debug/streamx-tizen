@@ -7,7 +7,8 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
  'use strict';
  var phases=['app.initialization','avplay.controller','catalog.active','catalog.pointer','catalog.start.counts','catalog.consistency','app.configuration','app.preference','startup.audit','startup.background','db.open','db.schema','db.transaction','catalog.validation','catalog.entries','catalog.groups','catalog.bulk','catalog.cursor','groups.query','senders.query','dom.create','dom.update','layout.probe','render.ready','list.ready','group.change','logo.queue','logo.cache','logo.load','remote.response','overlay.build','channel.query','channel.change','playlist.request','series.index','series.first','series.dom','search.cache','search.live.first','search.live.complete','search.movies.first','search.movies.complete','search.series.first','search.series.complete'];
  var nativePhases=['db.native.readonly.complete','db.native.readonly.abort','db.native.readonly.error','db.native.readonly.late.complete','db.native.readonly.late.abort','db.native.readonly.late.error','db.native.readonly.timeout','db.native.readwrite.complete','db.native.readwrite.abort','db.native.readwrite.error','db.native.readwrite.late.complete','db.native.readwrite.late.abort','db.native.readwrite.late.error','db.native.readwrite.timeout'];
- phases=phases.concat(nativePhases);
+ var syncPhases=['sync.append','sync.candidate','sync.recheck'];
+ phases=phases.concat(nativePhases,syncPhases);
  var counters=['elapsed','records','requests','nodes','rows','groups','width','height','queued','active','cache','hits','misses','timeouts','aborted','generations'];
  function create(options){
   options=options||{};var clock=options.now||Date.now,serial=0,events=[],totals={},live=[],startup=null;
@@ -23,7 +24,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
    var at=-1;for(var i=0;i<live.length;i+=1)if(live[i].id===h){at=i;break;}if(at<0)return;h=live.splice(at,1)[0];
    record(h,clock()-h.start,outcome,values);
   }
-  function observe(phase,elapsed){if(nativePhases.indexOf(phase)<0)return;record({id:++serial,phase:phase},elapsed,/\.error$/.test(phase)?'error':/\.abort$/.test(phase)?'aborted':/\.timeout$/.test(phase)?'timer':'ok');}
+  function observe(phase,elapsed,outcome){if(nativePhases.indexOf(phase)<0&&syncPhases.indexOf(phase)<0)return;record({id:++serial,phase:phase},elapsed,outcome==='error'?'error':/\.error$/.test(phase)?'error':/\.abort$/.test(phase)?'aborted':/\.timeout$/.test(phase)?'timer':'ok');}
   return {begin:begin,end:end,observe:observe,freezeStartup:function(){if(!startup)startup=JSON.parse(JSON.stringify(totals));},snapshot:function(){return JSON.parse(JSON.stringify({clock:options.clockName||'Date.now',runId:'session-1',events:events,totals:totals,startup:startup,pending:live.length}));},clear:function(){events=[];totals={};live=[];startup=null;}};
  }
  function describe(snapshot,logos,ui){
