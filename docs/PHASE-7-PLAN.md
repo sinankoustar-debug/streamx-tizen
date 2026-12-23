@@ -248,3 +248,169 @@ Für diese Bewertung lokal:
 vom Repositorywurzelverzeichnis mit Node `v24.22.1`: **75 bestanden,
 0 fehlgeschlagen, 0 übersprungen**. Modell-/Stubtests beweisen keine
 TV-Leistung oder AVPlay-Verhalten. Kein neuer Harness.
+
+## 7.5 Vorbereitung des signierten 1.4.3-Testpakets
+
+Dieser Abschnitt bereitet ausschließlich Dokumentation und lokale
+Wiederholbarkeit vor. Die Prüfung auf dem freigegebenen Repositorystand ist:
+
+- Quell-SHA: `4cadf0992afca9f9e40ae51f53d832738eddf7fb`
+- Branch: `feature/1.4.3-streamx-catalog`
+- Manifest: Version `1.4.3`, Widget-ID
+  `http://streamx.local/streamx`, App-ID
+  `StrmX2026A.StreamX`, Package-ID `StrmX2026A`,
+  Profil `tv-samsung`, `required_version="4.0"`
+- Privilegien: unverändert Internet, `tv.display` und `tv.inputdevice`
+- Release-Allowlist: 22 öffentliche Quelldateien plus opaker lokaler
+  Konfigurationsslot; kein `--include-local-config`
+- Signaturprofil: vorhandenes lokales `StreamX-Samsung`
+- Diese Linux-Sandbox enthält keine Tizen-/SDB-CLI oder sichtbaren
+  Signaturdateien; lokale Signierung wurde nicht ausgeführt
+
+Node-/Chrome-Checks ersetzen keine Signatur- oder Geräteprüfung. Falls eines
+der Manifestwerte nicht exakt stimmt, nicht ändern; **STOP** und diesen SHA
+oder Branch melden.
+
+### Windows-PowerShell-Build- und Signaturanweisung
+
+Nur auf dem freigegebenen Windows-Arbeitsplatz mit vorhandener Samsung-
+Toolchain ausführen. Keine Zertifikat-, Schlüssel-, Profil-, Passwort- oder
+Private-Config-Inhalte protokollieren oder exportieren. Keine TV-Verbindung,
+keine Installation, Deinstallation oder Löschung ausführen.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$ExpectedHead = '4cadf0992afca9f9e40ae51f53d832738eddf7fb'
+$Repo = (Get-Location).Path
+
+if ($ExpectedHead -notmatch '^[0-9a-f]{40}$') { throw 'SHA unset.' }
+if (git status --porcelain) { throw 'Working tree not clean.' }
+$Head = (git rev-parse HEAD).Trim()
+if ($Head -ne $ExpectedHead) { throw "Unexpected HEAD: $Head" }
+
+node scripts/prepare-release.js --check
+if ($LASTEXITCODE -ne 0) { throw 'Release allow-list failed.' }
+python scripts/validate-project.py
+if ($LASTEXITCODE -ne 0) { throw 'Manifest/project validation failed.' }
+
+$Tizen = (Get-Command tizen.bat -ErrorAction 'Stop').Source
+$Profile = 'StreamX-Samsung'
+$Base = Join-Path ([IO.Path]::GetTempPath()) ('StreamX-1.4.3-' + [guid]::NewGuid().ToString('N'))
+$Project = Join-Path $Base 'project'
+New-Item -ItemType Directory -Path $Project -Force | Out-Null
+
+# Stages an empty, non-private config slot. Do not pass --include-local-config.
+node scripts/prepare-release.js --stage "$Project"
+if ($LASTEXITCODE -ne 0) { throw 'Release staging failed.' }
+
+& $Tizen build-web -- "$Project"
+if ($LASTEXITCODE -ne 0) { throw 'Tizen build failed.' }
+$Build = Join-Path $Project '.buildResult'
+node scripts/prepare-release.js --verify "$Build"
+if ($LASTEXITCODE -ne 0) { throw 'Build verification failed.' }
+
+# Uses only the existing local profile. Never pass certificate paths/passwords.
+& $Tizen package -t wgt -s "$Profile" -- "$Build"
+if ($LASTEXITCODE -ne 0) { throw 'Signing/package failed.' }
+$Packages = @(Get-ChildItem -LiteralPath $Build -Filter '*.wgt' -File)
+if ($Packages.Count -ne 1) { throw 'Expected exactly one WGT.' }
+$Wgt = $Packages[0].FullName
+
+$Unpacked = Join-Path $Base 'verified-package'
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[IO.Compression.ZipFile]::ExtractToDirectory($Wgt, $Unpacked)
+node scripts/prepare-release.js --verify "$Unpacked" --signed
+if ($LASTEXITCODE -ne 0) { throw 'Signed archive verification failed.' }
+
+[xml]$Manifest = Get-Content -LiteralPath (Join-Path $Unpacked 'config.xml') -Raw
+$Ns = New-Object System.Xml.XmlNamespaceManager($Manifest.NameTable)
+$Ns.AddNamespace('w', 'http://www.w3.org/ns/widgets')
+$Ns.AddNamespace('t', 'http://tizen.org/ns/widgets')
+$Widget = $Manifest.SelectSingleNode('/w:widget', $Ns)
+$App = $Widget.SelectSingleNode('t:application', $Ns)
+$TvProfile = $Widget.SelectSingleNode('t:profile', $Ns)
+if ($Widget.GetAttribute('version') -ne '1.4.3' -or
+    $Widget.GetAttribute('id') -ne 'http://streamx.local/streamx' -or
+    $App.GetAttribute('id') -ne 'StrmX2026A.StreamX' -or
+    $App.GetAttribute('package') -ne 'StrmX2026A' -or
+    $App.GetAttribute('required_version') -ne '4.0' -or
+    $TvProfile.GetAttribute('name') -ne 'tv-samsung') { throw 'Manifest mismatch; stop.' }
+
+$Output = Join-Path $Base 'StreamX-1.4.3.wgt'
+Copy-Item -LiteralPath $Wgt -Destination $Output
+$Hash = Get-FileHash -LiteralPath $Output -Algorithm SHA256
+$Hash | Format-List
+Get-Item -LiteralPath $Output | Select-Object Name, Length, FullName
+Set-Location $Repo
+```
+
+Nach dem Paketdatei-Ergebnis signierte WGT-Dateiliste, Größe und SHA256
+lokal aufzeichnen. Keine Zertifikatsdateien, privaten Schlüssel oder
+Passwörter protokollieren.
+
+### Signierer-/Vorgängerabgleich
+
+Nur ausführen, wenn das Vorgänger-WGT und ein lokales Prüfwerkzeug verfügbar
+sind:
+
+1. Das vorhandene signierte Vorgänger-WGT unverändert privat aufbewahren.
+2. Den Author-/Distributor-Zertifikatsbetreff und Signaturalgorithmus des
+   Vorgängers und Kandidaten aus den vorhandenen lokalen Werkzeugen ablesen.
+   Keine Zertifikatsdateien, privaten Schlüssel oder Passwortwerte
+   kopieren/exportieren oder protokollieren.
+3. App-ID, Package-ID, Signierprofil und Paketversion abgleichen. Unklare,
+   andere oder nicht prüfbare Autorwerte sind ein **STOP**.
+4. Kandidaten-WGT und Vorgänger separat SHA256/Größe prüfen. Diese Hashes
+   dienen der Artefaktzuordnung, nicht als Ersatz für Signaturprüfung.
+
+## 7.6 Datenerhaltender Samsung-TV-Prüfplan
+
+Dieser Plan ist keine Anmeldung zur Geräteaktion und ersetzt keine
+Einweisungs- oder Upgradefreigabe. Er setzt ein vorhandenes signiertes Paket
+und die gesonderte Erlaubnis des Betreibers voraus.
+
+### Voraussetzungen und Schutz
+
+- Das ältere signierte Paket/Update, aktive Installation, Quell-/Gruppen-
+  /Titelwahl und `GQ55Q8FNG`-Firmwarezustand vorab notieren, ohne Playlists
+  oder URLs auszugeben.
+- Vor dem ersten Start eine echte M3U lokal eingeben; niemals in Repro,
+  Screenshots, Logs, CI oder Repository speichern.
+- Keine Deinstallation, kein manueller Reset, kein Löschen des aktiven
+  Katalogs, kein neuer synchronisierter Kandidat ohne explizite Zustimmung.
+- Bei Quota- oder Schreibfehler, fehlendem Terminalereignis, korruptem
+  sichtbaren Bestand, unerwartetem Neustart oder AVPlay-Störung sofort stoppen.
+  Aktiven Katalog und Quelle nicht zurücksetzen oder automatisch ersetzen.
+
+### Prüffolge
+
+1. **Vorbereitung:** Kandidaten-WGT SHA/Größe bestätigen. Bestehende App-
+   Installation nur im Geräteverwaltungskontext beobachten; keine
+   Deinstallation. Vorhandenen Katalogcount, aktive Quelle und Wiedergabezustand
+   datenschutzneutral notieren.
+2. **Installation/Update:** Nur der Betreiber installiert mit dem bestätigten
+   WGT. Bei Update-/Downgrade-Ablehnung oder Zertifikatswarnung sofort stoppen
+   und Vorgänger plus Katalog unverändert lassen.
+3. **Kaltstart:** Ohne Autoplay starten. Letzten Bereich, Gruppe, Titel/Serie
+   und Headerordnung prüfen. F01/F02/F03/F09 separat bewerten.
+4. **Wiedergabe:** Einen Live-Sender, einen Film und eine Serie öffnen.
+   Pause/Resume, Stop, Senderwechsel, spätes Prepare/Seek und Rückkehr zur
+   Wiedergabe prüfen. Keine privaten URLs oder Zugangsdaten protokollieren.
+5. **Erster manueller Sync:** Zwei manuelle Syncs sind vorgesehen. Den ersten
+   mit der aktuellen echten M3U durchführen. Gesamt-/Teilbestand, Syncphasen,
+   Quota, aktiven Bestand und Ergebnis notieren. Bei Fehler nicht erneut
+   automatisch importieren, resetten oder löschen.
+6. **Zweiter manueller Sync:** Erst nach erfolgreichem Abschluss des ersten
+   Vorgangs durchführen. Keine parallele zweite Aktion. Von Quotenblockern
+   abhängige Schreibblöcke nicht automatisch verkleinern oder wiederholen.
+7. **Neustart/Persistenz:** App und Fernseher gemäß betrieblichen Regeln sicher
+   neu starten. Prüfen: App-ID/Version, letzter gültiger Bereich, Quelle/
+   Settings, aktiver Katalog und unabhängige Resume-History.
+8. **Abschluss:** F04–F11 gegen den tatsächlichen Gerätebefund abgleichen.
+   F11 nur als bestanden bewerten, wenn echte Quote, Platz für ältere
+   Sicherung und Neustartbeständigkeit nachgewiesen sind.
+
+Fehlschritt oder Abbruch: keine weitere Aktion, aktiven Bestand und
+Vorgängerkandidat schützen, Anzeige-/Fehlerklasse und Zeitpunkt datenschutzneutral
+aufnehmen. Keine Freigabe, kein Merge/Release und keine Gerätefreigabe aus
+diesem Dokument ableiten.
