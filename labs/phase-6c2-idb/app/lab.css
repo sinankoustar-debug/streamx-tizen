@@ -1,0 +1,21 @@
+html, body { margin: 0; min-height: 100%; background: #101722; color: #f2f5f8; font: 20px Arial, sans-serif; }
+body { padding: 22px 34px; box-sizing: border-box; }
+main { max-width: 1500px; margin: 0 auto; }
+h1 { margin: 0 0 5px; font-size: 32px; }
+h2 { font-size: 23px; margin: 8px 0; }
+.notice, #focus-help, #measurement-note { color: #b6c4d2; }
+.summary, .settings, section { background: #1b2735; border: 1px solid #35475b; border-radius: 6px; padding: 10px 16px; margin: 10px 0; }
+.summary p { display: inline-block; margin: 4px 16px 4px 0; }
+strong { color: #91d4ff; }
+.settings { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+select { min-height: 42px; margin-right: 18px; background: #26394d; color: #fff; font: 18px Arial, sans-serif; border: 2px solid #5b7188; padding: 5px; }
+button { min-height: 52px; min-width: 275px; margin: 5px; padding: 10px 14px; background: #26394d; color: #fff; border: 2px solid #5b7188; border-radius: 5px; font: bold 18px Arial, sans-serif; }
+button:focus, select:focus { outline: 4px solid #ffd166; background-color: #34516e; }
+button:disabled { color: #9aa8b5; background: #25303b; }
+#actions { display: flex; flex-wrap: wrap; }
+#result { min-height: 32px; }
+#results { max-height: 240px; overflow-y: auto; line-height: 1.4; }
+#results li { margin: 3px 0; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid #52677d; padding: 5px 8px; text-align: left; }
+.error { color: #ff9a9a; }
