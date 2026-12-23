@@ -150,10 +150,55 @@
   }
 
   function validGenerationMetadata(metadata) {
-    return !!metadata && metadata.verified === true && metadata.fixtureVersion === 1 &&
+    return !!metadata && Object.keys(metadata).length === 6 && metadata.key === 0 &&
+      metadata.verified === true && metadata.fixtureVersion === 1 &&
       typeof metadata.count === 'number' && metadata.count > 0 &&
       metadata.count <= MAX_FIXTURE_RECORDS && Math.floor(metadata.count) === metadata.count &&
       validIdentifier(metadata.generationId) && validIdentifier(metadata.exchangeId);
+  }
+
+  function checkCleanupTarget(tx, state, fail, callback) {
+    var store;
+    var metadataRequest;
+    var countRequest;
+    var recordsRequest;
+    var ready = 0;
+    if (!validIdentifier(state.targetGenerationId) ||
+        !validIdentifier(state.targetExchangeId) ||
+        typeof state.targetMetadataCount !== 'number' ||
+        state.targetMetadataCount < 1 || state.targetMetadataCount > MAX_FIXTURE_RECORDS ||
+        Math.floor(state.targetMetadataCount) !== state.targetMetadataCount) {
+      fail('CLEANUP_TARGET_CHANGED');
+      return;
+    }
+    store = tx.objectStore(storeName(state.target));
+    metadataRequest = store.get(0);
+    countRequest = store.count();
+    recordsRequest = store.count(root.IDBKeyRange.lowerBound(1));
+    function check() {
+      var metadata;
+      var records;
+      if (++ready !== 3) return;
+      metadata = metadataRequest.result;
+      records = recordsRequest.result;
+      if (state.cleanupComplete === true && countRequest.result === 0 &&
+          metadata === undefined && records === 0) {
+        callback(store, 0, true);
+      } else if (state.cleanupComplete !== true && records > 0 &&
+          records <= state.targetMetadataCount &&
+          countRequest.result === records + 1 &&
+          validGenerationMetadata(metadata) &&
+          metadata.count === state.targetMetadataCount &&
+          metadata.generationId === state.targetGenerationId &&
+          metadata.exchangeId === state.targetExchangeId) {
+        callback(store, records, false);
+      } else {
+        fail('CLEANUP_TARGET_CHANGED');
+      }
+    }
+    metadataRequest.onsuccess = check;
+    countRequest.onsuccess = check;
+    recordsRequest.onsuccess = check;
   }
 
   function storeName(target) {
@@ -182,7 +227,11 @@
         !/^[0-9a-f]{32}$/.test(state.instance) ||
         typeof state.revision !== 'number' || state.revision < 0 ||
         state.revision >= MAX_REVISION || Math.floor(state.revision) !== state.revision ||
-        !isTarget(state.active) || PHASES.indexOf(state.phase) === -1) return false;
+        !isTarget(state.active) || PHASES.indexOf(state.phase) === -1 ||
+        (typeof state.cleanupComplete !== 'undefined' &&
+          (state.cleanupComplete !== true ||
+            (state.phase !== 'cleanup' &&
+              !(state.phase === 'recovering' && state.recoveryOf === 'cleanup'))))) return false;
     if (state.phase === 'idle') {
       return state.owner === null && state.target === null &&
         typeof state.written === 'undefined' &&
@@ -786,15 +835,21 @@
         fail('RECOVERY_REJECTED');
         return null;
       }
-      try {
-        nextRevision(state);
-        state.recoveryOf = state.phase;
-        state.owner = recoveryOwner;
-        state.phase = 'recovering';
-        control.put(state);
-      } catch (error) {
-        fail(error);
+      function takeOwnership() {
+        try {
+          nextRevision(state);
+          if (state.phase !== 'recovering') state.recoveryOf = state.phase;
+          state.owner = recoveryOwner;
+          state.phase = 'recovering';
+          control.put(state);
+        } catch (error) {
+          fail(error);
+        }
       }
+      if (state.phase === 'cleanup' ||
+          (state.phase === 'recovering' && state.recoveryOf === 'cleanup')) {
+        checkCleanupTarget(tx, state, fail, takeOwnership);
+      } else takeOwnership();
       return state;
     }, callback);
   };
@@ -806,22 +861,29 @@
         fail('RELEASE_REJECTED');
         return null;
       }
-      try {
-        nextRevision(state);
-        state.owner = null;
-        state.phase = 'idle';
-        state.target = null;
-        delete state.exchangeId;
-        if (state.recoveryOf !== 'cleanup') {
-          delete state.targetGenerationId;
-          delete state.targetExchangeId;
+      function releaseOwnership() {
+        try {
+          nextRevision(state);
+          state.owner = null;
+          state.phase = 'idle';
+          state.target = null;
+          delete state.exchangeId;
+          if (state.recoveryOf !== 'cleanup') {
+            delete state.targetGenerationId;
+            delete state.targetExchangeId;
+          }
+          delete state.cleanupComplete;
+          delete state.targetMetadataCount;
+          delete state.recoveryOf;
+          delete state.written;
+          control.put(state);
+        } catch (error) {
+          fail(error);
         }
-        delete state.recoveryOf;
-        delete state.written;
-        control.put(state);
-      } catch (error) {
-        fail(error);
       }
+      if (state.recoveryOf === 'cleanup') {
+        checkCleanupTarget(tx, state, fail, releaseOwnership);
+      } else releaseOwnership();
       return state;
     }, callback);
   };
@@ -838,7 +900,8 @@
       checkpoint.inactiveExchangeId === state.inactiveExchangeId &&
       (!inactiveMetadata ||
         (inactiveMetadata.generationId === state.inactiveGenerationId &&
-          inactiveMetadata.exchangeId === state.inactiveExchangeId)) &&
+          inactiveMetadata.exchangeId === state.inactiveExchangeId &&
+          checkpoint.inactiveCount === inactiveMetadata.count)) &&
       checkpoint.exchangeId === activeMetadata.exchangeId &&
       state.activeGenerationId === activeMetadata.generationId &&
       state.activeExchangeId === activeMetadata.exchangeId &&
@@ -892,6 +955,7 @@
           activeExchangeId: activeMetadata.exchangeId,
           inactiveGenerationId: state.inactiveGenerationId,
           inactiveExchangeId: state.inactiveExchangeId,
+          inactiveCount: inactiveMetadata ? inactiveMetadata.count : null,
           exchangeId: activeMetadata.exchangeId
         };
       } catch (error) {
@@ -1008,6 +1072,7 @@
             inactive: state.active === 'A' ? 'B' : 'A',
             inactiveGenerationId: state.inactiveGenerationId,
             inactiveExchangeId: state.inactiveExchangeId,
+            inactiveCount: inactiveMetadata ? inactiveMetadata.count : null,
             exchangeId: metadata.exchangeId
           };
           return;
@@ -1094,6 +1159,7 @@
         activeExchangeId: result.activeExchangeId,
         inactiveGenerationId: result.inactiveGenerationId,
         inactiveExchangeId: result.inactiveExchangeId,
+        inactiveCount: result.inactiveCount,
         exchangeId: result.exchangeId
       });
       callback(null, result);
@@ -1134,6 +1200,7 @@
       proof.activeExchangeId === proofEntry.activeExchangeId &&
       proof.inactiveGenerationId === proofEntry.inactiveGenerationId &&
       proof.inactiveExchangeId === proofEntry.inactiveExchangeId &&
+      proof.inactiveCount === proofEntry.inactiveCount &&
       proof.exchangeId === proofEntry.exchangeId &&
       proof.inactive === target &&
       proofEntry.instance === expected.instance &&
@@ -1155,7 +1222,7 @@
       function reserveIfValid() {
         if (ready !== 3) return;
         if (!validGenerationMetadata(activeMetadata) ||
-            (purpose === 'lab-cleanup' && !validGenerationMetadata(metadata)) ||
+            !validGenerationMetadata(metadata) ||
             !checkpointMatches(checkpoint, state, activeMetadata, metadata) ||
             checkpoint.checkpointId !== proof.checkpointId ||
             proof.instance !== state.instance || proof.revision !== state.revision ||
@@ -1164,6 +1231,7 @@
             proof.activeExchangeId !== activeMetadata.exchangeId ||
             proof.inactiveGenerationId !== state.inactiveGenerationId ||
             proof.inactiveExchangeId !== state.inactiveExchangeId ||
+            proof.inactiveCount !== metadata.count ||
             (metadata && (!validGenerationMetadata(metadata) ||
               proof.inactiveGenerationId !== metadata.generationId ||
               proof.inactiveExchangeId !== metadata.exchangeId)) ||
@@ -1184,7 +1252,9 @@
             state.target = target;
             state.targetGenerationId = proof.inactiveGenerationId;
             state.targetExchangeId = proof.inactiveExchangeId;
+            state.targetMetadataCount = metadata.count;
             state.written = 0;
+            delete state.cleanupComplete;
             control.put(state);
           } catch (error) {
             fail(error);
@@ -1239,9 +1309,6 @@
   Owner.prototype.cleanupBatch = function (expected, limit, callback) {
     mutate(this, expected, expected && isTarget(expected.target) ?
       [storeName(expected.target)] : [], function (tx, control, state, fail) {
-      var store;
-      var countRequest;
-      var metadataRequest;
       if (state.phase !== 'cleanup' || state.target === state.active ||
           !validIdentifier(state.targetGenerationId) ||
           !validIdentifier(state.targetExchangeId) ||
@@ -1250,35 +1317,23 @@
         fail('CLEANUP_REJECTED');
         return null;
       }
-      store = tx.objectStore(storeName(state.target));
-      metadataRequest = store.get(0);
-      metadataRequest.onsuccess = function () {
-        var metadata = metadataRequest.result;
-        countRequest = store.count(root.IDBKeyRange.lowerBound(1));
-        countRequest.onsuccess = function () {
-          var remaining = countRequest.result;
+      checkCleanupTarget(tx, state, fail, function (store, remaining, complete) {
           var budget = Math.min(limit, remaining);
           var cursorRequest;
           var removed = 0;
-          if (metadata && (!validGenerationMetadata(metadata) ||
-              metadata.generationId !== state.targetGenerationId ||
-              metadata.exchangeId !== state.targetExchangeId)) {
-            fail('CLEANUP_TARGET_CHANGED');
+          if (complete) {
+            fail('CLEANUP_ALREADY_COMPLETE');
             return;
           }
           function committed() {
             try {
               nextRevision(state);
               state.written = removed;
+              if (removed === remaining) state.cleanupComplete = true;
               control.put(state);
             } catch (error) {
               fail(error);
             }
-          }
-          if (remaining === 0) {
-            store.delete(0);
-            committed();
-            return;
           }
           cursorRequest = store.openCursor(root.IDBKeyRange.lowerBound(1));
           cursorRequest.onsuccess = function (event) {
@@ -1298,10 +1353,7 @@
             cursor.continue();
           };
           cursorRequest.onerror = function () {};
-        };
-        countRequest.onerror = function () {};
-      };
-      metadataRequest.onerror = function () {};
+      });
       return state;
     }, callback);
   };
@@ -1309,19 +1361,12 @@
   Owner.prototype.finishCleanup = function (expected, callback) {
     mutate(this, expected, expected && isTarget(expected.target) ?
       [storeName(expected.target)] : [], function (tx, control, state, fail) {
-      var store;
-      var countRequest;
-      var metadataRequest;
       if (state.phase !== 'cleanup' || state.target === state.active) {
         fail('CLEANUP_FINISH_REJECTED');
         return null;
       }
-      store = tx.objectStore(storeName(state.target));
-      countRequest = store.count();
-      metadataRequest = store.get(0);
-      function finishIfEmpty() {
-        if (countRequest.readyState !== 'done' || metadataRequest.readyState !== 'done') return;
-        if (countRequest.result !== 0 || metadataRequest.result !== undefined) {
+      checkCleanupTarget(tx, state, fail, function (store, remaining, complete) {
+        if (!complete) {
           fail('CLEANUP_INCOMPLETE');
           return;
         }
@@ -1332,16 +1377,14 @@
           state.target = null;
           delete state.targetGenerationId;
           delete state.targetExchangeId;
+          delete state.targetMetadataCount;
+          delete state.cleanupComplete;
           delete state.written;
           control.put(state);
         } catch (error) {
           fail(error);
         }
-      }
-      countRequest.onsuccess = finishIfEmpty;
-      metadataRequest.onsuccess = finishIfEmpty;
-      countRequest.onerror = function () {};
-      metadataRequest.onerror = function () {};
+      });
       return state;
     }, callback);
   };

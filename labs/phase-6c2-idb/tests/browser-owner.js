@@ -142,6 +142,94 @@
     });
   }
 
+  function readStores() {
+    return new Promise(function (resolve, reject) {
+      var request = indexedDB.open(Fenced.databaseName);
+      request.onerror = function () { reject(request.error); };
+      request.onsuccess = function () {
+        var db = request.result;
+        var tx = db.transaction(['control', 'generationA', 'generationB'], 'readonly');
+        var names = ['control', 'generationA', 'generationB'];
+        var result = {};
+        names.forEach(function (name) {
+          result[name] = [];
+          tx.objectStore(name).openCursor().onsuccess = function (event) {
+            var cursor = event.target.result;
+            if (cursor) {
+              result[name].push(cursor.value);
+              cursor.continue();
+            }
+          };
+        });
+        tx.oncomplete = function () { db.close(); resolve(result); };
+        tx.onabort = function () { db.close(); reject(tx.error); };
+      };
+    });
+  }
+
+  function changeMetadata(kind) {
+    return new Promise(function (resolve, reject) {
+      var request = indexedDB.open(Fenced.databaseName);
+      request.onerror = function () { reject(request.error); };
+      request.onsuccess = function () {
+        var db = request.result;
+        var tx = db.transaction(['generationA'], 'readwrite');
+        var store = tx.objectStore('generationA');
+        var get = store.get(0);
+        var original;
+        get.onsuccess = function () {
+          original = get.result;
+          if (kind === 'missing') store.delete(0);
+          else {
+            var changed = JSON.parse(JSON.stringify(original));
+            if (kind === 'invalid') changed.verified = false;
+            else if (kind === 'count') changed.count += 1;
+            else changed.generationId = '00000000000000000000000000000000';
+            store.put(changed);
+          }
+        };
+        tx.oncomplete = function () { db.close(); resolve(original); };
+        tx.onabort = function () { db.close(); reject(tx.error); };
+      };
+    });
+  }
+
+  function restoreMetadata(metadata) {
+    return new Promise(function (resolve, reject) {
+      var request = indexedDB.open(Fenced.databaseName);
+      request.onerror = function () { reject(request.error); };
+      request.onsuccess = function () {
+        var db = request.result;
+        var tx = db.transaction(['generationA'], 'readwrite');
+        tx.objectStore('generationA').put(metadata);
+        tx.oncomplete = function () { db.close(); resolve(); };
+        tx.onabort = function () { db.close(); reject(tx.error); };
+      };
+    });
+  }
+
+  function rejectDamagedBatch(token, kind) {
+    var metadata;
+    var before;
+    return changeMetadata(kind).then(function (value) {
+      metadata = value;
+      return readStores();
+    }).then(function (snapshot) {
+      before = JSON.stringify(snapshot);
+      return expectFailure(call(ownerB, 'cleanupBatch', [token, 1]), 'CLEANUP_TARGET_CHANGED');
+    }).then(function () {
+      return expectFailure(call(ownerB, 'finishCleanup', [token]), 'CLEANUP_TARGET_CHANGED');
+    }).then(function () {
+      return expectFailure(call(ownerB, 'recover', [token, 'recovery-owner']), 'CLEANUP_TARGET_CHANGED');
+    }).then(function () {
+      return readStores();
+    }).then(function (after) {
+      assert(JSON.stringify(after) === before,
+        'rejected ' + kind + ' metadata changed control, target, or active content');
+      return restoreMetadata(metadata);
+    });
+  }
+
   function addUnexpectedStore() {
     return new Promise(function (resolve, reject) {
       var request = indexedDB.open(Fenced.databaseName, 2);
@@ -343,7 +431,31 @@
     }).then(function () {
       return restart(ownerB, current);
     }).then(function (proof) {
-      return beginCleanup(ownerB, current, 'A', proof, true);
+      var metadata;
+      var before;
+      return changeMetadata('missing').then(function (value) {
+        metadata = value;
+        return readStores();
+      }).then(function (snapshot) {
+        before = JSON.stringify(snapshot);
+        return expectFailure(beginCleanup(ownerB, current, 'A', proof, true),
+          'CLEANUP_AUTHORIZATION_REQUIRED');
+      }).then(function () {
+        return readStores();
+      }).then(function (after) {
+        assert(JSON.stringify(after) === before, 'failed reservation changed stored data');
+        return restoreMetadata(metadata);
+      }).then(function () {
+        return beginCleanup(ownerB, current, 'A', proof, true);
+      });
+    }).then(function (cleanupToken) {
+      return rejectDamagedBatch(cleanupToken, 'missing').then(function () {
+        return rejectDamagedBatch(cleanupToken, 'changed');
+      }).then(function () {
+        return rejectDamagedBatch(cleanupToken, 'invalid');
+      }).then(function () {
+        return rejectDamagedBatch(cleanupToken, 'count');
+      }).then(function () { return cleanupToken; });
     }).then(function (cleanupToken) {
       return clearTarget(ownerB, cleanupToken);
     }).then(function (idle) {
@@ -354,7 +466,9 @@
       ]]);
     }).then(function (token) {
       staleWriter = token;
-      return call(ownerB, 'recover', [token, 'recovery-owner']);
+      return call(ownerA, 'verifyCandidate', [token]);
+    }).then(function (verified) {
+      return call(ownerB, 'recover', [verified, 'recovery-owner']);
     }).then(function (recovering) {
       return call(ownerB, 'release', [recovering]);
     }).then(function (idle) {
@@ -369,10 +483,33 @@
     }).then(function (cleanupToken) {
       return call(ownerB, 'cleanupBatch', [cleanupToken, 1]);
     }).then(function (token) {
+      return rejectDamagedBatch(token, 'missing').then(function () {
+        return rejectDamagedBatch(token, 'changed');
+      }).then(function () {
+        return rejectDamagedBatch(token, 'invalid');
+      }).then(function () {
+        return rejectDamagedBatch(token, 'count');
+      }).then(function () { return token; });
+    }).then(function (token) {
       staleDelete = token;
       return call(ownerB, 'recover', [token, 'delete-recovery']);
     }).then(function (recovering) {
-      return call(ownerB, 'release', [recovering]);
+      var metadata;
+      var before;
+      return changeMetadata('missing').then(function (value) {
+        metadata = value;
+        return readStores();
+      }).then(function (value) {
+        before = JSON.stringify(value);
+        return expectFailure(call(ownerB, 'release', [recovering]), 'CLEANUP_TARGET_CHANGED');
+      }).then(function () {
+        return readStores();
+      }).then(function (value) {
+        assert(JSON.stringify(value) === before, 'failed release changed state or content');
+        return restoreMetadata(metadata);
+      }).then(function () {
+        return call(ownerB, 'release', [recovering]);
+      });
     }).then(function (idle) {
       return restart(ownerB, idle);
     }).then(function (proof) {
@@ -383,7 +520,11 @@
         });
       });
     }).then(function (cleanupToken) {
-      return clearTarget(ownerB, cleanupToken);
+      return call(ownerB, 'cleanupBatch', [cleanupToken, 1]);
+    }).then(function (complete) {
+      return call(ownerB, 'recover', [complete, 'empty-recovery']);
+    }).then(function (recovering) {
+      return call(ownerB, 'release', [recovering]);
     }).then(function (idle) {
       return call(ownerA, 'reserveWrite', [idle, 'reuse-A-writer', 'A']);
     }).then(function (token) {

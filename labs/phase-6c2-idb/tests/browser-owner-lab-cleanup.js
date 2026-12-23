@@ -166,6 +166,28 @@
     return readAll('generationA');
   }).then(function (rows) {
     assert(JSON.parse(rows).length === 2, 'stale confirmation did not delete');
+    return beginCleanup();
+  }).then(function () {
+    return readAll('generationA');
+  }).then(function (rows) {
+    var metadata = JSON.parse(rows)[0];
+    return mutate('generationA', function (store) { store.delete(0); }).then(function () {
+      var beforeRows = doc().getElementById('owner-metrics').children.length;
+      click('owner-lab-cleanup');
+      return wait(function () {
+        return !doc().getElementById('owner-prepare').disabled &&
+          doc().getElementById('owner-metrics').children.length > beforeRows;
+      }, 'missing metadata confirmation');
+    }).then(function () {
+      assert(status().indexOf('CLEANUP_AUTHORIZATION_REQUIRED') >= 0 &&
+        status().indexOf('Laborbereinigung abgeschlossen') < 0,
+      'missing target metadata cannot display cleanup success');
+      return readAll('generationA');
+    }).then(function (target) {
+      assert(JSON.parse(target).length === 1, 'missing metadata did not delete fixture');
+      return mutate('generationA', function (store) { store.put(metadata); });
+    });
+  }).then(function () {
     phase = 'confirmed UI cleanup and A-B-A';
     return beginCleanup();
   }).then(function () {

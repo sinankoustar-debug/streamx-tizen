@@ -1,15 +1,17 @@
 'use strict';
 // Host-only native IDB regression runner. Node 22+ and an installed Chromium; no dependencies.
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const { spawn } = require('node:child_process');
 const assert = require('node:assert/strict');
 const root = path.resolve(__dirname, '../../..');
-const profile = path.join(__dirname, '.chromium-owner-' + process.pid);
+const profile = path.join(os.tmpdir(), 'streamx-chromium-owner-' + process.pid);
 const allPages = ['browser.html', 'browser-empty.html', 'browser-cancel.html',
   'browser-revision.html', 'browser-ui-metrics.html', 'browser-owner.html',
-  'browser-owner-cancel.html', 'browser-owner-ui.html', 'browser-owner-lab-cleanup.html'];
+  'browser-owner-cancel.html', 'browser-owner-ui.html', 'browser-owner-lab-cleanup.html',
+  'browser-owner-large.html'];
 const pages = process.argv.length > 2 ? process.argv.slice(2) : allPages;
 assert(pages.every(page => allPages.includes(page)), 'only allowlisted browser pages');
 const pending = new Map();
@@ -97,7 +99,7 @@ async function main() {
         result = await evaluate("document.getElementById('result') && document.getElementById('result').textContent",
           sessionId);
         if (result && /^(PASS|FAIL)/.test(result)) break;
-      } while (Date.now() - began < 600000);
+      } while (Date.now() - began < (page === 'browser-owner-large.html' ? 3600000 : 600000));
       assert.match(result || '', /^PASS/, page + ': ' + result);
       console.log(page + ': ' + result);
       if (page === 'browser-owner-ui.html') {
