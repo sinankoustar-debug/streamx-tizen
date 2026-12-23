@@ -277,3 +277,74 @@ Einzelmessungen, Grenzen und die P1-Empfehlung stehen im
 sind an den Benchmark-Quell-SHA `d8501351cb4971fb813739040dab3f5d92b4f7c8`
 gebunden. Das schließt nicht die offenen TV-, Quota-, Crash-/Neustart- oder
 AVPlay-Nachweise und ändert die **Freigabesperre** nicht.
+
+## Phase 6D.2b – Cleanup-Analyse
+
+Analysierter Code- und Benchmark-Berichtsstand:
+`0b15c98053c6d7a8055e31b5612a5b88fd741435`. Der Betreiber verwirft den
+transaktionsübergreifenden Duplikat-Cache aus 6D.2a mangels Sicherheitsnachweis
+und priorisiert den transaktionslokalen Cache nicht; die frühere Empfehlung im
+6D.1b.2-Bericht bleibt historisch und ist **nicht** der aktuelle Auftrag.
+
+**Bereits vorhanden:** `removeGeneration` in
+[`js/catalog-repository.js`](../js/catalog-repository.js) begrenzt die Arbeit
+pro Eintragstransaktion auf 250 Schlüssel. Der schnelle Pfad liest über den
+Primärschlüssel mit `getAllKeys` höchstens 250 Schlüssel, prüft Generation,
+Sequenz und Reihenfolge und löscht anschließend genau den Bereich vom ersten
+bis zum letzten dieser Schlüssel. Er materialisiert dabei keine Datensatzwerte.
+Fehlt `getAllKeys` oder wirft der Aufruf synchron `NotSupportedError`, nutzt
+der bestehende Pfad stattdessen einen Cursor mit einzelnen Löschungen. Für
+Gruppenmetadaten wird ein Cursor auf `byCatalog` verwendet; vor Entfernen des
+Katalogmarkers wird geprüft, dass keine Einträge der Generation mehr existieren.
+Dies ist ein begrenzter Primärschlüsselpfad, kein nachträglich einzuführender
+sekundärer Index und keine Aussage über den intern von IndexedDB belegten Speicher.
+
+Jede Löschtransaktion erneuert die Lease und prüft aktive und vorherige
+Generationszeiger, Lease-Generation, gebundenen aktiven Zustand und den
+unveränderten Metadatenmarker. Nach Zustimmung wird der vorherige Zeiger
+zusammen mit einem markergebundenen `pendingRetirement` atomar abgetrennt;
+unterbrochene Arbeit wird anhand dieses Markers fortgesetzt. Fremde Schlüssel,
+veränderte Marker und Transaktionsfehler scheitern geschlossen. Keine dieser
+Schutzprüfungen, keine Batchgrenze und kein aktiver Bestand darf zur
+Optimierung entfallen.
+
+**Evidenz:** Der vorhandene [Rohdatensatz](PHASE-6D.1B2-BENCHMARK-RAW.json)
+enthält für Chromium bei 50k drei Cleanup-Werte: 4.402, 4.069 und 4.249 ms,
+jeweils 50.000 Datensätze in 200 Löschbatches. Median/p95: 4.249/4.402 ms
+(`n=3`, p95 hier Maximum). Der Wert umfasst den gemessenen
+`removeGeneration`-Ablauf einschließlich Transaktions- und Prüfaufwand; er
+zerlegt nicht die Kosten von Schlüsselerhebung, Bereichslöschung, Fencing,
+Metadaten und nativer Persistenz. Er beweist weder einen dieser Posten als
+Engpass noch Leistung auf Tizen 4.0.
+
+Die vorhandene Suite `node --test tests/streamx-transfer.test.js` bestand
+**20/20** auf diesem Stand; sie umfasst begrenzte Bereiche einschließlich
+letztem Einzelschlüssel, `NotSupportedError`-Cursorfallback, fremde Schlüssel,
+Markeränderung zwischen Batches, Quota-/Abort-Verhalten und markergebundene
+Wiederaufnahme. Weitere konkurrierende Autoren, späte Commits und tatsächlicher
+Prozessabbruch sind damit nicht als geräteseitig nachgewiesen.
+
+**Entscheidung:** Kein zusätzlicher Löschprototyp oder A/B-Vergleich: Die
+vorgeschlagene begrenzte Schlüssel-/Bereichslöschung ist bereits vorhanden;
+ein direkter Blind-Range-Delete oder das Zusammenlegen von Transaktionen würde
+Schlüsselprüfung, feste Obergrenze oder erneute Schutzprüfungen verändern.
+Ein gleichwertiger, voraussichtlich sinnvoller alternativer Pfad ist aus diesen
+Messungen nicht belegt. Das ist keine Aussage, dass keine Verbesserung möglich
+ist. Keine Änderung an Produktcode, Schema oder automatischem Löschverhalten.
+
+**Nächster messbarer Kandidat:** Nach dem nicht priorisierten Append-Pfad und
+Cleanup ist die Kandidatenvollprüfung der größte separat erfasste native
+50k-Phasenwert: Median/p95 1.432/1.463 ms (`n=3`). In einem gesonderten
+Messauftrag zuerst deren vorhandene Bulk-/Cursor- und Validierungskosten mit
+datensparsamen Ereignisgrenzen zerlegen und identische synthetische Lasten
+vergleichen. Es wird nicht angenommen, dass ein Scan entfallen kann: vollständige
+Kandidatenprüfung, atomarer Publish-Recheck, Fencing und alle Batchgrenzen
+bleiben unverändert. Aktive Leselatenz während dieser Prüfung sowie
+IDB-interne Queuezeit sind bisher unbekannt.
+
+CI [51440113130](https://github.com/sinankoustar-debug/streamx-tizen/actions/runs/51440113130)
+Versuch 2 bestand auf `0b15c98053c6d7a8055e31b5612a5b88fd741435` alle drei
+Jobs; ein späterer Dokumentationscommit ist damit nicht automatisch geprüft.
+Keine TV-Aktion, kein Merge/Release; reale Quota, Crash-/Neustartverhalten und
+AVPlay bleiben offen und **die Freigabe gesperrt**. Rückweg vor dieser Analyse:
+`0b15c98053c6d7a8055e31b5612a5b88fd741435`; dies ist kein Gerätedaten-Backup.
