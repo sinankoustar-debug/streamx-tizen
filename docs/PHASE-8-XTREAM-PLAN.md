@@ -940,6 +940,28 @@ Lokale Prüflücken, ohne nachträgliche Erfolgsaussage:
   benötigen einen externen temporären Stagingpfad. Daher liegt für diesen
   Einzelaufruf keine Fehlermeldung vor und es wird kein Bestehen behauptet.
 
+### 8.4a.4f Synthetische Live-Testwiedergabe
+
+Im weiterhin standardmäßig deaktivierten Host-Testview löst ausschließlich
+eine bewusste Titelaktivierung eine vollständige Live-Seite über den
+Controller und dessen autoritativen Lookup/PlayResolver auf. View, Fokus,
+Quelle, Epoche und Generation müssen beim Ergebnis weiterhin stimmen;
+Refresh, Abbruch, Logout, Back und Seitenwechsel sperren alte Antworten.
+Die bestehende AVPlay-Session verwaltet auch diese Wiedergabe. Der View
+verwendet keine Legacy-Senderanker und ändert nicht die Bibliotheksauswahl.
+Refresh und Back stimmen laufende Wiedergabe nicht neu ab; Logout stoppt
+eine laufende Testwiedergabe. Bei Fehlern erscheinen nur feste Meldungen.
+Ein unvollständiger Scope darf nicht abgespielt werden.
+
+Der Chrome-Harness verwendet ausschließlich synthetischen XHR und einen
+AVPlay-Stub; er prüft Senderwechsel, Fokus, Refresh, Quellwechsel, Fehler,
+Logout und das Ausbleiben synthetischer Credentials in DOM, Protokoll und
+beobachteten Speicher-Schreibvorgängen. Die temporäre Playback-URL bleibt
+für die laufende Session im RAM; JavaScript-Strings können nicht sicher
+gelöscht werden. Legacy-Overlay-Senderlisten und Zapping sind für den
+Testbestand nicht angebunden. Keine echte Provider-, KeyManager-, Schema-
+oder Manifestintegration. F12 und echte TV-/AVPlay-Prüfung bleiben offen.
+
 ## 3. Gemeinsame Quellenabstraktion – Entwurf
 
 Ein `SourceAdapter` pro M3U/Xtream liefert normalisierte, begrenzte Seiten

@@ -387,9 +387,27 @@ async function runLiveTestView(w,h){
   assert.equal(first,'Synthetic Title 0','LIVE_VIEW_FIRST_PAGE');
   await evaluate(function(){var row=document.querySelector('#items .item:not(.hidden)');window.__p3d.playback.start(row.streamxRecord,{type:'live',groupId:row.streamxRecord.groupId,catalogId:row.streamxRecord.catalogId});});
   await until(function(){return window.__av.state==='PLAYING'&&window.__p3d.player.snapshot().state==='PLAYING';},'legacy playback starts');
-  const playbackBefore=await evaluate(function(){return {state:window.__p3d.player.snapshot().state,calls:window.__av.calls.filter(function(v){return ['open','close','play','pause'].indexOf(v)>=0;})};});
+  const legacyBefore=await evaluate(function(){return window.__av.calls.filter(function(v){return v==='open';}).length;});
+  await evaluate(function(){var c=window.__p3d.xtreamController;window.__resolvePlay=c.resolvePlay;c.resolvePlay=function(ref,cb){window.__resolvePlay(ref,function(e,r){window.__latePlay=function(){cb(e,r);};});};});
   await click(null,'#xtream-live-test-items button:not(.hidden)');
-  assert(await evaluate(function(){return /Wiedergabe gesperrt/.test(document.getElementById('xtream-live-test-status').textContent);}), 'LIVE_VIEW_PLAY_BLOCKED');
+  await evaluate(function(){window.__p3d.xtreamController.setSource('changed');window.__latePlay();window.__p3d.xtreamController.setSource('host-test');window.__p3d.xtreamController.resolvePlay=window.__resolvePlay;});
+  assert.equal(await evaluate(function(){return window.__av.calls.filter(function(v){return v==='open';}).length;}),legacyBefore,'SOURCE_SWITCH_FENCES_LATE_PLAY');
+  await key(10009,'Escape');
+  await evaluate(function(){window.__p3d.playback.exit();});
+  await click('xtream-live-test-open');
+  await until(function(){return !!document.querySelector('#xtream-live-test-items button:not(.hidden)');},'reconnect after source switch');
+  await evaluate(function(){window.__p3d.xtreamController.resolvePlay=function(ref,cb){cb({code:'fixture_pass_84f'});};});
+  await click(null,'#xtream-live-test-items button:not(.hidden)');
+  assert(await evaluate(function(){return /Wiedergabe nicht verfügbar/.test(document.getElementById('xtream-live-test-status').textContent);}), 'SAFE_PLAY_ERROR');
+  assert.equal(await evaluate(function(){return window.__av.calls.filter(function(v){return v==='open';}).length;}),legacyBefore,'FAILED_PLAY_PRESERVES_LEGACY');
+  await evaluate(function(){window.__p3d.xtreamController.resolvePlay=window.__resolvePlay;});
+  await click(null,'#xtream-live-test-items button:not(.hidden)');
+  await until(function(){return window.__p3d.player.entry()&&window.__p3d.player.entry().stableId==='host-test:live:0'&&window.__av.state==='PLAYING';},'explicit test playback');
+  assert.equal(await evaluate(function(){return document.activeElement.streamxRecord&&document.activeElement.streamxRecord.stableId;}),'host-test:live:0','LIVE_PLAY_FOCUS');
+  assert.equal(await evaluate(function(){return window.__av.calls.filter(function(v){return v==='open';}).length;}),legacyBefore+1,'LIVE_PLAY_USES_NATIVE_OWNER');
+  await click(null,'#xtream-live-test-items button:not(.hidden):nth-of-type(2)');
+  await until(function(){return window.__p3d.player.entry()&&window.__p3d.player.entry().stableId==='host-test:live:1'&&window.__av.state==='PLAYING';},'test channel change');
+  const playbackBefore=await evaluate(function(){return {state:window.__p3d.player.snapshot().state,calls:window.__av.calls.filter(function(v){return ['open','close','play','pause'].indexOf(v)>=0;})};});
   await click('xtream-live-test-next');
   await until(function(){var b=document.querySelector('#xtream-live-test-items button:not(.hidden)');return b&&b.streamxRecord.name==='Synthetic Title 50';},'next title page');
   await click('xtream-live-test-prev');
@@ -413,6 +431,7 @@ async function runLiveTestView(w,h){
   await evaluate(function(){window.__xtreamFixture.update();window.__xtreamFixture.hold(false);});
   await click('xtream-live-test-refresh');
   await until(function(){var b=document.querySelector('#xtream-live-test-items button:not(.hidden)');return b&&b.streamxRecord.name==='Updated Title 50';},'refresh retains current page');
+  assert.deepEqual(await evaluate(function(){return {state:window.__p3d.player.snapshot().state,calls:window.__av.calls.filter(function(v){return ['open','close','play','pause'].indexOf(v)>=0;})};}),playbackBefore,'REFRESH_DID_NOT_RETUNE');
   await evaluate(function(){window.__xtreamFixture.hold(true);window.__xtreamFixture.deferAbort(true);window.__oldStart=window.__xtreamFixture.count();});
   await click('xtream-live-test-refresh');
   await evaluate(function(){window.__oldEnd=window.__xtreamFixture.count();});
@@ -446,6 +465,7 @@ async function runLiveTestView(w,h){
   await evaluate(function(){window.__xtreamFixture.hold(false);});
   await click('xtream-live-test-open');
   await until(function(){return !!document.querySelector('#xtream-live-test-items button:not(.hidden)');},'reconnect before logout');
+  assert.deepEqual(await evaluate(function(){return {state:window.__p3d.player.snapshot().state,calls:window.__av.calls.filter(function(v){return ['open','close','play','pause'].indexOf(v)>=0;})};}),playbackBefore,'BACK_CANCEL_DID_NOT_RETUNE');
   await evaluate(function(){window.__xtreamFixture.hold(true);window.__xtreamFixture.deferAbort(true);window.__logoutStart=window.__xtreamFixture.count();});
   await click('xtream-live-test-refresh');
   await click('xtream-live-test-logout');
@@ -456,8 +476,8 @@ async function runLiveTestView(w,h){
   await evaluate(function(){window.__xtreamFixture.completeFrom(window.__logoutStart,false);});
   assert(await evaluate(function(){return !document.querySelector('#xtream-live-test-items button:not(.hidden)')&&window.__p3d.xtreamController.activeTransportRequests()===0;}),'LOGOUT_LATE_RESPONSES_IGNORED');
   await key(10009,'Escape');
-  const playbackAfter=await evaluate(function(){return {state:window.__p3d.player.snapshot().state,calls:window.__av.calls.filter(function(v){return ['open','close','play','pause'].indexOf(v)>=0;})};});
-  assert.deepEqual(playbackAfter,playbackBefore,'LIVE_VIEW_DID_NOT_TOUCH_LEGACY_PLAYBACK');
+  assert(await evaluate(function(){return !window.__p3d.player.entry()&&window.__av.state==='NONE';}),'LOGOUT_STOPS_TEST_PLAYBACK');
+  assert(await evaluate(function(){return !window.__xtreamFixture.leaked();}),'NO_CREDENTIALS_IN_STORAGE_LOGS_OR_UI');
   assert(await evaluate(function(){return window.__p3d.state.local&&document.querySelector('#items .item:not(.hidden)');}),'LEGACY_RENDERER_RETAINED');
   console.log('PASS installed Chrome app controller seam '+w+'x'+h+': synthetic XHR, pages/groups, refresh failure/timeout, cancel/logout/Back, stale fencing, focus, playback intact');
  }finally{child.kill();await wait(200);}

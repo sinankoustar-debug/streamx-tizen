@@ -1,9 +1,38 @@
 /* Host-only synthetic XHR. This file is never packaged with the app. */
 (function () {
   'use strict';
-  var held = false, deferAbort = false, requests = [], version = 0;
+  var held = false, deferAbort = false, requests = [], version = 0, leak = false;
+  var user = 'fixture_user_84f', pass = 'fixture_pass_84f', host = 'http://example.invalid';
+  function inspect(value) {
+    try { var text = typeof value === 'string' ? value : JSON.stringify(value);
+      if (text && (text.indexOf(user) >= 0 || text.indexOf(pass) >= 0 || text.indexOf(host) >= 0)) leak = true;
+      text = String(value);
+      if (text.indexOf(user) >= 0 || text.indexOf(pass) >= 0 || text.indexOf(host) >= 0) leak = true;
+    } catch (ignore) {}
+  }
+  ['log', 'warn', 'error', 'info'].forEach(function (name) {
+    var original = window.console[name];
+    window.console[name] = function () {
+      Array.prototype.forEach.call(arguments, inspect);
+      return original.apply(window.console, arguments);
+    };
+  });
+  if (window.IDBObjectStore) ['put', 'add'].forEach(function (name) {
+    var original = window.IDBObjectStore.prototype[name];
+    window.IDBObjectStore.prototype[name] = function () {
+      Array.prototype.forEach.call(arguments, inspect);
+      return original.apply(this, arguments);
+    };
+  });
+  if (window.Storage) {
+    var setItem = window.Storage.prototype.setItem;
+    window.Storage.prototype.setItem = function (key, value) {
+      inspect(key); inspect(value);
+      return setItem.apply(this, arguments);
+    };
+  }
   var credentials = window.StreamXCredentialSession.create();
-  credentials.write({ host: 'http://example.invalid', user: 'synthetic', pass: 'synthetic' }, true, function () {});
+  credentials.write({ host: host, user: user, pass: pass }, true, function () {});
   function payload(action) {
     var groups = [], titles = [], i;
     if (!action) return { user_info: { auth: 1 } };
@@ -39,6 +68,7 @@
     hold: function (value) { held = value; },
     deferAbort: function (value) { deferAbort = value; },
     count: function () { return requests.length; },
+    leaked: function () { inspect(document.body.textContent); return leak; },
     completeFrom: function (start, fail) { requests.slice(start).forEach(function (xhr) { finish(xhr, fail); }); },
     completeRange: function (start, end, fail) { requests.slice(start, end).forEach(function (xhr) { finish(xhr, fail); }); },
     endAborts: function () { requests.forEach(function (xhr) {

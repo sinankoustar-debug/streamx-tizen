@@ -230,6 +230,78 @@ test('app controller is not constructed without injected XHR factory',async t=>{
  assert.equal(h.context.__testAPI.xtreamLiveTest,null);
 });
 
+test('explicit synthetic play uses the existing player and fences delayed resolves',async t=>{
+ const h=harness({beforeStart(context){
+  vm.runInContext(fs.readFileSync('scripts/xtream-live-controller-fixture.js','utf8'),context);
+ }});
+ t.after(()=>h.close());await h.settle();
+ if(!h.el('settings').classList.contains('hidden')){h.key(10009);h.up(10009);}
+ const view=h.context.__testAPI.xtreamLiveTest,controller=h.context.__testAPI.xtreamController;
+ const open=h.el('xtream-live-test-open');open.focus();open.click();
+ await until(()=>view.snapshot()&&view.snapshot().rows.length===50,3000);
+ const items=h.el('xtream-live-test-items'),first=rows(items)[0],selected=h.state.selected;
+ const resolve=controller.resolvePlay,delayed=[];
+ controller.resolvePlay=(ref,cb)=>resolve(ref,(error,result)=>delayed.push(()=>cb(error,result)));
+ first.focus();first.click();assert.equal(h.native.calls.filter(x=>x==='open').length,0);
+ h.el('xtream-live-test-next').click();delayed.shift()();
+ assert.equal(h.native.calls.filter(x=>x==='open').length,0);
+ h.el('xtream-live-test-prev').click();
+ const row=rows(items)[0];row.focus();row.click();delayed.shift()();
+ assert.equal(h.context.__testAPI.player.entry().stableId,'host-test:live:0');
+ assert.equal(h.state.selected,selected);
+ assert.equal(h.document.activeElement,row);
+ const opened=h.native.calls.filter(x=>x==='open').length;
+ h.el('xtream-live-test-refresh').click();
+ await until(()=>view.snapshot()&&view.snapshot().generation>1,3000);
+ assert.equal(h.native.calls.filter(x=>x==='open').length,opened);
+ const second=rows(items)[1];second.focus();second.click();delayed.shift()();
+ assert.equal(h.context.__testAPI.player.entry().stableId,'host-test:live:1');
+ assert.equal(h.native.calls.filter(x=>x==='open').length,opened+1);
+ const third=rows(items)[2];third.focus();third.click();
+ controller.setSource('other');delayed.shift()();
+ assert.equal(h.context.__testAPI.player.entry().stableId,'host-test:live:1');
+ h.el('xtream-live-test-logout').click();
+ assert.equal(h.context.__testAPI.player.entry(),null);
+ assert.equal(h.state.selected,selected);
+});
+
+test('playback failures are sanitized and late play after logout or Back is ignored',async t=>{
+ const h=harness({avplay:{openError:'NotSupportedError'},beforeStart(context){
+  vm.runInContext(fs.readFileSync('scripts/xtream-live-controller-fixture.js','utf8'),context);
+ }});
+ t.after(()=>h.close());await h.settle();
+ if(!h.el('settings').classList.contains('hidden')){h.key(10009);h.up(10009);}
+ const view=h.context.__testAPI.xtreamLiveTest,controller=h.context.__testAPI.xtreamController;
+ const open=h.el('xtream-live-test-open');open.focus();open.click();
+ await until(()=>view.snapshot()&&view.snapshot().rows.length===50,3000);
+ const items=h.el('xtream-live-test-items'),row=rows(items)[0];
+ row.focus();row.click();
+ assert.match(h.el('xtream-live-test-status').textContent,/Wiedergabe nicht verfügbar/);
+ assert(!h.document.body.textContent.includes('fixture_pass_84f'));
+ const resolve=controller.resolvePlay,delayed=[];
+ controller.resolvePlay=(ref,cb)=>resolve(ref,(error,result)=>delayed.push(()=>cb(error,result)));
+ row.focus();row.click();
+ const calls=h.native.calls.filter(x=>x==='open').length;
+ view.back();delayed.shift()();
+ assert.equal(h.native.calls.filter(x=>x==='open').length,calls);
+ open.focus();open.click();await until(()=>view.snapshot()&&view.snapshot().rows.length===50,3000);
+ const again=rows(items)[0];again.focus();again.click();
+ h.el('xtream-live-test-logout').click();delayed.shift()();
+ assert.equal(h.native.calls.filter(x=>x==='open').length,calls);
+});
+
+test('partial Live scope never invokes the play resolver',async t=>{
+ const source=fixture(1);source.status='partial';
+ const {h,root,status,bridge}=await setup(t,source);
+ let resolves=0,plays=0;
+ const controller={connect(cb){cb({status:'partial'});},cancel(){},resolvePlay(){resolves++;}};
+ const view=View.create({enabled:true,bridge,source,controller,document:h.document,root,status,
+  virtualList:h.context.StreamXVirtualList,play(){plays++;}});
+ h.el('search-btn').focus();view.enter();
+ const row=rows(root)[0];row.focus();row.click();
+ assert.equal(resolves,0);assert.equal(plays,0);assert.match(status.textContent,/gesperrt/);
+});
+
 test('duplicate logout waits for the first result and remains fenced across Back and re-entry',async t=>{
  const source=fixture(1),{h,root,status,bridge}=await setup(t,source);
  if(!h.el('settings').classList.contains('hidden')){h.key(10009);h.up(10009);}
