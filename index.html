@@ -20,6 +20,7 @@
         <button id="settings-btn" class="nav-btn" data-screen="settings">Einstellungen</button>
       </nav>
       <button id="return-playback" class="category hidden" tabindex="-1">Zur Wiedergabe</button>
+      <button id="xtream-live-test-open" class="category hidden" type="button">Xtream-Live-Test</button>
     </header>
     <main class="library">
       <div id="library-head" class="library-head"><div><h1 id="view-title">Live TV</h1><span id="item-count">Lokaler Katalog</span></div>
@@ -71,6 +72,14 @@
       <div id="overlay-group" class="overlay-list hidden"><div id="overlay-groups" class="categories"></div></div>
       <div class="catalog-pages"><button id="overlay-prev" class="category" disabled>Zurück</button><button id="overlay-next" class="category" disabled>Weiter</button></div>
       <div id="overlay-status" role="status"></div>
+    </section>
+    <section id="xtream-live-test-view" class="xtream-live-test-view hidden" aria-label="Xtream Live Testansicht">
+      <header><h2>Xtream Live – Hosttest</h2><button id="xtream-live-test-close" class="category" type="button">Zurück</button></header>
+      <p id="xtream-live-test-status" role="status" aria-live="polite"></p>
+      <div id="xtream-live-test-groups" role="group" aria-label="Synthetische Gruppen"></div>
+      <footer><button id="xtream-live-test-groups-prev" class="category" type="button">Vorherige Gruppen</button><button id="xtream-live-test-groups-next" class="category" type="button">Weitere Gruppen</button></footer>
+      <div id="xtream-live-test-items" class="items" aria-label="Synthetische Sender"></div>
+      <footer><button id="xtream-live-test-prev" class="category" type="button">Vorherige Seite</button><button id="xtream-live-test-next" class="category" type="button">Nächste Seite</button></footer>
     </section>
     <section id="playback-info" class="playback-info hidden" aria-label="Wiedergabeinformation"><p id="playback-details"></p><p>Oben: Wiedergabesteuerung</p></section>
     <section id="vod-controls" class="vod-controls hidden" aria-label="Wiedergabesteuerung">
@@ -162,6 +171,10 @@
   <script src="js/series-browser.js"></script>
   <script>try { window.StreamXBoot.load("virtual-list"); } catch (ignore) {}</script>
   <script src="js/virtual-list.js"></script>
+  <script>try { window.StreamXBoot.load("xtream-page-bridge"); } catch (ignore) {}</script>
+  <script src="js/xtream-page-bridge.js"></script>
+  <script>try { window.StreamXBoot.load("xtream-live-test-view"); } catch (ignore) {}</script>
+  <script src="js/xtream-live-test-view.js"></script>
   <script>try { window.StreamXBoot.load("catalog-browser"); } catch (ignore) {}</script>
   <script src="js/catalog-browser.js"></script>
   <script>try { window.StreamXBoot.load("logo-loader"); } catch (ignore) {}</script>

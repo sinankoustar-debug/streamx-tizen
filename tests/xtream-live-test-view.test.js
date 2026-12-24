@@ -119,3 +119,68 @@ test('oversized bridge window is rejected instead of reaching the renderer',asyn
  const view=View.create({enabled:true,bridge,source,document:h.document,root,status,virtualList:h.context.StreamXVirtualList});
  view.enter();assert.match(status.textContent,/Daten nicht verfügbar/);assert.equal(rows(root).length,0);
 });
+
+test('app integration is default-off and retains the legacy M3U renderer',async t=>{
+ const {h}=await setup(t,fixture(1),false);
+ assert(h.el('xtream-live-test-view').classList.contains('hidden'));
+ assert(h.el('xtream-live-test-open').classList.contains('hidden'));
+ if(!h.el('settings').classList.contains('hidden')){h.key(10009);h.up(10009);}
+ h.start('https://streamx-test.invalid/legacy');await h.settle();
+ assert(h.items().length>0);assert.equal(h.state.local,true);
+});
+
+test('enabled app host switch uses its own DOM, remote Back, pages and groups without retuning legacy playback',async t=>{
+ const source=fixture(53,51);
+ source.titles[51].groupId=source.groups[50].id;
+ source.titles[52].groupId=source.groups[50].id;
+ const h=harness({beforeStart(context){
+  context.__STREAMX_LIVE_TEST_SWITCH__={enabled:true,source,
+   bridge:context.StreamXXtreamPageBridge.create(source,{pageSize:50,groupPageSize:50})};
+ }});
+ t.after(()=>h.close());await h.settle();
+ if(!h.el('settings').classList.contains('hidden')){h.key(10009);h.up(10009);}
+ h.start('https://streamx-test.invalid/legacy-live');await h.settle();
+ if(!h.el('settings').classList.contains('hidden')){h.key(10009);h.up(10009);}
+ const legacy=h.items()[0].streamxRecord;
+ h.context.__testAPI.playback.start(legacy,{type:'live',groupId:legacy.groupId});
+ const video=h.el('video').src,pauses=h.el('video').pauseCalls,native=h.native.calls.slice();
+ const open=h.el('xtream-live-test-open');assert(!open.classList.contains('hidden'));
+ open.focus();
+ open.click();assert(!h.el('xtream-live-test-view').classList.contains('hidden'));
+ const testRows=()=>h.el('xtream-live-test-items').children.filter(node=>node.tagName==='BUTTON'&&!node.disabled);
+ assert.equal(h.context.__testAPI.xtreamLiveTest.snapshot().rows.length,50);assert(testRows().length<=40);
+ assert.equal(h.el('xtream-live-test-groups').children.length,50);
+ h.key(38);h.up(38);assert.equal(h.document.activeElement.parentNode,h.el('xtream-live-test-groups'));
+ h.key(40);h.up(40);assert(h.el('xtream-live-test-items').contains(h.document.activeElement));
+ testRows()[0].click();assert.match(h.el('xtream-live-test-status').textContent,/Wiedergabe gesperrt/);
+ assert.equal(h.el('video').src,video);assert.equal(h.el('video').pauseCalls,pauses);assert.deepEqual(h.native.calls,native);
+ h.el('xtream-live-test-next').click();assert.equal(h.context.__testAPI.xtreamLiveTest.snapshot().rows.length,1);
+ h.el('xtream-live-test-prev').click();assert.equal(h.context.__testAPI.xtreamLiveTest.snapshot().rows.length,50);
+ h.el('xtream-live-test-groups-next').click();assert.equal(h.el('xtream-live-test-groups').children.length,1);
+ h.el('xtream-live-test-groups').children[0].click();assert.equal(testRows().length,2);
+ assert.match(testRows()[0].textContent,/Title 51/);assert.match(testRows()[1].textContent,/Title 52/);
+ h.key(10009);h.up(10009);
+ assert(h.el('xtream-live-test-view').classList.contains('hidden'));
+ assert.equal(h.document.activeElement,open);
+ assert.equal(h.el('video').src,video);assert.equal(h.el('video').pauseCalls,pauses);assert.deepEqual(h.native.calls,native);
+ assert(h.items().length>0);assert.equal(h.state.local,true);
+});
+
+test('remote Back exits the active app view while initial bridge response is pending',async t=>{
+ const source=fixture(1);source.delayed=true;
+ const h=harness({beforeStart(context){
+  context.__STREAMX_LIVE_TEST_SWITCH__={enabled:true,source,
+   bridge:context.StreamXXtreamPageBridge.create(source,{pageSize:50,groupPageSize:50})};
+ }});
+ t.after(()=>h.close());await h.settle();
+ if(!h.el('settings').classList.contains('hidden')){h.key(10009);h.up(10009);}
+ const open=h.el('xtream-live-test-open');open.focus();open.click();
+ assert.equal(h.context.__testAPI.xtreamLiveTest.active(),true);
+ assert.equal(source.pending.length,1);
+ h.key(10009);h.up(10009);
+ assert(h.el('xtream-live-test-view').classList.contains('hidden'));
+ assert.equal(h.document.activeElement,open);
+ source.pending.shift()();
+ assert.equal(h.context.__testAPI.xtreamLiveTest.snapshot(),null);
+ assert(h.el('xtream-live-test-view').classList.contains('hidden'));
+});

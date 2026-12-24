@@ -868,6 +868,33 @@ irgendein Produktionsschalter oder Script-/Allowlist-Eintrag folgt. Keine
 KeyManager-, Netzwerk-, Schema-, Manifest- oder Playback-Integration wurde
 hinzugefügt; F12 bleibt Release-/Migrationsblocker.
 
+### 8.4a.4d App-Host-Seam für synthetische Live-Testansicht
+
+`index.html` lädt PageBridge und Live-Test-View nach `virtual-list`; beide
+Dateien sind Teil der expliziten Paket-Allowlist. Der zusätzliche DOM-Bereich
+und Einstieg sind verborgen. `app.js` bindet sie nur ein, wenn der nicht
+gesetzte Standard-Schalter `window.__STREAMX_LIVE_TEST_SWITCH__` explizit
+`enabled: true` sowie injizierte Source und Bridge enthält. Der Hosttest ist
+derzeit der einzige Aufrufer, der diese synthetischen Objekte setzt. Ohne
+diese Konfiguration bleiben Open-Button, View und Navigation deaktiviert;
+Legacy-M3U-/Xtream-Renderer-Verzweigung bleibt unangetastet.
+
+Im aktivierten Hostmodell gibt es getrennte Gruppen-/Titeldom-Container,
+Ankerseiten und Fokus; Remote-Pfeile navigieren im Test-View, TV-Back schließt
+ihn und gibt Fokus an den Eintrag zurück. Der Eintritt ist bei Settings-,
+Fehler-, Operations- und VOD-Modals gesperrt. Aktive Live-Wiedergabe bleibt
+beim Öffnen, bei Seitennavigation, blockiertem Titel-OK und Back unverändert.
+Gruppen- und Titelbereiche zeigen nur synthetische Testdaten; Play bleibt
+explizit gesperrt.
+
+Neue Hostregressionen üben den Schalter an/aus, den realen app.js-Click- und
+Remote-Back-Pfad, gruppen- und titelseitige Navigation, 49/50/51-Grenzen,
+Fokus, Default-M3U-Pfad sowie unveränderte AVPlay-Modell-Aufrufe. Sie sind
+kein Nachweis für TV-Remote-Ereignisse, echte AVPlay-Session-Sicherheit,
+Browser-Layout oder Plattformschutz. Keine echte Xtream-Verbindung,
+KeyManager-, Credential-, Schema-, Privileg- oder Manifestintegration;
+F12 bleibt Release-/Migrationsblocker.
+
 ## 3. Gemeinsame Quellenabstraktion – Entwurf
 
 Ein `SourceAdapter` pro M3U/Xtream liefert normalisierte, begrenzte Seiten

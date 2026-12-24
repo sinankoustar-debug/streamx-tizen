@@ -3,7 +3,7 @@
 // Copies an allow-list only. Never invokes Tizen, signs, installs or modifies config.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const ROOT=path.resolve(__dirname,'..');
-const PUBLIC=Object.freeze(['js/startup-trace.js','js/series-browser.js','config.xml','index.html','styles.css','app.js','js/m3u-parser.js','js/catalog.js','js/idb-store.js','js/catalog-repository.js','js/catalog-browser.js','js/performance-metrics.js','js/list-data.js','js/logo-loader.js','js/remote-controller.js','js/player-avplay.js','js/resume-store.js','js/playback-session.js','js/vod-controls.js','js/playback-ui.js','js/virtual-list.js','icon.png']);
+const PUBLIC=Object.freeze(['js/startup-trace.js','js/series-browser.js','config.xml','index.html','styles.css','app.js','js/m3u-parser.js','js/catalog.js','js/idb-store.js','js/catalog-repository.js','js/catalog-browser.js','js/performance-metrics.js','js/list-data.js','js/logo-loader.js','js/remote-controller.js','js/player-avplay.js','js/resume-store.js','js/playback-session.js','js/vod-controls.js','js/playback-ui.js','js/virtual-list.js','js/xtream-page-bridge.js','js/xtream-live-test-view.js','icon.png']);
 const ICON_SHA256='4edc7cd10600ddd9faae827395cf8eb453f9499eaaaacd290fe114d38a10e027';
 const CONFIG='playlist-config.js';
 function fail(code){throw new Error(code);}

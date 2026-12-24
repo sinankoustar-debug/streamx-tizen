@@ -1,3 +1,4 @@
+(function () { try { if (typeof window !== 'undefined' && window.StreamXBoot) window.StreamXBoot.enter('xtream-page-bridge'); } catch (streamxTraceIgnored) {} }());
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.StreamXXtreamPageBridge = factory();
@@ -437,3 +438,4 @@
   }
   return { create: create };
 }));
+(function () { try { if (typeof window !== 'undefined' && window.StreamXBoot) window.StreamXBoot.leave('xtream-page-bridge'); } catch (streamxTraceIgnored) {} }());

@@ -1,3 +1,4 @@
+(function () { try { if (typeof window !== 'undefined' && window.StreamXBoot) window.StreamXBoot.enter('xtream-live-test-view'); } catch (streamxTraceIgnored) {} }());
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.StreamXXtreamLiveTestView = factory();
@@ -7,7 +8,11 @@
     options = options || {};
     var enabled = options.enabled === true, active = false, revision = 0;
     var bridge = options.bridge, source = options.source, doc = options.document;
-    var root = options.root, list = null, page = null, origin = null;
+    var root = options.root, listRoot = options.listRoot || options.root;
+    var groupsRoot = options.groupsRoot, groupsPreviousButton = options.groupsPreviousButton;
+    var groupsNextButton = options.groupsNextButton, previousButton = options.previousButton;
+    var nextButton = options.nextButton, closeButton = options.closeButton;
+    var list = null, page = null, origin = null;
     var status = options.status;
 
     function message(text) { if (status) status.textContent = text; }
@@ -32,12 +37,39 @@
       var owned = inView(doc.activeElement);
       page = null;
       list.setWindow([]);
+      renderGroups([]);
       if (owned) root.focus();
+    }
+    function renderGroups(groups) {
+      if (!groupsRoot) return;
+      var focusedId = doc.activeElement && doc.activeElement.getAttribute ?
+        doc.activeElement.getAttribute('data-group-id') : null;
+      var owned = groupsRoot.contains(doc.activeElement);
+      groupsRoot.textContent = '';
+      groups.forEach(function (group) {
+        var button = doc.createElement('button');
+        button.type = 'button';
+        button.textContent = group.name;
+        button.setAttribute('data-group-id', group.id);
+        button.setAttribute('aria-pressed', page && page.groupId === group.id ? 'true' : 'false');
+        if (page && page.groupId === group.id) button.classList.add('active');
+        button.addEventListener('click', function () { selectGroup(group.id); });
+        groupsRoot.appendChild(button);
+      });
+      if (owned && focusedId) {
+        var buttons = groupsRoot.querySelectorAll('button'), i;
+        for (i = 0; i < buttons.length; i += 1) {
+          if (buttons[i].getAttribute('data-group-id') === focusedId) {
+            buttons[i].focus();
+            break;
+          }
+        }
+      }
     }
     function initList() {
       root.setAttribute('tabindex', '-1');
       list = options.virtualList.create({
-        root: root, document: doc, rowHeight: 52, maxRows: 40,
+        root: listRoot, document: doc, rowHeight: 52, maxRows: 40,
         key: function (row) { return row.stableId; },
         create: function () {
           var button = doc.createElement('button');
@@ -78,6 +110,11 @@
           }
           page = value;
           var owned = inView(doc.activeElement);
+          renderGroups(value.groups);
+          if (groupsPreviousButton) groupsPreviousButton.disabled = value.groupsPreviousDone;
+          if (groupsNextButton) groupsNextButton.disabled = value.groupsDone;
+          if (previousButton) previousButton.disabled = value.previousDone;
+          if (nextButton) nextButton.disabled = value.done;
           list.setWindow(value.rows);
           message(value.status === 'partial' || !value.scopeComplete ?
             'Testansicht: unvollständige Daten; Wiedergabe gesperrt.' :
@@ -95,6 +132,7 @@
           !options.virtualList || typeof options.virtualList.create !== 'function') return false;
       active = true;
       origin = doc.activeElement;
+      root.classList.remove('hidden');
       initList();
       load({}, true);
       return true;
@@ -107,6 +145,8 @@
       list.destroy();
       list = null;
       page = null;
+      renderGroups([]);
+      root.classList.add('hidden');
       message('');
       if (owned && available(origin)) origin.focus();
       else if (owned && available(options.fallback)) options.fallback.focus();
@@ -146,12 +186,87 @@
       message('Testansicht: Quelle geändert; erneut öffnen.');
       return false;
     }
+    function navigate(key) {
+      if (!active) return false;
+      if (key === 'Back') return exit();
+      var focused = doc.activeElement;
+      var groups = groupsRoot ? groupsRoot.querySelectorAll('button') : [];
+      var groupIndex = -1, i;
+      for (i = 0; i < groups.length; i += 1) if (groups[i] === focused) groupIndex = i;
+      if (groupIndex >= 0) {
+        if (key === 'ArrowDown' && page && page.rows.length) return list.focus(0);
+        if (key === 'ArrowLeft' && groupIndex > 0) { groups[groupIndex - 1].focus(); return true; }
+        if (key === 'ArrowRight' && groupIndex + 1 < groups.length) { groups[groupIndex + 1].focus(); return true; }
+        if (key === 'ArrowRight' && groupsNextButton && !groupsNextButton.disabled) { groupsNextButton.focus(); return true; }
+        if (key === 'ArrowLeft' && groupsPreviousButton && !groupsPreviousButton.disabled) { groupsPreviousButton.focus(); return true; }
+        return true;
+      }
+      if (groupsPreviousButton && focused === groupsPreviousButton || groupsNextButton && focused === groupsNextButton) {
+        if (key === 'ArrowLeft' && groupsPreviousButton && focused === groupsNextButton && !groupsPreviousButton.disabled) groupsPreviousButton.focus();
+        else if (key === 'ArrowRight' && groupsNextButton && focused === groupsPreviousButton && !groupsNextButton.disabled) groupsNextButton.focus();
+        else if (key === 'ArrowDown' && groups.length) groups[0].focus();
+        return true;
+      }
+      if (listRoot.contains(focused)) {
+        if (key === 'ArrowUp') {
+          if (!list.move(-1) && groups.length) groups[groups.length - 1].focus();
+          return true;
+        }
+        if (key === 'ArrowDown') {
+          if (!list.move(1) && nextButton && !nextButton.disabled) nextButton.focus();
+          return true;
+        }
+        if (key === 'ArrowLeft' && groups.length) {
+          for (i = 0; i < groups.length; i += 1) {
+            if (groups[i].getAttribute('data-group-id') === (page && page.groupId)) {
+              groups[i].focus(); return true;
+            }
+          }
+          groups[0].focus(); return true;
+        }
+        if (key === 'ArrowRight' && nextButton && !nextButton.disabled) { nextButton.focus(); return true; }
+      }
+      if (key === 'ArrowUp' && previousButton && (focused === previousButton || focused === nextButton) && groups.length) {
+        groups[0].focus(); return true;
+      }
+      if (key === 'ArrowDown' && (focused === previousButton || focused === nextButton) && closeButton) {
+        closeButton.focus(); return true;
+      }
+      if (key === 'ArrowLeft' && nextButton && doc.activeElement === nextButton && previousButton) {
+        previousButton.focus(); return true;
+      }
+      if (key === 'ArrowRight' && previousButton && doc.activeElement === previousButton && nextButton) {
+        nextButton.focus(); return true;
+      }
+      return true;
+    }
+    function selectGroup(id) {
+      if (!group(id)) return false;
+      var buttons = groupsRoot ? groupsRoot.querySelectorAll('button') : [], i;
+      for (i = 0; i < buttons.length; i += 1) {
+        if (buttons[i].getAttribute('data-group-id') === id) {
+          buttons[i].classList.add('active');
+          buttons[i].setAttribute('aria-pressed', 'true');
+        } else {
+          buttons[i].classList.remove('active');
+          buttons[i].setAttribute('aria-pressed', 'false');
+        }
+      }
+      return true;
+    }
+    if (previousButton) previousButton.addEventListener('click', previous);
+    if (nextButton) nextButton.addEventListener('click', next);
+    if (groupsPreviousButton) groupsPreviousButton.addEventListener('click', groupsPrevious);
+    if (groupsNextButton) groupsNextButton.addEventListener('click', groupsNext);
+    if (closeButton) closeButton.addEventListener('click', exit);
     return {
       enter: enter, back: exit, disable: function () { enabled = false; return exit(); },
-      selectGroup: group, next: next, previous: previous,
+      selectGroup: selectGroup, next: next, previous: previous, navigate: navigate,
       groupsNext: groupsNext, groupsPrevious: groupsPrevious,
+      active: function () { return active; },
       snapshot: function () { return currentPage() ? page : null; }
     };
   }
   return { create: create };
 }));
+(function () { try { if (typeof window !== 'undefined' && window.StreamXBoot) window.StreamXBoot.leave('xtream-live-test-view'); } catch (streamxTraceIgnored) {} }());
