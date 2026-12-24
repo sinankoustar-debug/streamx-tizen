@@ -586,14 +586,61 @@ synthetische App-/Adaptertestpfad zeigen folgende konkrete Lücken:
   Testschalter sowie Fehler ohne stillen Legacy-Fallback prüfen; es gibt
   weiterhin keine echte KeyManager-API, Persistenz oder M3U-Migration.
 
-Kleinster nächster Schritt nach gesondertem Review: einen isolierten,
-testbaren UI-Quellvertrag für gruppenbezogene begrenzte Seiten samt
-generationstreuen Fokusankern und expliziter Vollständigkeit entwerfen;
-danach getrennt Play-Auflösung und Transport-Abbruch/Timeout definieren.
-Erst wenn diese Verträge samt synthetischen Hosttests für Quellwechsel,
-Logout, ausbleibende/späte Antworten, Fehler, Fokus und laufende Wiedergabe
-vorliegen, ist die beantragte standardmäßig deaktivierte App-Anbindung
-risikoarm bewertbar. Kein TV, Merge oder Release; F12 bleibt Blocker.
+Der gruppenbezogene Seitenvertrag wurde im begrenzten Hostschritt 8.4a.1
+ergänzt. Das schließt die hier genannten Playback-, Transport- und
+Auslieferungslücken nicht. Kein TV, Merge oder Release; F12 bleibt Blocker.
+
+### 8.4a.1 Isolierter Xtream-Navigationsseitenvertrag
+
+[`js/xtream-page-bridge.js`](../js/xtream-page-bridge.js) adaptiert den
+injektierbaren SourceAdapter auf einen app-nahen Snapshot-Vertrag, ohne
+`app.js`, DOM, AVPlay, Netzwerk, Persistenz oder WGT-Einbindung zu ändern.
+`load(request, callback)` akzeptiert Typ, Gruppen-ID, `after`/`before`,
+Gruppenanker, `selectedId`/`focusId`, `reconcile`, Suchtext und
+`request.current`; die Antwort liefert begrenzte `rows` (höchstens 100) und
+`groups` (höchstens 50), stabile `stableId`-/`groupId`-Werte,
+Sequenz-/Vorwärts-/Rückwärtsanker, Auswahl-/Fokus-Treffer und die
+Vollständigkeitsfelder `status`, `complete` und `scopeComplete`.
+Leere vollständige Bereiche bleiben `complete` mit leeren Listen; validierte
+Teilantworten liefern nur ihre gültigen Einträge als `partial`; Fehler liefern
+keine alten Zeilen, und Quell-/Epoch-/Generationswechsel liefern `stale`.
+`refresh(type, callback)` nutzt den bestehenden manuellen Adapter-Refresh und
+verwirft den abgeleiteten Index nach erfolgreicher Veröffentlichung. Bei
+Fehler bleibt die aktuelle Generation unverändert. Quellwechsel werden am
+nächsten `load` anhand Quelle/Epoche/Generation erkannt; `clear()`/`cancel()`
+verwerfen nur den Bridge-Index und fencen lokale Callback-Ergebnisse, sie
+brechen keinen Transport ab.
+
+Damit Titel mit gleichnamigen Kategorien korrekt zugeordnet werden, enthalten
+normalisierte Adaptertitel nun zusätzlich eine source-/type-scoped `groupId`
+aus der Provider-Kategorie-ID; auch Suchtreffer tragen sie. Die Bridge baut
+bei erstem Zugriff je Typ und Generation einen abgeleiteten RAM-Index aus
+allen begrenzten Adapterseiten auf; maximal 200.000 Kategorien plus Titel,
+Seitenantworten höchstens 100. Diese Recordgrenze ist **keine Byte-,
+Heap- oder Laufzeitgarantie**: der Adapter hält bereits den gesamten
+normalisierten Katalog und der Bridge-Index erzeugt zusätzliche Einträge/
+Referenzen. Gesuchte Fenster sind begrenzt, der Aufbau liest aber den ganzen
+Scope, ohne Provider-Pagination oder TV-Performance zu behaupten. Globale
+Suche kann nur für den angeforderten vollständig validierten Typ als
+vollständig markiert werden.
+
+Hostregressionen decken Gruppenfenster 49/50/51 vorwärts/rückwärts,
+gruppengebundene 100er Anker, Fokus-ID-Reconciliation, leere/partielle/stale
+Antworten, erfolgreiche Refresh-Invalidierung, Quellwechsel, Recordlimit und
+76.080 synthetische Titel ab. Der Bridge wird nicht von der App geladen; seine
+Fokusdaten wurden nicht mit tatsächlichen Remote-Events oder einem TV
+verifiziert.
+
+Nächster separat zu prüfender Integrationsschritt: den Adapter-Snapshot
+atomar und explizit in `requestView`/`CatalogBrowser`-Aufruf und
+`applySnapshot` abbilden, einschließlich Quell-ID statt M3U-`catalogId`,
+Such-/Serienpfad, Abbruch beim Navigationswechsel und Remote-Fokusregression.
+Vor einer App-Integration bleiben außerdem sichere ausdrückliche
+Play-Auflösung für Live/VOD/Episoden, Timeout/Abbruch bei fehlenden
+Transportcallbacks, Logout-/Quell-Lifecycle und kontrollierte WGT-Allowlist-
+Einbindung offen. Keine Playback-URL wird von der Bridge erzeugt oder
+zurückgegeben. F12 bleibt Release-/Migrationsblocker; kein TV, Merge oder
+Release.
 
 ## 3. Gemeinsame Quellenabstraktion – Entwurf
 

@@ -192,7 +192,9 @@
         seen['$' + providerId] = true;
         if (name === null) { name = 'Unbenannt'; partial.value = true; }
         var categoryId = safeString(field(item, 'category_id'), 256);
-        var group = categoryId === null ? null : lookup['$' + categoryId];
+        var groupProviderId = categoryId !== null && Object.prototype.hasOwnProperty.call(lookup, '$' + categoryId) ?
+          categoryId : '';
+        var group = groupProviderId ? lookup['$' + groupProviderId] : null;
         if (categoryId !== null && !group) partial.value = true;
         if (!group) {
           group = 'Ohne Kategorie';
@@ -208,7 +210,8 @@
           sourceId: sourceId,
           type: type,
           name: name,
-          group: group
+          group: group,
+          groupId: sourceId + ':' + type + ':category:' + groupProviderId
         });
         if (type === 'series') refs.push({ id: id, providerId: providerId });
       });
@@ -446,7 +449,8 @@
         titles[type].forEach(function (item) {
           if (item.name.toLowerCase().indexOf(lower) < 0) return;
           if (count >= offset && matches.length < limit) {
-            matches.push({ id: item.id, sourceId: item.sourceId, type: item.type, name: item.name, group: item.group });
+            matches.push({ id: item.id, sourceId: item.sourceId, type: item.type, name: item.name,
+              group: item.group, groupId: item.groupId });
           }
           count += 1;
         });
@@ -567,6 +571,7 @@
       return {
         sourceId: sourceId,
         epoch: epoch,
+        generation: generation,
         status: status,
         ready: ready,
         complete: complete,

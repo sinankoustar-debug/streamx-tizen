@@ -49,12 +49,14 @@ test('complete Xtream source pages are bounded and IDs are source/type scoped',a
  assert.equal(adapter.snapshot().sourceId,'host-A');
  const connected=await connect(adapter);
  assert.equal(connected.status,'complete');assert.equal(connected.complete,true);
+ assert.equal(adapter.snapshot().generation,connected.generation);
  assert.deepEqual(connected.counts,{live:1,movies:1,series:1});
  assert.equal(transport.calls.length,7);
  const page=await call(adapter,'listTitles','live',{offset:0,limit:99});
  assert.equal(page.status,'complete');assert.equal(page.limit,2);assert.equal(page.total,1);
  assert.equal(page.items[0].id,'host-A:live:11');
  assert.equal(page.items[0].group,'live category');
+ assert.equal(page.items[0].groupId,'host-A:live:category:live-cat');
  assert.equal(page.items[0].url,undefined);assert.equal(page.items[0].logo,undefined);
  const categoriesPage=await call(adapter,'listCategories','movies',{});
  assert.equal(categoriesPage.items[0].id,'host-A:movies:category:movies-cat');
@@ -73,6 +75,7 @@ test('global search is complete only for fully validated requested scopes',async
  assert.equal(next.limit,1);
  const scoped=await call(adapter,'search','Alpha',{types:['series']});
  assert.equal(scoped.status,'complete');assert.equal(scoped.total,1);
+ assert.equal(scoped.items[0].groupId,adapter.snapshot().sourceId+':series:category:series-cat');
  const noMatches=await call(adapter,'search','missing',{types:['live']});
  assert.equal(noMatches.status,'complete');assert.equal(noMatches.complete,true);assert.equal(noMatches.total,0);
 });
@@ -99,6 +102,18 @@ test('provider deviations retain valid rows but mark data and search incomplete'
  assert.equal(search.status,'partial');assert.equal(search.complete,false);
  assert.equal(search.total,0);
  assert.equal(transport.calls.some(call=>call.action==='get_vod_streams'),true);
+});
+
+test('unknown provider category maps retained title to the explicit uncategorized group ID',async()=>{
+ const adapter=Adapter.create({credentials:credentials(),transport:provider({
+  get_live_streams:[{stream_id:'11',name:'Live Alpha',category_id:'missing-category'}]
+ }),sourceId:'host-A'});
+ const connected=await connect(adapter);
+ assert.equal(connected.status,'partial');
+ const groups=await call(adapter,'listCategories','live',{});
+ const titlesPage=await call(adapter,'listTitles','live',{});
+ assert.equal(titlesPage.items[0].group,'Ohne Kategorie');
+ assert.equal(titlesPage.items[0].groupId,groups.items[1].id);
 });
 
 test('provider and authentication failures expose safe codes only',async()=>{
