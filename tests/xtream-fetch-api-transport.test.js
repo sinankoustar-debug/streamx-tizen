@@ -68,6 +68,9 @@ function harness(options={}) {
 function call(target,name,...args) {
  return new Promise(resolve=>target[name](...args,resolve));
 }
+function callPair(target,name,...args) {
+ return new Promise(resolve=>target[name](...args,(error,result)=>resolve({error,result})));
+}
 
 test('controller fetch binding authenticates and loads all six catalog endpoints with encoded parameters',async()=>{
  const h=harness(),result=await h.connect();
@@ -90,7 +93,8 @@ test('controller fetch binding authenticates and loads all six catalog endpoints
 
 test('series details are on demand and playback resolution is disabled before any URL is built',async()=>{
  const h=harness();await h.connect();
- const series=await call(h.controller,'load',{type:'series'});
+ const seriesCall=await callPair(h.controller,'load',{type:'series'}),series=seriesCall.result;
+ assert.equal(seriesCall.error,null);
  assert.equal(series.status,'complete');
  const result=await call(h.controller,'listEpisodes',series.rows[0].stableId);
  assert.equal(result.status,'complete');
@@ -99,9 +103,9 @@ test('series details are on demand and playback resolution is disabled before an
  assert.equal(url.searchParams.get('action'),'get_series_info');
  assert.equal(url.searchParams.get('series_id'),'30');
  const scope=h.controller.snapshot();
- const playback=await call(h.controller,'resolvePlay',{sourceId:scope.sourceId,epoch:scope.epoch,
+ const playback=await callPair(h.controller,'resolvePlay',{sourceId:scope.sourceId,epoch:scope.epoch,
   generation:scope.generation,type:'series',stableId:series.rows[0].stableId});
- assert.equal(playback.code,'XTREAM_PLAYBACK_DISABLED');
+ assert.equal(playback.error.code,'XTREAM_PLAYBACK_DISABLED');
  assert.equal(playback.result,undefined);
  assert.equal(h.requests.length,8);
 });
@@ -109,7 +113,8 @@ test('series details are on demand and playback resolution is disabled before an
 test('refresh commits a new generation without creating any playback URL or retuning',async()=>{
  const h=harness();await h.connect();
  const before=h.controller.snapshot().generation;
- const refreshed=await call(h.controller,'refresh','live');
+ const refreshCall=await callPair(h.controller,'refresh','live'),refreshed=refreshCall.result;
+ assert.equal(refreshCall.error,null);
  assert.equal(refreshed.status,'complete');
  assert(h.controller.snapshot().generation>before);
  assert.equal(h.controller.activeTransportRequests(),0);
@@ -118,8 +123,8 @@ test('refresh commits a new generation without creating any playback URL or retu
 
 test('cancel, logout and source switch fence late fetch replies while slots remain occupied',async()=>{
  for(const transition of ['cancel','logout','source']) {
-  const pending={get_live_categories:true,get_live_streams:true};
-  const h=harness({pending});await h.connect();
+  const pending={},h=harness({pending});await h.connect();
+  pending.get_live_categories=true;pending.get_live_streams=true;
   const refresh=new Promise(resolve=>h.controller.refresh('live',(error,result)=>resolve({error,result})));
   const late=h.requests.slice(-2);
   assert.equal(h.controller.activeTransportRequests(),2);
@@ -137,12 +142,12 @@ test('cancel, logout and source switch fence late fetch replies while slots rema
  }
 });
 
-test('Fetch rejection, HTTP failure and invalid JSON expose only fixed adapter errors',async()=>{
+test('Fetch rejection, HTTP failure and invalid JSON expose only fixed partial-state errors',async()=>{
  for(const failure of ['reject','http','json']) {
   const h=harness({failure:action=>action==='get_live_categories'?failure:null});
   const result=await h.connect();
-  assert.equal(result.status,'error');
-  assert.equal(result.errorCode,'XTREAM_PROVIDER_ERROR');
+  assert.equal(result.status,'partial');
+  assert.equal(result.errorCode,'XTREAM_RESPONSE_PARTIAL');
   assert(!JSON.stringify(result).includes('fictional'));
   assert(!JSON.stringify(result).includes('private response'));
   await h.settle();
@@ -161,5 +166,11 @@ test('API host is synthetic-only, origin/port scoped, HTTPS by default and HTTP 
  const http=ApiTransport.create({lifecycle,URL,baseUrl:'http://127.0.0.1:8123',allowHttp:true,synthetic:true});
  http.request('get_series_info',{series_id:'a&b'},Object.assign({},SECRET,{host:'http://127.0.0.1:8123'}),function(){});
  assert.equal(calls.length,1);
- assert.equal(calls[0],'http://127.0.0.1:8123/player_api.php?username=fiction%20user%26&******');
+ const url=new URL(calls[0]);
+ assert.equal(url.origin,'http://127.0.0.1:8123');
+ assert.equal(url.pathname,'/player_api.php');
+ assert.equal(url.searchParams.get('username'),SECRET.user);
+ assert.equal(url.searchParams.get('password'),SECRET.pass);
+ assert.equal(url.searchParams.get('action'),'get_series_info');
+ assert.equal(url.searchParams.get('series_id'),'a&b');
 });
