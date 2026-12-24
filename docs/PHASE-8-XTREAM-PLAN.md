@@ -188,6 +188,51 @@ Diagnosekorrektur „nicht geprüft“ ist separat vorzumerken, keine M3U-
 Performanceoptimierung. [CI 51587597115](https://github.com/sinankoustar-debug/streamx-tizen/actions/runs/51587597115)
 auf `fec364c` steht `action_required`, Versuch 1 mit 0 Jobs; nicht grün.
 
+### 8.2b Isolierter RAM-Vertrag
+
+[`credential-session.js`](../js/credential-session.js) ist ein isoliertes
+ES5-Modul, weder in `app.js`/HTML eingebunden noch in der WGT-Allowlist.
+Es ruft keine Plattform-, Netzwerk-, Speicher- oder Playback-API auf und
+erzeugt keine Logs. `create({gate, timeoutMs})` akzeptiert ausschließlich
+einen für Tests injizierten Gate-Mock; dessen `probe(done)` und
+`confirm(done)` erhalten **keine** Zugangsdaten. Die simulierte
+Capability-Antwort ist keine Geräteerkennung und kein Schutzbeweis.
+
+- `capability()` meldet `{session:true, persistent:false}`;
+  `requestPersistence(callback)` lehnt stets mit
+  `CREDENTIAL_PERSISTENCE_UNAVAILABLE` ab, ohne Fallback.
+- `probe(callback)` meldet Mock-Status `available`, `locked`, `unavailable`
+  oder `unknown`, und weder dieser Status noch Consent aktiviert Persistenz.
+- `write({host,user,pass}, true, callback)` verlangt explizites **Sitzungs-**
+  Consent und bestätigt ausschließlich `session`; `read()` liefert eine
+  Kopie oder `null`. Ein fehlender Confirm-Mock bestätigt nur den RAM-Schritt,
+  nicht die Speicherung. Kein automatischer Versuch einer persistenten
+  Anmeldung. Ein fehlgeschlagener neuer Schreibversuch erhält den alten
+  Sitzungswert; Logout entfernt ihn.
+- `cancel()` verwirft den ausstehenden Vorgang, `logout()` zusätzlich den
+  gespeicherten RAM-Verweis. Epoch-/Identitätsprüfung verwirft späte und
+  doppelte Antworten. Laufende Operationen erhalten einmalig
+  `CREDENTIAL_CANCELLED`, nach 10 Sekunden standardmäßig
+  `CREDENTIAL_TIMEOUT`; Überlappungen ergeben `CREDENTIAL_BUSY`.
+  Ungültige Eingaben, fehlendes Consent und Mock-Fehler ergeben ausschließlich
+  `CREDENTIAL_INVALID`, `CREDENTIAL_CONSENT_REQUIRED` bzw.
+  `CREDENTIAL_FAILED`, ohne native Fehlermeldungen zu übernehmen.
+
+[`credential-session.test.js`](../tests/credential-session.test.js) prüft
+fehlende/gesperrte/fehlerhafte Mock-Capabilities, Consent, Abbruch, Logout,
+Timeout, späte/duplizierte Antworten, keine Geheimnisse an den Gate-Mock,
+fehlenden Plattform-/Storagezugriff und unveränderte synthetische M3U-Stores
+und kanonische URL. Diese Tests beweisen weder echte API-Verfügbarkeit noch
+die Sicherheit oder dauerhafte Löschung auf einem TV. JavaScript-Strings,
+bereits herausgegebene Kopien und Callbacks des Aufrufers können nicht
+zuverlässig überschrieben werden; bei fehlender Callback-Antwort muss der
+Aufrufer nicht auf unbestimmte Zeit warten.
+
+Nächster Schritt nur nach gesondertem Review: einen Integrationsentwurf für
+Lebenszyklus, UI-Consent und F12-Isolation erstellen; tatsächliche App- und
+Plattformanbindung, Persistenz und Privilegien benötigen separate Freigaben.
+F12 bleibt Migrations-/Releaseblocker; kein TV/Merge/Release.
+
 ## 3. Gemeinsame Quellenabstraktion – Entwurf
 
 Ein `SourceAdapter` pro M3U/Xtream liefert normalisierte, begrenzte Seiten
