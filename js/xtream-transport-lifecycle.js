@@ -34,6 +34,7 @@
     function stop(op, code) {
       if (op.done || op.reason) return;
       op.reason = code;
+      op.data = undefined;
       try { op.xhr.abort(); } catch (ignore) {}
     }
     function request(action, params, secret, callback) {
