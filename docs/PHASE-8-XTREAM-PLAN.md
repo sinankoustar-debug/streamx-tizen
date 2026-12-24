@@ -688,6 +688,50 @@ deren Lebenszyklus und Resume-/Log-Isolation müssen vor Integration separat
 geprüft werden. 8.4a.3 behandelt Transport-Timeout/Abbruch getrennt.
 Keine echte API, kein echtes AVPlay oder Gerätetest; F12 bleibt Blocker.
 
+### 8.4a.3 Isolierter Transport-Lifecycle
+
+[`xtream-transport-lifecycle.js`](../js/xtream-transport-lifecycle.js)
+implementiert die injizierte `request(action, params, secret, callback)`-Naht
+des SourceAdapters. Die ausschließlich im Hosttest injizierte Factory muss
+ein noch nicht gesendetes, bereits konfiguriertes XHR-ähnliches Objekt
+zurückgeben; Timer und Factory sind ebenfalls injiziert. Es gibt weder echte
+XHR-Erzeugung noch Endpoint-/Credential-Konfiguration oder App-Anbindung.
+Bis zu sechs Aufrufe sind parallel zugelassen, ohne Warteschlange oder Retry.
+Der Rückgabewert erlaubt `cancel()`, `cancelAll()` arbeitet auf einem Snapshot.
+Timeout und Cancel verlangen `abort()`, melden aber erst nach `loadend` einen
+festen Fehler an den Adapter. Ohne dieses Ereignis bleiben beide Slots
+absichtlich belegt; auch ein geworfenes `send()` oder `abort()` beweist kein
+Transportende. Ist sicher noch kein `send()` erfolgt, kann lokal beendet
+werden. Ein vor `loadend` ausgelöster Timeout oder Cancel verwirft auch eine
+bereits gemeldete `load`-Antwort. Ungültig konfigurierte Limits scheitern
+geschlossen. Doppelte und späte Events sind begrenzt; Fehler enthalten keine
+Anfrage, Antwort oder Exception. Die JSON-Vollantwort ist nicht größen-
+begrenzt; dieses Hostmodell ist keine RAM- oder Netzwerkgrenze.
+
+Die aktuelle App verwendet `fetch`, nicht diesen Vertrag. Der
+[XHR-Standard](https://xhr.spec.whatwg.org/#event-xhr-loadend) beschreibt
+`loadend` nach `load`, `error`, `abort` oder `timeout`; ein `abort()`-Aufruf
+allein ist kein bestätigtes Ende. Die
+[versionierte TV-4.0-W3C-Referenz](https://samsungtizenos.com/docs/web/api/4.0.0/w3c_api/w3c_api_tv/)
+wurde nur über einen Suchindex gefunden, nicht direkt abgerufen. ES5 und
+Host-Mocks beweisen weder die Verfügbarkeit noch Eventreihenfolge, CORS,
+Timeout oder physisches Netzwerkende auf dem Zielgerät. Eine fehlende
+Endebestätigung erfordert bewusstes, gesondert geprüftes Recovery, niemals
+einen Slot-Reset auf Verdacht.
+
+Für eine spätere separat genehmigte Integration: authentifizierten XHR-Aufbau
+und URL-Maskierung prüfen, vor dem Senden konfigurieren und die Instanz an
+die Factory übergeben; zuerst Adapter-Epoche invalidieren, danach nur die
+zugehörigen Transport-Handles abbrechen. `cancelAll()` ist kein automatisch
+an Adapter-Logout/Quellwechsel gebundener Mechanismus; Reentranz und
+bereichsbezogene Eigentümerschaft sind vor UI-Anbindung zu entwerfen.
+Der Adapter gibt Transportdetails derzeit nur als `XTREAM_PROVIDER_ERROR`
+weiter; ein nach Timeout fehlendes `loadend` verzögert auch seine
+Fehlermeldung. Der autoritative Play-Lookup und die gültige Zuordnung von
+Episoden/Formaten bleiben ebenso offen wie echte Plattform- und TV-Tests.
+Keine Änderungen an App, Schema oder Manifest; F12 blockiert Migration und
+Release weiterhin.
+
 ## 3. Gemeinsame Quellenabstraktion – Entwurf
 
 Ein `SourceAdapter` pro M3U/Xtream liefert normalisierte, begrenzte Seiten

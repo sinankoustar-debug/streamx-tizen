@@ -62,12 +62,14 @@ jobs:
           node --check js/xtream-source-adapter.js
           node --check js/xtream-page-bridge.js
           node --check js/xtream-play-resolver.js
+          node --check js/xtream-transport-lifecycle.js
           node --check tests/credential-session.test.js
           node --check tests/helpers/credential-keymanager-prototype.js
           node --check tests/credential-keymanager-prototype.test.js
           node --check tests/xtream-source-adapter.test.js
           node --check tests/xtream-page-bridge.test.js
           node --check tests/xtream-play-resolver.test.js
+          node --check tests/xtream-transport-lifecycle.test.js
           node --check tests/xtream-cache-model.test.js
           node --check js/playback-session.js
           node --check js/vod-controls.js
@@ -112,6 +114,8 @@ jobs:
         run: node --test tests/xtream-page-bridge.test.js
       - name: Test isolated Xtream play resolver
         run: node --test tests/xtream-play-resolver.test.js
+      - name: Test isolated Xtream transport lifecycle
+        run: node --test tests/xtream-transport-lifecycle.test.js
       - name: Test isolated Xtream cache comparison model
         run: node --test tests/xtream-cache-model.test.js
       - name: Fetch published integrity reference for shallow checkout
