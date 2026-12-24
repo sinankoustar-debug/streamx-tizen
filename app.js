@@ -1279,7 +1279,7 @@ $('clear-resume').addEventListener('click',function(){toast(player.clearHistory(
 var liveTestView=null,liveTestSwitch=window.__STREAMX_LIVE_TEST_SWITCH__;
 var liveTestBridge=liveTestSwitch&&liveTestSwitch.bridge;
 if(liveTestSwitch&&liveTestSwitch.enabled===true&&liveTestSwitch.source&&!liveTestBridge&&window.StreamXXtreamPageBridge)
- liveTestBridge=window.StreamXXtreamPageBridge.create(liveTestSwitch.source);
+ liveTestBridge=window.StreamXXtreamPageBridge.create(liveTestSwitch.source,{pageSize:50,groupPageSize:50});
 if(liveTestSwitch&&liveTestSwitch.enabled===true&&window.StreamXXtreamLiveTestView&&
    liveTestBridge&&liveTestSwitch.source){
  liveTestView=window.StreamXXtreamLiveTestView.create({enabled:true,bridge:liveTestBridge,source:liveTestSwitch.source,

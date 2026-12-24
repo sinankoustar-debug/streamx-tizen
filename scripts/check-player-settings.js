@@ -367,34 +367,37 @@ async function runLiveTestView(w,h){
  try{
   const {targetInfos}=await send('Target.getTargets'),page=targetInfos.find(t=>t.type==='page');assert(page,'LIVE_VIEW_NO_PAGE '+stderr);
   const {sessionId}=await send('Target.attachToTarget',{targetId:page.targetId,flatten:true}),s=(m,p)=>send(m,p,sessionId);
-  async function evaluate(fn){const r=await s('Runtime.evaluate',{expression:'('+fn+')()',awaitPromise:true,returnByValue:true});
+  async function evaluate(fn,...args){const r=await s('Runtime.evaluate',{expression:'('+fn+')('+args.map(a=>JSON.stringify(a)).join(',')+')',awaitPromise:true,returnByValue:true});
    if(r.exceptionDetails)throw Error('LIVE_VIEW_PAGE_EXCEPTION '+JSON.stringify(r.exceptionDetails).slice(0,600));return r.result.value;}
-  async function until(fn,label,ms=60000){const end=Date.now()+ms;while(Date.now()<end){if(await evaluate(fn))return;await wait(40);}const state=await evaluate(function(){return {active:window.__p3d.xtreamLiveTest.active(),status:document.getElementById('xtream-live-test-status').textContent,groups:document.querySelectorAll('#xtream-live-test-groups button').length,rows:document.querySelectorAll('#xtream-live-test-items .item:not(.hidden)').length,source:window.__STREAMX_LIVE_TEST_SWITCH__.source.snapshot()};});throw Error('LIVE_VIEW_TIMEOUT '+label+' '+JSON.stringify(state));}
+  async function until(fn,label,ms=60000){const end=Date.now()+ms;while(Date.now()<end){if(await evaluate(fn))return;await wait(40);}const state=await evaluate(function(){return {active:window.__p3d.xtreamLiveTest.active(),status:document.getElementById('xtream-live-test-status').textContent,groups:document.querySelectorAll('#xtream-live-test-groups button').length,rows:document.querySelectorAll('#xtream-live-test-items button:not(.hidden)').length,source:window.__STREAMX_LIVE_TEST_SWITCH__.source.snapshot()};});throw Error('LIVE_VIEW_TIMEOUT '+label+' '+JSON.stringify(state));}
+  async function click(id,selector){const point=await evaluate(function(target,query){var node=target?document.getElementById(target):document.querySelector(query),r=node&&node.getBoundingClientRect();return r&&r.width&&r.height?{x:r.left+r.width/2,y:r.top+r.height/2}:null;},id,selector);assert(point,'LIVE_VIEW_CLICK_TARGET '+(id||selector));await s('Input.dispatchMouseEvent',{type:'mousePressed',x:point.x,y:point.y,button:'left',clickCount:1});await s('Input.dispatchMouseEvent',{type:'mouseReleased',x:point.x,y:point.y,button:'left',clickCount:1});}
   async function key(code,name){for(const type of ['rawKeyDown','keyUp'])await s('Input.dispatchKeyEvent',{type,windowsVirtualKeyCode:code,nativeVirtualKeyCode:code,key:name,code:name});await wait(40);}
   await s('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:false});
   await s('Page.enable');await s('Page.navigate',{url});
   await until(function(){var p=window.__p3d;return !!(p&&p.state.local&&p.view()&&!p.busy()&&document.getElementById('settings').classList.contains('hidden'));},'app startup');
   assert(await evaluate(function(){return getComputedStyle(document.getElementById('xtream-live-test-open')).display!=='none'&&window.__p3d.xtreamLiveTest.active()===false;}),'LIVE_VIEW_HOST_SWITCH_ON');
-  await evaluate(function(){document.getElementById('xtream-live-test-open').focus();document.getElementById('xtream-live-test-open').click();});
-  await until(function(){return !document.getElementById('xtream-live-test-view').classList.contains('hidden')&&document.querySelector('#xtream-live-test-items .item:not(.hidden)');},'test view entry');
+  await click('xtream-live-test-open');
+  await until(function(){return !document.getElementById('xtream-live-test-view').classList.contains('hidden')&&document.querySelector('#xtream-live-test-items button:not(.hidden)');},'test view entry');
   assert(await evaluate(function(){return window.__p3d.xtreamLiveTest.active()&&window.__p3d.state.local&&document.querySelector('#items .item:not(.hidden)');}),'LIVE_VIEW_SEPARATE_FROM_LEGACY');
-  const first=await evaluate(function(){return document.querySelector('#xtream-live-test-items .item:not(.hidden)').streamxRecord.name;});
+  const first=await evaluate(function(){return document.querySelector('#xtream-live-test-items button:not(.hidden)').streamxRecord.name;});
   assert.equal(first,'Synthetic Title 0','LIVE_VIEW_FIRST_PAGE');
   await evaluate(function(){var row=document.querySelector('#items .item:not(.hidden)');window.__p3d.playback.start(row.streamxRecord,{type:'live',groupId:row.streamxRecord.groupId,catalogId:row.streamxRecord.catalogId});});
   await until(function(){return window.__av.state==='PLAYING'&&window.__p3d.player.snapshot().state==='PLAYING';},'legacy playback starts');
   const playbackBefore=await evaluate(function(){return {state:window.__p3d.player.snapshot().state,calls:window.__av.calls.filter(function(v){return ['open','close','play','pause'].indexOf(v)>=0;})};});
-  await evaluate(function(){document.querySelector('#xtream-live-test-items .item:not(.hidden)').click();});
+  await click(null,'#xtream-live-test-items button:not(.hidden)');
   assert(await evaluate(function(){return /Wiedergabe gesperrt/.test(document.getElementById('xtream-live-test-status').textContent);}), 'LIVE_VIEW_PLAY_BLOCKED');
-  await evaluate(function(){document.getElementById('xtream-live-test-next').click();});
-  await until(function(){var b=document.querySelector('#xtream-live-test-items .item:not(.hidden)');return b&&b.streamxRecord.name==='Synthetic Title 50';},'next title page');
-  await evaluate(function(){document.getElementById('xtream-live-test-prev').click();});
-  await until(function(){var b=document.querySelector('#xtream-live-test-items .item:not(.hidden)');return b&&b.streamxRecord.name==='Synthetic Title 0';},'previous title page');
-  await evaluate(function(){document.getElementById('xtream-live-test-groups-next').click();});
+  await click('xtream-live-test-next');
+  await until(function(){var b=document.querySelector('#xtream-live-test-items button:not(.hidden)');return b&&b.streamxRecord.name==='Synthetic Title 50';},'next title page');
+  await click('xtream-live-test-prev');
+  await until(function(){var b=document.querySelector('#xtream-live-test-items button:not(.hidden)');return b&&b.streamxRecord.name==='Synthetic Title 0';},'previous title page');
+  await click('xtream-live-test-groups-next');
   await until(function(){return document.querySelectorAll('#xtream-live-test-groups button').length===1;},'next group page');
-  await evaluate(function(){document.querySelector('#xtream-live-test-groups button').click();});
-  await until(function(){var b=document.querySelector('#xtream-live-test-items .item:not(.hidden)');return b&&b.streamxRecord.name==='Synthetic Title 51';},'group selection');
+  await click(null,'#xtream-live-test-groups button');
+  await until(function(){var b=document.querySelector('#xtream-live-test-items button:not(.hidden)');return b&&b.streamxRecord.name==='Synthetic Title 51';},'group selection');
+  const beforeBack=await evaluate(function(){return {active:window.__p3d.xtreamLiveTest.active(),context:window.__p3d.remote.context(),focus:document.activeElement&&document.activeElement.id};});
   await key(10009,'Escape');
-  assert(await evaluate(function(){return document.getElementById('xtream-live-test-view').classList.contains('hidden')&&document.activeElement.id==='xtream-live-test-open';}),'LIVE_VIEW_REMOTE_BACK');
+  const afterBack=await evaluate(function(){return {hidden:document.getElementById('xtream-live-test-view').classList.contains('hidden'),focus:document.activeElement&&document.activeElement.id,active:window.__p3d.xtreamLiveTest.active(),context:window.__p3d.remote.context()};});
+  assert(afterBack.hidden&&afterBack.focus==='xtream-live-test-open','LIVE_VIEW_REMOTE_BACK '+JSON.stringify({before:beforeBack,after:afterBack}));
   const playbackAfter=await evaluate(function(){return {state:window.__p3d.player.snapshot().state,calls:window.__av.calls.filter(function(v){return ['open','close','play','pause'].indexOf(v)>=0;})};});
   assert.deepEqual(playbackAfter,playbackBefore,'LIVE_VIEW_DID_NOT_TOUCH_LEGACY_PLAYBACK');
   assert(await evaluate(function(){return window.__p3d.state.local&&document.querySelector('#items .item:not(.hidden)');}),'LEGACY_RENDERER_RETAINED');
