@@ -115,8 +115,12 @@ function create(mock, options) {
           }
         }, 10000);
       } catch (ignore) {
-        operation = null;
-        notify(callback, 'CREDENTIAL_FAILED');
+        if (op.cancelled) settle(op, 'CREDENTIAL_FAILED');
+        else {
+          operation = null;
+          blocked = false;
+          if (!op.notified) notify(callback, 'CREDENTIAL_FAILED');
+        }
         return;
       }
       if (op.expired) {

@@ -183,6 +183,24 @@ test('timed out saves cannot report late success; scheduler failures do not invo
   assert.deepEqual(result(cb => failed.requestPersistence(true, cb)), [['CREDENTIAL_FAILED', undefined]]);
 });
 
+test('a scheduler that expires synchronously then throws cannot notify twice', () => {
+  const mock = platform(), p = Prototype.create(mock, {
+    setTimeout(fn) { fn(); throw Error('fictional-private-error'); }, clearTimeout() {}
+  });
+  p.probe(() => {}); p.write(fixture(), true, () => {});
+  const writes = result(cb => p.requestPersistence(true, cb));
+  assert.deepEqual(writes, [['CREDENTIAL_TIMEOUT', undefined]]);
+  assert.deepEqual(result(cb => p.write(fixture(), true, cb)), [[null, 'session']]);
+  assert.equal(mock.data(), null);
+  const events = [];
+  p.requestPersistence(true, code => {
+    events.push(code);
+    p.logout(error => events.push(error));
+  });
+  assert.deepEqual(events, ['CREDENTIAL_TIMEOUT', 'CREDENTIAL_DELETE_UNCONFIRMED']);
+  assert.equal(p.read(), null); assert.equal(mock.deletes(), 1);
+});
+
 test('mock provider operations do not alter the synthetic M3U catalog and source', async t => {
   const db = model(), repo = Repo.create({ indexedDB: db, keyRange: db.keyRange });
   const call = (method, ...args) => new Promise((resolve, reject) =>

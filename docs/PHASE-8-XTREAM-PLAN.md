@@ -269,6 +269,10 @@ terminaler Callback löst den wartenden Remove-Versuch aus. Ein synchroner
 `removeData`-Aufruf lässt sich durch einen JS-Timer nicht unterbrechen. Die
 Objektidentität verwirft verspätete und doppelte Callback-Ergebnisse, kann
 aber keine externen Seiteneffekte rückgängig machen.
+Bleibt der Callback dauerhaft aus, bleiben auch wiederholte Logout-Versuche
+unbestätigt; es findet kein Remove statt und ein gespeicherter Wert kann
+unbegrenzt bestehen bleiben. Ein späterer Mock-Remove meldet dem bereits
+benachrichtigten Aufrufer keinen nachträglichen Erfolg.
 
 **Grenzen:** Der Host-Mock nimmt an, dass ein terminaler Callback den
 Schreibvorgang abschließt und keine späteren Nebenwirkungen mehr auftreten;
