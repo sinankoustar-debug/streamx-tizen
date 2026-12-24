@@ -68,6 +68,8 @@ jobs:
           node --check tests/credential-session.test.js
           node --check tests/helpers/credential-keymanager-prototype.js
           node --check tests/helpers/credential-journal-prototype.js
+          node --check tests/helpers/xtream-fetch-lifecycle.js
+          node --check tests/xtream-fetch-lifecycle.test.js
           node --check tests/credential-journal-prototype.test.js
           node --check tests/credential-keymanager-prototype.test.js
           node --check tests/helpers/xtream-fetch-redirect-prototype.js
@@ -125,6 +127,8 @@ jobs:
         run: node --test tests/xtream-play-resolver.test.js
       - name: Test isolated Xtream transport lifecycle
         run: node --test tests/xtream-transport-lifecycle.test.js
+      - name: Test isolated Fetch lifecycle contract
+        run: node --test tests/xtream-fetch-lifecycle.test.js
       - name: Test isolated Fetch redirect policy prototype
         run: node --test tests/xtream-fetch-redirect-prototype.test.js
       - name: Test composed Xtream source controller
