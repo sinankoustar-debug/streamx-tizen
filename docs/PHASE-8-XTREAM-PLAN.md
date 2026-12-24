@@ -289,6 +289,60 @@ fehlgeschlagenen Save erfolgt Cleanup nur nach explizitem Logout, nicht
 durch ein nachträgliches Cancel.
 Keine Geheimnisse oder Fehlertexte aus echten APIs protokollieren.
 
+### 8.2d Erweiterter isolierter Provider-Vertrag
+
+`credential-session.js` nimmt jetzt optional einen explizit injizierten Provider
+mit `probe`, `write`, `read` und `remove` an. Ohne Provider bleiben
+RAM-Verhalten, `capability() = {session:true,persistent:false}` und der
+einparametrige Aufruf `requestPersistence(callback)` (Ablehnung
+`CREDENTIAL_PERSISTENCE_UNAVAILABLE`) kompatibel. Persistenzfreigabe wird nur
+nach erfolgreicher Probe gemeldet; der boolesche Rückgabewert beschreibt
+ausschließlich den injizierten Testprovider, keine Gerätefähigkeit.
+
+`requestPersistence(true, callback)` verlangt explizite Persistenz-Einwilligung.
+`requestPersistence('session', callback)` ist die explizite RAM-only Wahl und
+ruft `provider.write` nicht auf; sie entfernt keine bereits früher
+gespeicherten Zugangsdaten. `restore(callback)` ist ein expliziter Vorgang
+ohne aktive RAM-Sitzung, validiert die zurückgegebenen Felder und fence't
+Antworten nach Logout. Änderungen an RAM-Zugangsdaten nach einem Restore
+aktualisieren die gespeicherte Kopie nicht; erneutes Speichern benötigt
+wiederum explizite Einwilligung. `logout(callback)` löscht die RAM-Referenz
+sofort und meldet bestätigte Löschung erst nach erfolgreichem `provider.remove`.
+Bei laufendem oder abgelaufenem Save bleibt der Zustand gesperrt und die Antwort
+`CREDENTIAL_DELETE_UNCONFIRMED`; ein vorzeitiges Remove wird vermieden, weil
+der Save später noch wirksam werden könnte. Nach dessen terminalem Callback
+stößt der Adapter Remove als Reconciliation an; ein verspäteter terminaler
+Save nach bloßem Timeout löst ebenfalls automatisch diese Reconciliation aus.
+Logout vor erfolgreicher Provider-Probe meldet ebenfalls unbestätigt, behauptet
+aber keine Löschung. Eine spätere erfolgreiche Probe reconciliert zuerst durch
+Remove; neue Persistenz bleibt bis zum bestätigten Remove gesperrt.
+Bei Logout während eines Restore-Reads wird die Antwort gefenced und danach
+Remove angefordert; läuft der Read in den Timeout, wird er als nicht
+mutierender Vorgang verworfen und Remove ausgeführt. Bei Remove-Fehler/Timeout
+bleibt er gesperrt; nach Abschluss eines fehlgeschlagenen Remove ist ein
+expliziter Logout-Retry möglich. Bleibt ein Save-Callback unendlich aus, kann
+die Instanz dauerhaft gesperrt sein und persistierte Daten können fortbestehen.
+
+Der KeyManager-shaped Testprovider übersetzt ausschließlich injizierte
+Host-Mocks in die dokumentierten Aufrufmuster. Keine Plattformglobals oder
+Secrets werden eingebunden, und kein Modul wird in app.js, HTML oder WGT
+integriert. `credential-keymanager-prototype.test.js` deckt Bestätigung,
+fehlende/gesperrte API, getrennte Consent-Wege, Read-/Write-/Remove-Fehler,
+späte Antworten, Logout-Fencing, Save-/Remove-Ungewissheit und
+Reconciliation ab. M3U-Katalog und Quell-URL bleiben im Modell unverändert.
+Es ist keine sichere Löschung von JavaScript-Strings oder bereits
+ausgegebenen Kopien gewährleistet. Mock-Callbacks beweisen weder
+KeyManager-Firmwareverhalten noch Persistenz, Updatebeständigkeit, atomare
+Speicherung oder native Löschung.
+
+Kleinster nächster Schritt: unabhängiger Review dieses Vertrags und danach
+separater Entwurf für UI-Einwilligung, Provider-Lifecycle und Geräteeignung.
+Keine echte API, app.js-, WGT-, Manifest- oder Schemaänderung. Tizen-4.0-
+Profil und IDs bleiben unverändert. F12 bleibt Release-/Migrationsblocker.
+Für den Ausgangsstand `f2fad32` zeigt
+[PR-CI 51597831610](https://github.com/sinankoustar-debug/streamx-tizen/actions/runs/51597831610)
+`action_required` mit 0 Jobs; nicht grün. Keine TV-Aktion, kein Merge/Release.
+
 **WidgetData separat:** Samsungs oben verlinkter Index und die aktuelle
 Methodenreferenz sind hier nur als Suchauszüge verfügbar, nicht als
 nachprüfbare versionierte 4.0-SDK-Datei. Der dokumentierte `read`-Beispiel-
@@ -300,14 +354,10 @@ WidgetData-Provider und keine Privilegänderung. Erst SDK-Vertrag, Rechte,
 Signatur und Verhalten getrennt verifizieren. Nichts belegt Hardwareschutz.
 
 [`credential-keymanager-prototype.test.js`](../tests/credential-keymanager-prototype.test.js)
-deckt getrennte Consent-, fehlende/gesperrte Mock-, Read-/Write-/Remove-,
-späte Callback-, Logout-/Cancel- und synthetische M3U-Isolation ab. Der
-bestehende RAM-Vertrag und sein Fencing bleiben unverändert. Hosttests
-belegen keine echten API-Aufrufe oder TV-Sicherheit. F12 bleibt unverändert
-Migrations-/Releaseblocker; Lease-Fehler nicht umgehen. Der PR-Lauf
-[51594509594](https://github.com/sinankoustar-debug/streamx-tizen/actions/runs/51594509594)
-auf `9577ba8` steht `action_required` mit 0 Jobs, nicht grün. Keine TV-Aktion,
-kein Merge/Release.
+enthält seit 8.2d die neuen isolierten Provider-Contract-Regressionen.
+Hosttests belegen keine echten API-Aufrufe oder TV-Sicherheit. F12 bleibt
+unverändert Migrations-/Releaseblocker; Lease-Fehler nicht umgehen. Keine
+TV-Aktion, kein Merge/Release.
 
 ## 3. Gemeinsame Quellenabstraktion – Entwurf
 
