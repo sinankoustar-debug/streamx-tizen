@@ -17,6 +17,12 @@
     var sourceId = validSourceId(options.sourceId) ? options.sourceId : 'xtream-' + nextInstance++;
     var pageSize = validInteger(options.pageSize) && options.pageSize > 0 ?
       Math.min(options.pageSize, 100) : 50;
+    var maxRecords = validInteger(options.maxRecords) && options.maxRecords > 0 ?
+      Math.min(options.maxRecords, 200000) : 200000;
+    var maxLogicalBytes = validInteger(options.maxLogicalBytes) && options.maxLogicalBytes > 0 ?
+      Math.min(options.maxLogicalBytes, 134217728) : 67108864;
+    var inFlight = 0, generation = 0, refreshOperation = null;
+    var scopeBytes = { live: 0, movies: 0, series: 0 };
     var epoch = 0, status = 'idle', ready = false, complete = false;
     var logoutInProgress = false, sourceChangeInProgress = false, invalidationDepth = 0;
     var titles = { live: [], movies: [], series: [] };
@@ -56,7 +62,8 @@
         sourceId: op ? op.sourceId : sourceId,
         epoch: op ? op.epoch : epoch,
         status: resultStatus,
-        complete: resultStatus === 'complete'
+        complete: resultStatus === 'complete',
+        generation: generation
       };
       if (values) Object.keys(values).forEach(function (key) { result[key] = values[key]; });
       return result;
@@ -80,6 +87,9 @@
       invalidationDepth += 1;
       try {
         epoch += 1;
+        generation += 1;
+        refreshOperation = null;
+        scopeBytes = { live: 0, movies: 0, series: 0 };
         status = nextStatus;
         ready = false;
         complete = false;
@@ -117,35 +127,32 @@
     }
     function request(op, action, params, secret, callback) {
       var called = false;
+      var started = false;
       function done(error, data) {
         if (called) return;
         called = true;
+        if (started) inFlight -= 1;
         if (!op.active || op.epoch !== epoch) return;
         callback(error ? 'XTREAM_PROVIDER_ERROR' : null, data);
       }
       try {
+        if (!op.active || op.epoch !== epoch) return;
+        if (inFlight >= 6) { done(true); return; }
         if (!transport || typeof transport.request !== 'function') {
           done(true);
           return;
         }
+        started = true;
+        inFlight += 1;
         transport.request(action, params || {}, secret, done);
       } catch (ignore) { done(true); }
     }
-    function categoryName(list, id) {
-      var i;
-      for (i = 0; i < list.length; i += 1) {
-        if (list[i].providerId === id) return list[i].name;
+    function addCategory(list, lookup, type, id, name, partial) {
+      if (Object.prototype.hasOwnProperty.call(lookup, '$' + id)) {
+        partial.value = true;
+        return;
       }
-      return null;
-    }
-    function addCategory(list, type, id, name, partial) {
-      var i;
-      for (i = 0; i < list.length; i += 1) {
-        if (list[i].providerId === id) {
-          partial.value = true;
-          return;
-        }
-      }
+      lookup['$' + id] = name;
       list.push({
         id: sourceId + ':' + type + ':category:' + id,
         type: type,
@@ -154,38 +161,48 @@
       });
     }
     function normalizeType(type, categoryData, titleData) {
-      var outputCategories = [], outputTitles = [], partial = { value: false };
+      var outputCategories = [], outputTitles = [], lookup = Object.create(null);
+      var partial = { value: false }, logicalBytes = 0, exceeded = false;
       if (!Array.isArray(categoryData)) { categoryData = []; partial.value = true; }
       if (!Array.isArray(titleData)) { titleData = []; partial.value = true; }
+      if (categoryData.length + titleData.length > maxRecords) {
+        return { categories: [], titles: [], refs: [], bytes: 0, partial: true, limit: true };
+      }
       categoryData.forEach(function (item) {
+        if (exceeded) return;
         if (!objectValue(item)) { partial.value = true; return; }
         var id = safeString(field(item, 'category_id'), 256);
         if (id === null) id = safeString(field(item, 'id'), 256);
         var name = safeString(field(item, 'category_name'), 512);
         if (name === null) name = safeString(field(item, 'name'), 512);
         if (id === null || name === null) { partial.value = true; return; }
-        addCategory(outputCategories, type, id, name, partial);
+        logicalBytes += 2 * (sourceId.length + type.length * 2 + id.length * 2 + name.length + 11) + 128;
+        if (logicalBytes > maxLogicalBytes) { exceeded = true; return; }
+        addCategory(outputCategories, lookup, type, id, name, partial);
       });
-      var seen = [];
+      var seen = Object.create(null), refs = [];
       titleData.forEach(function (item) {
+        if (exceeded) return;
         if (!objectValue(item)) { partial.value = true; return; }
         var providerId = safeString(field(item, 'stream_id'), 256);
         if (providerId === null) providerId = safeString(field(item, 'series_id'), 256);
         var name = safeString(field(item, 'name'), 1024);
         if (providerId === null) { partial.value = true; return; }
-        if (seen.indexOf(providerId) >= 0) { partial.value = true; return; }
-        seen.push(providerId);
+        if (seen['$' + providerId]) { partial.value = true; return; }
+        seen['$' + providerId] = true;
         if (name === null) { name = 'Unbenannt'; partial.value = true; }
         var categoryId = safeString(field(item, 'category_id'), 256);
-        var group = categoryId === null ? null : categoryName(outputCategories, categoryId);
+        var group = categoryId === null ? null : lookup['$' + categoryId];
         if (categoryId !== null && !group) partial.value = true;
         if (!group) {
           group = 'Ohne Kategorie';
-          if (!categoryName(outputCategories, '')) {
-            addCategory(outputCategories, type, '', group, partial);
+          if (!lookup.$) {
+            addCategory(outputCategories, lookup, type, '', group, partial);
           }
         }
         var id = sourceId + ':' + type + ':' + providerId;
+        logicalBytes += 2 * (id.length + sourceId.length + type.length + name.length + group.length) + 128;
+        if (logicalBytes > maxLogicalBytes) { exceeded = true; return; }
         outputTitles.push({
           id: id,
           sourceId: sourceId,
@@ -193,9 +210,10 @@
           name: name,
           group: group
         });
-        if (type === 'series') seriesRefs.push({ id: id, providerId: providerId });
+        if (type === 'series') refs.push({ id: id, providerId: providerId });
       });
-      return { categories: outputCategories, titles: outputTitles, partial: partial.value };
+      return { categories: outputCategories, titles: outputTitles, refs: refs, bytes: logicalBytes,
+        partial: partial.value, limit: exceeded };
     }
     function startLists(op, secret, callback) {
       var pending = 6, failures = 0, successes = 0, payloads = {};
@@ -210,7 +228,7 @@
             pending -= 1;
             if (pending) return;
             if (!op.active || op.epoch !== epoch) return;
-            var any = successes > 0, malformed = false;
+            var any = successes > 0, malformed = false, limited = false, existingRecords = 0;
             TYPES.forEach(function (kind) {
               var pair = REQUESTS[kind];
               var hasCategories = Object.prototype.hasOwnProperty.call(payloads, pair[0]);
@@ -218,9 +236,18 @@
               var categoryData = hasCategories ? payloads[pair[0]] : [];
               var titleData = hasTitles ? payloads[pair[1]] : [];
               var normalized = normalizeType(kind, categoryData, titleData);
+              var otherBytes = scopeBytes.live + scopeBytes.movies + scopeBytes.series;
+              if (normalized.limit || otherBytes + normalized.bytes > maxLogicalBytes ||
+                  existingRecords + normalized.titles.length + normalized.categories.length > maxRecords) {
+                normalized = { categories: [], titles: [], refs: [], bytes: 0, partial: true, limit: true };
+              }
+              limited = limited || normalized.limit;
               if (!hasCategories || !hasTitles) normalized.partial = true;
               categories[kind] = normalized.categories;
               titles[kind] = normalized.titles;
+              scopeBytes[kind] = normalized.bytes;
+              existingRecords += normalized.titles.length + normalized.categories.length;
+              if (kind === 'series') seriesRefs = normalized.refs;
               typeComplete[kind] = hasCategories && hasTitles && !normalized.partial;
               malformed = malformed || normalized.partial;
             });
@@ -231,8 +258,8 @@
             callback({
               status: status,
               complete: complete,
-              errorCode: status === 'error' ? 'XTREAM_PROVIDER_ERROR' :
-                (status === 'partial' ? 'XTREAM_RESPONSE_PARTIAL' : undefined),
+              errorCode: limited ? 'XTREAM_LIMIT_EXCEEDED' : (status === 'error' ? 'XTREAM_PROVIDER_ERROR' :
+                (status === 'partial' ? 'XTREAM_RESPONSE_PARTIAL' : undefined)),
               counts: { live: titles.live.length, movies: titles.movies.length, series: titles.series.length },
               failedRequests: failures,
               successfulRequests: successes
@@ -324,6 +351,67 @@
       }
       call(callback, page(titles[type], pageOptions, typeComplete[type]));
     }
+    function refresh(type, callback) {
+      type = selectType(type);
+      if (!type) { call(callback, response(null, 'error', { errorCode: 'XTREAM_TYPE_INVALID' })); return; }
+      if (!ready || status === 'error') {
+        call(callback, response(null, 'error', { errorCode: 'XTREAM_NOT_CONNECTED' }));
+        return;
+      }
+      if (refreshOperation || inFlight > 4 || invalidationDepth || logoutInProgress || sourceChangeInProgress) {
+        call(callback, response(null, 'error', { errorCode: 'XTREAM_BUSY' }));
+        return;
+      }
+      var secret = readCredentials();
+      if (!secret) { call(callback, response(null, 'error', { errorCode: 'CREDENTIAL_INVALID' })); return; }
+      var op = begin(callback), received = {}, remaining = 2, pair = REQUESTS[type];
+      refreshOperation = op;
+      function fail(code) {
+        if (refreshOperation !== op || !op.active) return;
+        refreshOperation = null;
+        finish(op, response(op, 'error', { errorCode: code, scope: type }));
+      }
+      pair.forEach(function (action) {
+        if (!op.active) return;
+        request(op, action, {}, secret, function (error, data) {
+          if (error) { fail('XTREAM_PROVIDER_ERROR'); return; }
+          if (!Array.isArray(data)) { fail('XTREAM_RESPONSE_INVALID'); return; }
+          if (data.length > maxRecords) { fail('XTREAM_LIMIT_EXCEEDED'); return; }
+          received[action] = data;
+          remaining -= 1;
+          if (remaining) return;
+          try {
+            var candidate = normalizeType(type, received[pair[0]], received[pair[1]]);
+            var existingRecords = TYPES.reduce(function (sum, kind) {
+              return sum + titles[kind].length + categories[kind].length;
+            }, 0);
+            var existingBytes = scopeBytes.live + scopeBytes.movies + scopeBytes.series;
+            if (candidate.limit || existingRecords + candidate.titles.length + candidate.categories.length > maxRecords ||
+                existingBytes + candidate.bytes > maxLogicalBytes) {
+              fail('XTREAM_LIMIT_EXCEEDED'); return;
+            }
+            if (candidate.partial) { fail('XTREAM_RESPONSE_PARTIAL'); return; }
+            categories[type] = candidate.categories;
+            titles[type] = candidate.titles;
+            scopeBytes[type] = candidate.bytes;
+            if (type === 'series') seriesRefs = candidate.refs;
+            typeComplete[type] = true;
+            complete = TYPES.every(function (kind) { return typeComplete[kind]; });
+            status = complete ? 'complete' : 'partial';
+            generation += 1;
+            refreshOperation = null;
+            finish(op, response(op, 'complete', { scope: type }));
+          } catch (ignore) { fail('XTREAM_RESPONSE_INVALID'); }
+        });
+      });
+    }
+    function cancelRefresh() {
+      var op = refreshOperation;
+      if (!op) return false;
+      refreshOperation = null;
+      finish(op, response(op, 'cancelled', { errorCode: 'XTREAM_CANCELLED' }));
+      return true;
+    }
     function search(query, pageOptions, callback) {
       var text = safeString(query, 512), scopes = pageOptions && pageOptions.types;
       if (text === null || !text.trim()) {
@@ -345,14 +433,29 @@
         call(callback, response(null, 'error', { errorCode: 'XTREAM_TYPE_INVALID' }));
         return;
       }
-      var matches = [], lower = text.toLowerCase();
+      if (pageOptions && pageOptions.generation !== undefined && pageOptions.generation !== generation) {
+        call(callback, response(null, 'stale', { errorCode: 'XTREAM_STALE' }));
+        return;
+      }
+      var offset = pageOptions && validInteger(pageOptions.offset) && pageOptions.offset >= 0 ? pageOptions.offset : 0;
+      var limit = pageOptions && validInteger(pageOptions.limit) && pageOptions.limit > 0 ?
+        Math.min(pageOptions.limit, pageSize) : pageSize;
+      var matches = [], count = 0, lower = text.toLowerCase(), completeness = {};
       selected.forEach(function (type) {
+        completeness[type] = typeComplete[type];
         titles[type].forEach(function (item) {
-          if (item.name.toLowerCase().indexOf(lower) >= 0) matches.push(item);
+          if (item.name.toLowerCase().indexOf(lower) < 0) return;
+          if (count >= offset && matches.length < limit) {
+            matches.push({ id: item.id, sourceId: item.sourceId, type: item.type, name: item.name, group: item.group });
+          }
+          count += 1;
         });
       });
       var allComplete = selected.every(function (type) { return typeComplete[type]; });
-      call(callback, page(matches, pageOptions, allComplete));
+      call(callback, response(null, allComplete ? 'complete' : 'partial', {
+        items: matches, total: count, offset: offset, limit: limit,
+        hasMore: offset + matches.length < count, scopeComplete: completeness
+      }));
     }
     function listEpisodes(seriesId, callback) {
       if (!ready || !typeComplete.series || status === 'error') {
@@ -365,12 +468,16 @@
       var ref = null;
       seriesRefs.some(function (item) { if (item.id === seriesId) { ref = item; return true; } return false; });
       if (!ref) { call(callback, response(null, 'error', { errorCode: 'XTREAM_SERIES_NOT_FOUND' })); return; }
-      var op = begin(callback), secret = readCredentials();
+      var op = begin(callback), secret = readCredentials(), episodeGeneration = generation;
       if (!secret) {
         finish(op, response(op, 'error', { errorCode: 'CREDENTIAL_INVALID' }));
         return;
       }
       request(op, 'get_series_info', { series_id: ref.providerId }, secret, function (error, data) {
+        if (episodeGeneration !== generation) {
+          finish(op, response(op, 'stale', { errorCode: 'XTREAM_STALE' }));
+          return;
+        }
         if (error) {
           finish(op, response(op, 'error', { errorCode: 'XTREAM_PROVIDER_ERROR' }));
           return;
@@ -471,6 +578,8 @@
       listCategories: listCategories,
       listTitles: listTitles,
       search: search,
+      refresh: refresh,
+      cancelRefresh: cancelRefresh,
       listEpisodes: listEpisodes,
       setSource: setSource,
       cancel: cancel,

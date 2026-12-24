@@ -495,6 +495,57 @@ steht weiterhin `action_required` mit null Jobs. KeyManager-Prozessneustart,
 echte Provider-/TV-Messungen und F12-Recovery bleiben offen; F12 blockiert
 Migration und Release. Keine TV-Aktion, kein Merge/Release.
 
+### 8.3c RAM-Suche und gezielter Refresh (isoliert)
+
+Auf Betreiberentscheidung ist das RAM-Objektmodell vorläufige Baseline;
+der Hybridversuch aus 8.3b ist keine Pflichtarchitektur. Der isolierte
+Adapter durchsucht nur die aktuell veröffentlichten Titelobjekte und
+kopiert höchstens die angeforderte Seite (Standard 50, maximal 100 Treffer),
+nicht alle Treffer. Die Antwort enthält die Scope-Vollständigkeit und eine
+Generation. Beim Fortsetzen muss der Aufrufer `generation` wiedergeben;
+nach einem erfolgreichen Refresh wird ein alter Wert als `stale` abgewiesen.
+Die Suche stellt keinen Transportrequest und ihr vollständiger synchroner
+Scan beweist keine Reaktionszeit auf dem TV. `complete` setzt voraus, dass
+der injizierte Transport tatsächlich vollständige Listen liefert; ein
+unbemerkt gekürzter Provider-Array lässt sich daraus nicht erkennen.
+
+`refresh(type, callback)` fordert ausschließlich die zwei vollständigen
+Kategorie-/Titellisten des gewählten Bereichs an. Erst nach gültiger,
+vollständig normalisierter Antwort werden beide Listen, Serienreferenzen und
+Scope-Vollständigkeit gemeinsam veröffentlicht und die Generation erhöht.
+Fehler, ungültige oder begrenzte Antworten bewahren den alten Stand;
+`cancelRefresh()` verwirft den Kandidaten ebenfalls. Quellwechsel, globaler
+Abbruch und Logout fence'n ausstehende Antworten. Bei Serienrefresh werden
+späte Episodenantworten anhand der Generation verworfen.
+
+Modellgrenzen: standardmäßig höchstens 200.000 Kategorien plus Titel und
+64 MiB **logische Schätzung** normalisierter Text-/Objektkosten, konfigurierbar
+bis maximal 200.000 bzw. 128 MiB. Während Refresh müssen alter Stand **und** neuer
+Kandidat zusammen darunter passen; sonst `XTREAM_LIMIT_EXCEEDED` und der alte
+Stand bleibt aktiv. Das sind keine nachgewiesenen Heap-, Quota- oder TV-
+Grenzen. Die zwei kompletten Providerobjekte, alte Daten, Kandidat,
+Duplikaterkennung und Ergebnis-Seite können gleichzeitig existieren.
+Der Adapter erhält bereits dekodierte Objekte: er kann Größe und temporäre
+Kopien beim Download/JSON-Parse nicht vorher begrenzen. Ein künftiger echter
+Transport muss eigene geprüfte Byte- und Abbruchgrenzen vor Dekodierung
+einhalten; Provider-Pagination wird nicht unterstellt.
+
+Es sind maximal sechs Transportaufrufe gleichzeitig zugelassen, davon zwei je
+Refresh; ein weiterer Refresh wird bei belegten Slots abgewiesen.
+Ein abgebrochener Aufruf hält seinen Slot bis zum tatsächlichen Callback:
+ausbleibende Callbacks können den Adapter dauerhaft blockieren. Ohne echten
+abbrechbaren Transport oder bestätigten Timeout ist das bewusst fail-closed,
+kein Nachweis über abgebrochene Netzwerkzugriffe.
+
+Kleinster nächster App-Integrationsschritt nach separater Freigabe und Review:
+einen begrenzten, abbrechbaren Xtream-Transport samt Quellen-/Consent-UX
+entwerfen und dann den Adapter hinter einer expliziten Quellenwahl anbinden;
+M3U-Katalog/URL, laufende Wiedergabe und Startup unverändert lassen. Vorher
+Generation/Scope-Fortsetzung, große Antworten, Speichergrenzen, Abbruch und
+Fehlermeldungen mit synthetischen Daten testen. Keine KeyManager-Integration
+oder Neustartgarantie. F12 bleibt Release-/Migrationsblocker; Geräteprüfung,
+Merge und Release sind nicht freigegeben.
+
 ## 3. Gemeinsame Quellenabstraktion – Entwurf
 
 Ein `SourceAdapter` pro M3U/Xtream liefert normalisierte, begrenzte Seiten

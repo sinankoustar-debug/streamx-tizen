@@ -285,3 +285,130 @@ test('Xtream session operations leave the M3U catalog and independent playback u
  assert.equal(configuration.activeUrl,url);assert.equal(active.catalog.count,12);
  assert.deepEqual(playback,{state:'PLAYING',changes:0});
 });
+
+test('refresh publishes one complete scope atomically and invalidates old search pages',async()=>{
+ const pending=[];
+ const transport=provider();
+ const original=transport.request;
+ let defer=false;
+ transport.request=function(action,params,secret,cb){
+  if(defer&&action.indexOf('get_live_')===0){pending.push({action,cb});return;}
+  original.call(transport,action,params,secret,cb);
+ };
+ const adapter=Adapter.create({credentials:credentials(),transport});
+ await connect(adapter);
+ const before=await call(adapter,'search','Alpha',{});
+ const requests=transport.calls.length;
+ await call(adapter,'search','Alpha',{});
+ assert.equal(transport.calls.length,requests);
+ defer=true;
+ const updating=call(adapter,'refresh','live');
+ pending.find(x=>x.action==='get_live_streams').cb(null,titles('live','99','Live New'));
+ assert.equal((await call(adapter,'search','Alpha',{})).total,3);
+ pending.find(x=>x.action==='get_live_categories').cb(null,categories('live'));
+ const result=await updating;
+ assert.equal(result.status,'complete');assert.ok(result.generation>before.generation);
+ const stale=await call(adapter,'search','Alpha',{generation:before.generation});
+ assert.equal(stale.status,'stale');
+ const current=await call(adapter,'search','Alpha',{generation:result.generation});
+ assert.equal(current.total,2);assert.deepEqual(current.scopeComplete,{live:true,movies:true,series:true});
+ assert.equal((await call(adapter,'listTitles','live',{})).items[0].name,'Live New');
+});
+
+test('failed, malformed, limited and cancelled refreshes retain old committed data',async()=>{
+ let pending=[],mode='error';
+ const transport=provider(), original=transport.request;
+ transport.request=function(action,params,secret,cb){
+  if(mode&&action.indexOf('get_live_')===0){
+   if(mode==='defer'){pending.push({action,cb});return;}
+   if(action==='get_live_categories')return cb(null,categories('live'));
+   if(mode==='error')return cb(new Error('private-error'));
+   if(mode==='malformed')return cb(null,{});
+   return cb(null,Array.from({length:101},(_,i)=>({stream_id:i,name:'n',category_id:'live-cat'})));
+  }
+  original.call(transport,action,params,secret,cb);
+ };
+ const adapter=Adapter.create({credentials:credentials(),transport,maxRecords:100});
+ mode=null;await connect(adapter);
+ const before=await call(adapter,'search','Alpha',{});
+ for(const [next,code] of [['error','XTREAM_PROVIDER_ERROR'],['malformed','XTREAM_RESPONSE_INVALID'],['limit','XTREAM_LIMIT_EXCEEDED']]){
+  mode=next;assert.equal((await call(adapter,'refresh','live')).errorCode,code);
+  assert.deepEqual(await call(adapter,'search','Alpha',{}),before);
+ }
+ mode='defer';const cancelled=call(adapter,'refresh','live');
+ assert.equal(adapter.cancelRefresh(),true);assert.equal((await cancelled).status,'cancelled');
+ pending.forEach(x=>x.cb(null,x.action==='get_live_categories'?categories('live'):titles('live','99','Other')));
+ assert.deepEqual(await call(adapter,'search','Alpha',{}),before);
+});
+
+test('late refresh replies after source switch and logout never publish',async()=>{
+ for(const kind of ['switch','logout']){
+  let deferred=false;const pending=[];
+  const transport=provider(),original=transport.request;
+  transport.request=function(action,params,secret,cb){
+   if(deferred&&action.indexOf('get_live_')===0){pending.push({action,cb});return;}
+   original.call(transport,action,params,secret,cb);
+  };
+  const adapter=Adapter.create({credentials:credentials(),transport});
+  await connect(adapter);deferred=true;
+  const updating=call(adapter,'refresh','live');
+  if(kind==='switch')adapter.setSource('new-source');else await call(adapter,'logout');
+  assert.ok(['stale','cancelled'].includes((await updating).status));
+  pending.forEach(x=>x.cb(null,x.action==='get_live_categories'?categories('live'):titles('live','99','Late')));
+  assert.equal(adapter.snapshot().ready,false);
+ }
+});
+
+test('76080 synthetic titles support full bounded generation-bound search without requests',async()=>{
+ const count=76080, data=Array.from({length:count},(_,i)=>({
+  stream_id:String(i+1),name:'Synthetic '+(i%997===0?'Needle ':'Title ')+i,category_id:'live-cat'
+ }));
+ const transport=provider({get_live_streams:data,get_vod_streams:[],get_series:[]});
+ const adapter=Adapter.create({credentials:credentials(),transport,pageSize:50});
+ assert.equal((await connect(adapter)).status,'complete');
+ const before=transport.calls.length;
+ const first=await call(adapter,'search','Needle',{types:['live']});
+ assert.equal(first.status,'complete');assert.equal(first.total,77);assert.equal(first.items.length,50);
+ const second=await call(adapter,'search','Needle',{types:['live'],offset:50,generation:first.generation});
+ assert.equal(second.items.length,27);assert.equal(second.hasMore,false);
+ assert.equal(transport.calls.length,before);
+ const refreshed=await call(adapter,'refresh','live');
+ assert.equal(refreshed.status,'complete');assert.equal(transport.calls.length,before+2);
+ assert.equal((await call(adapter,'search','Needle',{generation:first.generation})).status,'stale');
+ assert.equal((await call(adapter,'search','Needle',{generation:refreshed.generation})).total,77);
+});
+
+test('logical byte cap rejects an oversized replacement without changing the generation',async()=>{
+ let update=false;
+ const transport=provider(),original=transport.request;
+ transport.request=function(action,params,secret,cb){
+  if(update&&action==='get_live_streams')return cb(null,titles('live','99','X'.repeat(1000)));
+  original.call(transport,action,params,secret,cb);
+ };
+ const adapter=Adapter.create({credentials:credentials(),transport,maxLogicalBytes:3000});
+ assert.equal((await connect(adapter)).status,'complete');
+ const before=await call(adapter,'search','Alpha',{});
+ update=true;assert.equal((await call(adapter,'refresh','live')).errorCode,'XTREAM_LIMIT_EXCEEDED');
+ assert.deepEqual(await call(adapter,'search','Alpha',{}),before);
+});
+
+test('in-flight requests remain bounded even after cancelling an unfinished refresh',async()=>{
+ let mode=false;const pending=[];
+ const transport=provider(),original=transport.request;
+ transport.request=function(action,params,secret,cb){
+  if(mode){pending.push(cb);return;}
+  original.call(transport,action,params,secret,cb);
+ };
+ const adapter=Adapter.create({credentials:credentials(),transport});
+ await connect(adapter);mode=true;
+ for(let i=0;i<3;i++){
+  const updating=call(adapter,'refresh','live');
+  assert.equal(adapter.cancelRefresh(),true);assert.equal((await updating).status,'cancelled');
+ }
+ assert.equal(pending.length,6);
+ assert.equal((await call(adapter,'refresh','live')).errorCode,'XTREAM_BUSY');
+ pending.forEach(cb=>cb(null,[]));
+ const next=call(adapter,'refresh','live');
+ assert.equal(pending.length,8);
+ adapter.cancelRefresh();assert.equal((await next).status,'cancelled');
+});
