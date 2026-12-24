@@ -369,7 +369,7 @@ async function runLiveTestView(w,h){
   const {sessionId}=await send('Target.attachToTarget',{targetId:page.targetId,flatten:true}),s=(m,p)=>send(m,p,sessionId);
   async function evaluate(fn){const r=await s('Runtime.evaluate',{expression:'('+fn+')()',awaitPromise:true,returnByValue:true});
    if(r.exceptionDetails)throw Error('LIVE_VIEW_PAGE_EXCEPTION '+JSON.stringify(r.exceptionDetails).slice(0,600));return r.result.value;}
-  async function until(fn,label,ms=60000){const end=Date.now()+ms;while(Date.now()<end){if(await evaluate(fn))return;await wait(40);}throw Error('LIVE_VIEW_TIMEOUT '+label);}
+  async function until(fn,label,ms=60000){const end=Date.now()+ms;while(Date.now()<end){if(await evaluate(fn))return;await wait(40);}const state=await evaluate(function(){return {active:window.__p3d.xtreamLiveTest.active(),status:document.getElementById('xtream-live-test-status').textContent,groups:document.querySelectorAll('#xtream-live-test-groups button').length,rows:document.querySelectorAll('#xtream-live-test-items .item:not(.hidden)').length,source:window.__STREAMX_LIVE_TEST_SWITCH__.source.snapshot()};});throw Error('LIVE_VIEW_TIMEOUT '+label+' '+JSON.stringify(state));}
   async function key(code,name){for(const type of ['rawKeyDown','keyUp'])await s('Input.dispatchKeyEvent',{type,windowsVirtualKeyCode:code,nativeVirtualKeyCode:code,key:name,code:name});await wait(40);}
   await s('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:false});
   await s('Page.enable');await s('Page.navigate',{url});
