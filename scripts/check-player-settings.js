@@ -6,7 +6,7 @@
 // Host Chrome evidence only; not Tizen/TV/AVPlay evidence. Optional argv[3]: screenshot directory.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),cp=require('node:child_process'),assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
-const browser=process.argv[2],smoke=process.argv[3]==='--smoke-2k',shots=smoke?null:process.argv[3];if(!browser||!path.isAbsolute(browser)||!fs.existsSync(browser))throw Error('EXPLICIT_INSTALLED_BROWSER_REQUIRED');
+const browser=process.argv[2],smoke=process.argv[3]==='--smoke-2k',fetchOnly=process.argv[3]==='--fetch-only',shots=smoke||fetchOnly?null:process.argv[3];if(!browser||!path.isAbsolute(browser)||!fs.existsSync(browser))throw Error('EXPLICIT_INSTALLED_BROWSER_REQUIRED');
 if(shots)fs.mkdirSync(shots,{recursive:true});
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),'streamx-player-'));
 const SEED='https://streamx-test.invalid/phase3d-seed.m3u';
@@ -26,7 +26,7 @@ const avplay=`window.__av={calls:[],duration:0,position:0,state:'NONE',listener:
  getStreamingProperty:function(){return 'FALSE';},
  getTotalTrackInfo:function(){return [{type:'AUDIO',index:0,extra_info:'{"language":"deu"}'},{type:'AUDIO',index:1,extra_info:'{"language":"eng"}'}];},
  setSelectTrack:function(){__av.calls.push('setSelectTrack');},setSilentSubtitle:function(){},setDisplayMethod:function(){}}};`;
-function stage(liveTest=false){
+function stage(liveTest=false,transportType='xhr'){
  const root=path.join(temp,'app');fs.mkdirSync(path.join(root,'js'),{recursive:true});
  for(const f of fs.readdirSync('js'))if(f.endsWith('.js'))fs.copyFileSync(path.join('js',f),path.join(root,'js',f));
  fs.copyFileSync('styles.css',path.join(root,'styles.css'));
@@ -37,7 +37,7 @@ function stage(liveTest=false){
  let html=fs.readFileSync('index.html','utf8').replace(/<script src="\$WEBAPIS[^"]*"><\/script>/,'');assert(html.includes('playlist-config.js'));
  if(liveTest){
   fs.copyFileSync('scripts/xtream-live-controller-fixture.js',path.join(root,'js','xtream-live-controller-fixture.js'));
-  const extra='<script src="js/xtream-live-controller-fixture.js"></script>';
+  const extra='<script>window.__STREAMX_TEST_TRANSPORT__='+JSON.stringify(transportType)+'</script><script src="js/xtream-live-controller-fixture.js"></script>';
   html=html.replace('<script src="app.js"></script>',extra+'\n<script src="app.js"></script>');
  }
  fs.writeFileSync(path.join(root,'index.html'),html);return pathToFileURL(path.join(root,'index.html')).href;
@@ -593,7 +593,84 @@ async function runLiveTestView(w,h){
   console.log('PASS installed Chrome app controller seam '+w+'x'+h+': synthetic XHR, pages/groups, refresh failure/timeout, cancel/logout/Back, stale fencing, focus, playback intact');
  }finally{child.kill();await wait(200);}
 }
-(async()=>{for(const [w,h] of (smoke?[[1920,1080]]:[[1920,1080],[1280,720]]))await run(w,h);if(!smoke)await runLiveTestView(1920,1080);})().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{
+async function runFetchTransportSmoke(w,h){
+ const url=stage(true,'fetch'),child=cp.spawn(browser,['--headless=new','--disable-gpu','--no-first-run','--disable-background-networking','--disable-extensions','--no-default-browser-check','--force-device-scale-factor=1',
+  '--window-size='+w+','+h,'--user-data-dir='+path.join(temp,'profile-fetch-'+w),'--remote-debugging-pipe','about:blank'],{stdio:['ignore','ignore','pipe','pipe','pipe']});
+ let stderr='';child.stderr.on('data',d=>{stderr+=d;});
+ const send=cdp(child);
+ try{
+  const {targetInfos}=await send('Target.getTargets'),page=targetInfos.find(t=>t.type==='page');assert(page,'FETCH_VIEW_NO_PAGE '+stderr);
+  const {sessionId}=await send('Target.attachToTarget',{targetId:page.targetId,flatten:true}),s=(m,p)=>send(m,p,sessionId);
+  async function evaluate(fn,...args){const r=await s('Runtime.evaluate',{expression:'('+fn+')('+args.map(a=>JSON.stringify(a)).join(',')+')',awaitPromise:true,returnByValue:true});
+   if(r.exceptionDetails)throw Error('FETCH_VIEW_PAGE_EXCEPTION '+JSON.stringify(r.exceptionDetails).slice(0,600));return r.result.value;}
+  async function waitFor(fn,label,ms=20000){const end=Date.now()+ms;while(Date.now()<end){if(await evaluate(fn))return;await wait(40);}const state=await evaluate(function(){return {active:window.__p3d.xtreamLiveTest.active(),credentials:!!window.__p3d.xtreamCredentials.read(),viewHidden:document.getElementById('xtream-live-test-view').classList.contains('hidden'),loginHidden:document.getElementById('xtream-live-test-login').classList.contains('hidden'),status:document.getElementById('xtream-live-test-status').textContent,rows:document.querySelectorAll('#xtream-live-test-items button:not(.hidden)').length,source:window.__p3d.xtreamController.snapshot(),fetches:window.__xtreamFixture.fetchCount(),slots:window.__p3d.xtreamController.activeTransportRequests()};});throw Error('FETCH_VIEW_TIMEOUT '+label+' '+JSON.stringify(state));}
+  async function click(id,selector){const point=await evaluate(function(target,query){var n=target?document.getElementById(target):document.querySelector(query),r=n&&n.getBoundingClientRect();return r&&r.width&&r.height?{x:r.left+r.width/2,y:r.top+r.height/2}:null;},id,selector);assert(point,'FETCH_VIEW_CLICK '+(id||selector));
+   await s('Input.dispatchMouseEvent',{type:'mousePressed',x:point.x,y:point.y,button:'left',clickCount:1});await s('Input.dispatchMouseEvent',{type:'mouseReleased',x:point.x,y:point.y,button:'left',clickCount:1});}
+  async function key(code,name){for(const type of ['rawKeyDown','keyUp'])await s('Input.dispatchKeyEvent',{type,windowsVirtualKeyCode:code,nativeVirtualKeyCode:code,key:name,code:name});await wait(40);}
+  await s('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:false});
+  await s('Page.enable');await s('Page.navigate',{url});
+  await waitFor(function(){var p=window.__p3d;return !!(p&&p.state.local&&p.view()&&!p.busy()&&document.getElementById('settings').classList.contains('hidden'));},'app startup');
+  await click('xtream-live-test-open');
+  assert(await evaluate(function(){return window.__p3d.xtreamCredentials.read()===null&&window.__p3d.xtreamCredentials.capability().persistent===false&&window.__p3d.xtreamController.activeTransportRequests()===0;}),'FETCH_RAM_ONLY_LOGIN');
+  await evaluate(function(){document.getElementById('xtream-live-test-host').value='http://example.invalid';document.getElementById('xtream-live-test-user').value='fixture_user_84f';document.getElementById('xtream-live-test-pass').value='fixture_pass_84f';});
+  await click('xtream-live-test-login-button');
+  await waitFor(function(){return document.querySelector('#xtream-live-test-items button:not(.hidden)');},'fetch test login');
+  assert(await evaluate(function(){var r=window.__xtreamFixture.fetchRequests();return r.length>0&&r.every(function(x){return x.safe;})&&window.__xtreamFixture.count()===0&&window.__p3d.xtreamCredentials.capability().persistent===false;}),'FETCH_ONLY_SYNTHETIC_RAM_SESSION');
+  assert.equal(await evaluate(function(){return new Promise(function(resolve){window.__p3d.xtreamController.resolvePlay({},function(error){resolve(error&&error.code);});});}),'XTREAM_PLAYBACK_DISABLED','FETCH_PLAYBACK_CONTROLLER_GUARD');
+  await click(null,'#xtream-live-test-items button:not(.hidden)');
+  assert(await evaluate(function(){return /Wiedergabe gesperrt/.test(document.getElementById('xtream-live-test-status').textContent)&&window.__av.calls.length===0;}),'FETCH_PLAYBACK_REMAINS_BLOCKED');
+  const beforeFailure=await evaluate(function(){return window.__xtreamFixture.fetchCount();});
+  await evaluate(function(){window.__xtreamFixture.failFetch();});
+  await click('xtream-live-test-refresh');
+  await waitFor(function(){return /bisherige Daten bleiben/.test(document.getElementById('xtream-live-test-status').textContent);},'fetch failure');
+  assert(await evaluate(function(expected){return window.__xtreamFixture.fetchCount()>expected&&window.__xtreamFixture.count()===0&&window.__p3d.xtreamController.activeTransportRequests()===0;},beforeFailure),'FETCH_FAILURE_NO_XHR_FALLBACK');
+  await evaluate(function(){window.__xtreamFixture.holdFetch(true);window.__xtreamFixture.holdBody(true);});
+  await click('xtream-live-test-refresh');
+  await waitFor(function(){return window.__p3d.xtreamController.activeTransportRequests()>0;},'pending fetch slots');
+  await click('xtream-live-test-cancel');
+  assert(await evaluate(function(){return /abgebrochen/.test(document.getElementById('xtream-live-test-status').textContent)&&window.__p3d.xtreamController.activeTransportRequests()>0;}),'FETCH_CANCEL_KEEPS_SLOTS');
+  await evaluate(function(){window.__xtreamFixture.completeFetch();});
+  await waitFor(function(){return window.__xtreamFixture.pendingBodiesCount()>0;},'pending fetch body');
+  assert(await evaluate(function(){return window.__p3d.xtreamController.activeTransportRequests()>0;}),'FETCH_BODY_STILL_OWNS_SLOTS');
+  await evaluate(function(){window.__xtreamFixture.completeBodies();});
+  await waitFor(function(){return window.__p3d.xtreamController.activeTransportRequests()===0;},'fetch cancellation terminal');
+  await evaluate(function(){window.__xtreamFixture.holdFetch(false);window.__xtreamFixture.holdBody(false);});
+  await key(10009,'Escape');
+  await click('xtream-live-test-open');
+  await waitFor(function(){return document.querySelector('#xtream-live-test-items button:not(.hidden)');},'fetch reconnect');
+  await evaluate(function(){window.__xtreamFixture.holdFetch(true);window.__xtreamFixture.holdBody(true);});
+  await click('xtream-live-test-refresh');
+  await waitFor(function(){return window.__p3d.xtreamController.activeTransportRequests()>0;},'source-switch pending fetch');
+  await evaluate(function(){window.__p3d.xtreamController.setSource('changed-fetch-test');});
+  assert(await evaluate(function(){return window.__p3d.xtreamController.activeTransportRequests()>0&&window.__p3d.xtreamController.snapshot().sourceId==='changed-fetch-test';}),'FETCH_SOURCE_SWITCH_KEEPS_SLOTS');
+  await evaluate(function(){window.__xtreamFixture.completeFetch();});
+  await waitFor(function(){return window.__xtreamFixture.pendingBodiesCount()>0;},'source-switch pending body');
+  await evaluate(function(){window.__xtreamFixture.completeBodies();});
+  await waitFor(function(){return window.__p3d.xtreamController.activeTransportRequests()===0;},'source-switch terminal');
+  await evaluate(function(){window.__xtreamFixture.holdFetch(false);window.__xtreamFixture.holdBody(false);});
+  assert(await evaluate(function(){var s=window.__p3d.xtreamController.snapshot();return s.sourceId==='changed-fetch-test'&&s.status==='idle'&&window.__xtreamFixture.count()===0;}),'FETCH_LATE_GENERATION_FENCED');
+  await key(10009,'Escape');
+  await click('xtream-live-test-open');
+  await waitFor(function(){return document.querySelector('#xtream-live-test-items button:not(.hidden)');},'fetch reentry before logout');
+  await evaluate(function(){window.__xtreamFixture.holdFetch(true);window.__xtreamFixture.holdBody(true);});
+  await click('xtream-live-test-refresh');
+  await waitFor(function(){return window.__p3d.xtreamController.activeTransportRequests()>0;},'logout pending fetch');
+  await click('xtream-live-test-logout');
+  await waitFor(function(){return window.__p3d.xtreamCredentials.read()===null&&!document.getElementById('xtream-live-test-login').classList.contains('hidden');},'RAM logout');
+  assert(await evaluate(function(){return window.__p3d.xtreamController.activeTransportRequests()>0;}),'FETCH_LOGOUT_KEEPS_SLOTS');
+  const afterLogout=await evaluate(function(){return window.__xtreamFixture.fetchCount();});
+  await evaluate(function(){window.__xtreamFixture.completeFetch();});
+  await waitFor(function(){return window.__xtreamFixture.pendingBodiesCount()>0;},'logout pending body');
+  await evaluate(function(){window.__xtreamFixture.completeBodies();});
+  await waitFor(function(){return window.__p3d.xtreamController.activeTransportRequests()===0;},'logout terminal');
+  await evaluate(function(){window.__xtreamFixture.holdFetch(false);window.__xtreamFixture.holdBody(false);});
+  await key(10009,'Escape');
+  await click('xtream-live-test-open');
+  assert(await evaluate(function(expected){return window.__p3d.xtreamCredentials.read()===null&&window.__xtreamFixture.fetchCount()===expected&&window.__xtreamFixture.count()===0;},afterLogout),'FETCH_LOGOUT_NO_RESTORE_OR_FALLBACK');
+  console.log('PASS Chrome default-off Fetch transport seam '+w+'x'+h+': explicit selection, RAM login, no XHR fallback, playback blocked, cancel/source/logout retain slots through body end');
+ }finally{child.kill();await wait(200);}
+}
+(async()=>{if(fetchOnly){await runFetchTransportSmoke(1920,1080);return;}for(const [w,h] of (smoke?[[1920,1080]]:[[1920,1080],[1280,720]]))await run(w,h);if(!smoke){await runLiveTestView(1920,1080);await runFetchTransportSmoke(1920,1080);}})().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{
  const target=fs.realpathSync(temp);assert.equal(path.dirname(target),fs.realpathSync(os.tmpdir()));assert(path.basename(target).startsWith('streamx-player-'));
  try{fs.rmSync(target,{recursive:true,force:true,maxRetries:3,retryDelay:200});}catch{console.log('Temporary isolated browser profile retained; fictional data only: '+target);}
 });

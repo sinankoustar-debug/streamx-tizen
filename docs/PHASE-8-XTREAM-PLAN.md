@@ -1205,6 +1205,21 @@ weiterhin auf dem autorisierten TV geprüft werden. Keine echte Provider-,
 KeyManager-, Manifest-, Schema- oder Playback-Integration ist freigegeben;
 F12 bleibt Release-/Migrationsblocker.
 
+### 8.4d.2c.2 Default-off App-Testpfad
+
+Der injizierte Hostschalter wählt ausdrücklich `type: 'xhr'` oder
+`type: 'fetch'` bei `synthetic: true`. Fetch verwendet nur die injizierte
+Fetch-Funktion und die öffentlichen Fetch-Browsermodule; für jede synthetisch
+eingegebene Origin gelten zusammen höchstens sechs aktive Slots. Cancel,
+Quellwechsel und Logout melden dem Aufrufer sofort, halten Slots aber bis zum
+belegten Fetch- und Body-Ende belegt. Ein Fehler schaltet nicht auf XHR um.
+Fetch deaktiviert die Play-Auflösung im Controller und übergibt keinen
+Playback-Callback; der frühere synthetische XHR-Testpfad bleibt separat
+auswählbar. Beide Zweige bleiben hinter dem default-off Hostschalter, ohne
+echte Provider-, Manifest-, Schema- oder KeyManager-Integration. Die
+Chromium-Smokes mit synthetischen Antworten beweisen kein Tizen-4.0- oder
+Geräteverhalten; breite UI-Regressionen bleiben ein separater Folgeschritt.
+
 ## 3. Gemeinsame Quellenabstraktion – Entwurf
 
 Ein `SourceAdapter` pro M3U/Xtream liefert normalisierte, begrenzte Seiten

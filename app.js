@@ -1280,21 +1280,73 @@ vod=window.StreamXVod.create({doc:document,player:player,surface:video,message:t
 $('return-playback').addEventListener('click',function(){if(playback.returnTo())vod.open();});
 $('clear-resume').addEventListener('click',function(){toast(player.clearHistory()?'Gespeicherte Filmpositionen gelöscht.':'Filmpositionen konnten nicht gelöscht werden.');});
 var liveTestView=null,liveTestSwitch=window.__STREAMX_LIVE_TEST_SWITCH__;
-var liveTestController=null,liveTestCredentials=null;
+var liveTestController=null,liveTestCredentials=null,liveTestFetch=false;
+function createLiveTestFetchTransport(config){
+ var transports=[],handles=[];
+ function activeCount(){return transports.reduce(function(sum,item){return sum+item.lifecycle.activeCount();},0);}
+ function transportFor(secret){
+  var found=null,i;
+  for(i=transports.length-1;i>=0;i-=1){
+   if(transports[i].host===secret.host)return transports[i];
+   if(transports[i].lifecycle.activeCount()===0)transports.splice(i,1);
+  }
+  var lifecycle=window.StreamXXtreamFetchLifecycle.create({
+   baseUrl:secret.host,allowHttp:config.allowHttp===true,URL:window.URL,fetch:config.fetch,
+   setTimeout:function(fn,ms){return window.setTimeout(fn,ms);},
+   clearTimeout:function(id){window.clearTimeout(id);},timeoutMs:config.timeoutMs,maxRequests:6
+  });
+  var api=window.StreamXXtreamFetchApiTransport.create({
+   lifecycle:lifecycle,URL:window.URL,baseUrl:secret.host,allowHttp:config.allowHttp===true,synthetic:true
+  });
+  found={host:secret.host,lifecycle:lifecycle,api:api};
+  transports.push(found);
+  return found;
+ }
+ return {
+  request:function(action,params,secret,callback){
+   if(activeCount()>=6){if(typeof callback==='function')callback({code:'XTREAM_FETCH_BUSY'});return {cancel:function(){}};}
+   var selected=transportFor(secret),record={handle:null,done:false};
+   handles.push(record);
+   record.handle=selected.api.request(action,params,secret,function(error,data){
+    if(record.done)return;
+    record.done=true;
+    var index=handles.indexOf(record);
+    if(index>=0)handles.splice(index,1);
+    if(typeof callback==='function')callback(error,data);
+   });
+   return {cancel:function(){if(!record.done&&record.handle)record.handle.cancel();}};
+  },
+  cancelAll:function(){
+   handles.slice().forEach(function(record){if(!record.done&&record.handle)record.handle.cancel();});
+  },
+  activeCount:activeCount
+ };
+}
 if(liveTestSwitch&&liveTestSwitch.enabled===true&&liveTestSwitch.ramOnlyLogin===true&&
-   liveTestSwitch.transport&&liveTestSwitch.transport.synthetic===true&&
-   typeof liveTestSwitch.transport.createRequest==='function'&&
    window.StreamXCredentialSession&&window.StreamXXtreamSourceController&&window.StreamXXtreamSourceAdapter&&
    window.StreamXXtreamPageBridge&&window.StreamXXtreamPlayResolver&&window.StreamXXtreamTransportLifecycle){
- liveTestCredentials=window.StreamXCredentialSession.create();
- liveTestController=window.StreamXXtreamSourceController.create({
-  Adapter:window.StreamXXtreamSourceAdapter,Bridge:window.StreamXXtreamPageBridge,
-  Resolver:window.StreamXXtreamPlayResolver,TransportLifecycle:window.StreamXXtreamTransportLifecycle,
-  credentials:liveTestCredentials,createRequest:liveTestSwitch.transport.createRequest,
-  setTimeout:function(fn,ms){return window.setTimeout(fn,ms);},
-  clearTimeout:function(id){window.clearTimeout(id);},timeoutMs:liveTestSwitch.transport.timeoutMs,
-  sourceId:'host-test',pageSize:50,bridgeOptions:{pageSize:50,groupPageSize:50}
- });
+ var testTransport=liveTestSwitch.transport;
+ if(testTransport&&testTransport.synthetic===true&&testTransport.type==='xhr'&&typeof testTransport.createRequest==='function'){
+  liveTestCredentials=window.StreamXCredentialSession.create();
+  liveTestController=window.StreamXXtreamSourceController.create({
+   Adapter:window.StreamXXtreamSourceAdapter,Bridge:window.StreamXXtreamPageBridge,
+   Resolver:window.StreamXXtreamPlayResolver,TransportLifecycle:window.StreamXXtreamTransportLifecycle,
+   credentials:liveTestCredentials,createRequest:testTransport.createRequest,
+   setTimeout:function(fn,ms){return window.setTimeout(fn,ms);},
+   clearTimeout:function(id){window.clearTimeout(id);},timeoutMs:testTransport.timeoutMs,
+   sourceId:'host-test',pageSize:50,bridgeOptions:{pageSize:50,groupPageSize:50}
+  });
+ }else if(testTransport&&testTransport.synthetic===true&&testTransport.type==='fetch'&&
+   typeof testTransport.fetch==='function'&&window.StreamXXtreamFetchLifecycle&&window.StreamXXtreamFetchApiTransport){
+  liveTestFetch=true;
+  liveTestCredentials=window.StreamXCredentialSession.create();
+  liveTestController=window.StreamXXtreamSourceController.create({
+   Adapter:window.StreamXXtreamSourceAdapter,Bridge:window.StreamXXtreamPageBridge,
+   Resolver:window.StreamXXtreamPlayResolver,TransportLifecycle:window.StreamXXtreamTransportLifecycle,
+   credentials:liveTestCredentials,transport:createLiveTestFetchTransport(testTransport),disablePlayback:true,
+   sourceId:'host-fetch-test',pageSize:50,bridgeOptions:{pageSize:50,groupPageSize:50}
+  });
+ }
 }
 var liveTestBridge=liveTestSwitch&&liveTestSwitch.bridge;
 var liveTestSource=liveTestController||(liveTestSwitch&&liveTestSwitch.source);
@@ -1315,7 +1367,7 @@ if(liveTestSwitch&&liveTestSwitch.enabled===true&&window.StreamXXtreamLiveTestVi
   loginButton:$('xtream-live-test-login-button'),
    searchInput:$('xtream-live-test-query'),searchButton:$('xtream-live-test-search'),
    groupNavigation:$('xtream-live-test-group-navigation'),pagesRoot:$('xtream-live-test-pages'),
-   video:video,play:liveTestController?function(row,result){
+   video:video,play:liveTestController&&!liveTestFetch?function(row,result){
     if(resetInProgress)return false;
     playIntent+=1;
     if(row.type!=='live')liveTestView.suspendForPlayback();

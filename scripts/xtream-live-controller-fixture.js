@@ -1,7 +1,8 @@
-/* Host-only synthetic XHR. This file is never packaged with the app. */
+/* Host-only synthetic transports. This file is never packaged with the app. */
 (function () {
   'use strict';
   var held = false, deferAbort = false, requests = [], version = 0, leak = false;
+  var fetchHeld = false, bodyHeld = false, fetchFailure = false, fetchRequests = [], pendingFetch = [], pendingBodies = [];
   var user = 'fixture_user_84f', pass = 'fixture_pass_84f', host = 'http://example.invalid';
   var fixtureAuthority = /^https?:\/\/([^/?#]+)/i.exec(host)[1].toLowerCase();
   function containsFixtureCredentials(value) {
@@ -86,6 +87,23 @@
     if (xhr.onload) xhr.onload();
     if (xhr.onloadend) xhr.onloadend();
   }
+  function fetchResponse(action) {
+    return { status: 200, headers: { get: function () { return null; } },
+      text: function () {
+        var text = JSON.stringify(payload(action));
+        if (!bodyHeld) return Promise.resolve(text);
+        return new Promise(function (resolve) { pendingBodies.push(function () { resolve(text); }); });
+      } };
+  }
+  function syntheticFetch(url, options) {
+    var action = new URL(url).searchParams.get('action') || '';
+    fetchRequests.push({ action: action, safe: options && options.redirect === 'error' && options.credentials === 'omit' });
+    return new Promise(function (resolve, reject) {
+      if (fetchFailure) { fetchFailure = false; reject(new Error('synthetic failure')); return; }
+      if (fetchHeld) pendingFetch.push(function () { resolve(fetchResponse(action)); });
+      else resolve(fetchResponse(action));
+    });
+  }
   function createRequest(action) {
     var xhr = { action: action, send: function () {
       if (!held) setTimeout(function () { finish(xhr, false); }, 0);
@@ -102,6 +120,14 @@
     hold: function (value) { held = value; },
     deferAbort: function (value) { deferAbort = value; },
     count: function () { return requests.length; },
+    fetchCount: function () { return fetchRequests.length; },
+    fetchRequests: function () { return fetchRequests.slice(); },
+    failFetch: function () { fetchFailure = true; },
+    holdFetch: function (value) { fetchHeld = value; },
+    holdBody: function (value) { bodyHeld = value; },
+    completeFetch: function () { pendingFetch.splice(0).forEach(function (finishFetch) { finishFetch(); }); },
+    completeBodies: function () { pendingBodies.splice(0).forEach(function (finishBody) { finishBody(); }); },
+    pendingBodiesCount: function () { return pendingBodies.length; },
     leaked: function () { inspect(document.body.textContent); return leak; },
     completeFrom: function (start, fail) { requests.slice(start).forEach(function (xhr) { finish(xhr, fail); }); },
     completeRange: function (start, end, fail) { requests.slice(start, end).forEach(function (xhr) { finish(xhr, fail); }); },
@@ -116,6 +142,7 @@
   };
   window.__STREAMX_LIVE_TEST_SWITCH__ = {
     enabled: true, ramOnlyLogin: true,
-    transport: { synthetic: true, createRequest: createRequest, timeoutMs: 1000 }
+    transport: { synthetic: true, type: window.__STREAMX_TEST_TRANSPORT__ || 'xhr',
+      createRequest: createRequest, fetch: syntheticFetch, allowHttp: true, timeoutMs: 1000 }
   };
 }());
