@@ -28,7 +28,12 @@ function create(mock) {
       try {
         mock.removeData(alias);
         callback(null);
-      } catch (ignore) { fail(callback); }
+      } catch (error) {
+        var missing = false;
+        try { missing = !!error && error.name === 'NotFoundError'; } catch (ignore) {}
+        if (missing) callback(null);
+        else fail(callback);
+      }
     }
   };
 }

@@ -322,12 +322,17 @@ mutierender Vorgang verworfen und Remove ausgeführt. Bei Remove-Fehler/Timeout
 bleibt er gesperrt; nach Abschluss eines fehlgeschlagenen Remove ist ein
 expliziter Logout-Retry möglich. Bleibt ein Save-Callback unendlich aus, kann
 die Instanz dauerhaft gesperrt sein und persistierte Daten können fortbestehen.
+Das `deleteRequired`-Fencing ist nur im RAM dieser Instanz. Ohne bestätigten
+Remove und ohne separat entworfenen dauerhaften Tombstone kann ein Neustart
+den früher gespeicherten Wert erneut restaurieren; dieser Prototyp verspricht
+keine Logout-Wirkung über Prozessgrenzen.
 
 Der KeyManager-shaped Testprovider übersetzt ausschließlich injizierte
 Host-Mocks in die dokumentierten Aufrufmuster. Keine Plattformglobals oder
 Secrets werden eingebunden, und kein Modul wird in app.js, HTML oder WGT
 integriert. `credential-keymanager-prototype.test.js` deckt Bestätigung,
-fehlende/gesperrte API, getrennte Consent-Wege, Read-/Write-/Remove-Fehler,
+fehlende/gesperrte API, getrennte Consent-Wege, Read-/Write-/Remove-Fehler (einschließlich dokumentiertem `NotFoundError` als
+bereits nicht vorhanden),
 späte Antworten, Logout-Fencing, Save-/Remove-Ungewissheit und
 Reconciliation ab. M3U-Katalog und Quell-URL bleiben im Modell unverändert.
 Es ist keine sichere Löschung von JavaScript-Strings oder bereits

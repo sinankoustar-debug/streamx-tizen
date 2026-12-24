@@ -26,6 +26,7 @@ function platform() {
     removeData(alias) {
       assert.deepEqual(alias, { name: 'streamx-host-experiment' }); deletes++;
       if (failure === 'delete') throw Error('fictional-private-error');
+      if (data === null) { const error = Error('not found'); error.name = 'NotFoundError'; throw error; }
       data = null;
     },
     succeed() { save(); }, fail() { reject(); },
@@ -100,6 +101,18 @@ test('logout before a provider probe cannot claim deletion; probe reconciles bef
   assert.notEqual(mock.data(), null);
   assert.deepEqual(calls(cb => reader.logout(cb)), [[null, undefined]]);
   assert.equal(mock.data(), null);
+});
+
+test('unconfirmed logout is process-local and cannot promise a restart tombstone', () => {
+  const mock = platform(), writer = create(mock);
+  probe(writer); writer.write(fixture(), true, () => {});
+  writer.requestPersistence(true, () => {}); mock.succeed();
+  const loggingOut = create(mock);
+  assert.deepEqual(calls(cb => loggingOut.logout(cb)), [['CREDENTIAL_DELETE_UNCONFIRMED', undefined]]);
+  const restarted = create(mock);
+  probe(restarted);
+  assert.deepEqual(calls(cb => restarted.restore(cb)), [[null, 'session']]);
+  assert.deepEqual(restarted.read(), fixture());
 });
 
 test('denied, thrown and malformed provider operations expose only fixed errors and retain the lock', () => {
