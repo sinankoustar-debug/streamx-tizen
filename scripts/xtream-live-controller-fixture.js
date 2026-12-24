@@ -1,7 +1,7 @@
 /* Host-only synthetic transports. This file is never packaged with the app. */
 (function () {
   'use strict';
-  var held = false, deferAbort = false, requests = [], version = 0, leak = false;
+  var held = false, deferAbort = false, requests = [], version = 0, leak = false, fetchFixtureCount = window.__STREAMX_FETCH_FIXTURE_COUNT__ || 53;
   var fetchHeld = false, bodyHeld = false, fetchFailure = false, fetchRequests = [], pendingFetch = [], pendingBodies = [];
   var user = 'fixture_user_84f', pass = 'fixture_pass_84f', host = 'http://example.invalid';
   var fixtureAuthority = /^https?:\/\/([^/?#]+)/i.exec(host)[1].toLowerCase();
@@ -48,29 +48,30 @@
   }
   function payload(action) {
     var groups = [], titles = [], i;
+    var groupCount = fetchFixtureCount === 53 ? 51 : fetchFixtureCount;
     if (!action) return { user_info: { auth: 1 } };
     if (action === 'get_live_categories') {
-      for (i = 0; i < 51; i += 1) groups.push({ category_id: String(i), category_name: 'Synthetic Group ' + i });
+      for (i = 0; i < groupCount; i += 1) groups.push({ category_id: String(i), category_name: 'Synthetic Group ' + i });
       return groups;
     }
     if (action === 'get_live_streams') {
-      for (i = 0; i < 53; i += 1) titles.push({ stream_id: String(i), name: (version ? 'Updated Title ' : 'Synthetic Title ') + i, category_id: i < 51 ? '0' : '50' });
+      for (i = 0; i < fetchFixtureCount; i += 1) titles.push({ stream_id: String(i), name: (version ? 'Updated Title ' : 'Synthetic Title ') + i, category_id: fetchFixtureCount === 53 ? (i < 51 ? '0' : '50') : (i < fetchFixtureCount - 1 ? '0' : String(fetchFixtureCount - 1)) });
       return titles;
     }
     if (action === 'get_vod_categories') {
-      for (i = 0; i < 51; i += 1) groups.push({ category_id: String(i), category_name: 'Synthetic Movie Group ' + i });
+      for (i = 0; i < groupCount; i += 1) groups.push({ category_id: String(i), category_name: 'Synthetic Movie Group ' + i });
       return groups;
     }
     if (action === 'get_vod_streams') {
-      for (i = 0; i < 53; i += 1) titles.push({ stream_id: String(i), name: (version > 1 ? 'Refreshed Movie ' : version ? 'Updated Movie ' : 'Synthetic Movie ') + i, category_id: i < 51 ? '0' : '50', container_extension: 'MKV' });
+      for (i = 0; i < fetchFixtureCount; i += 1) titles.push({ stream_id: String(i), name: (version > 1 ? 'Refreshed Movie ' : version ? 'Updated Movie ' : 'Synthetic Movie ') + i, category_id: fetchFixtureCount === 53 ? (i < 51 ? '0' : '50') : (i < fetchFixtureCount - 1 ? '0' : String(fetchFixtureCount - 1)), container_extension: 'MKV' });
       return titles;
     }
     if (action === 'get_series_categories') {
-      for (i = 0; i < 51; i += 1) groups.push({ category_id: String(i), category_name: 'Synthetic Series Group ' + i });
+      for (i = 0; i < groupCount; i += 1) groups.push({ category_id: String(i), category_name: 'Synthetic Series Group ' + i });
       return groups;
     }
     if (action === 'get_series') {
-      for (i = 0; i < 53; i += 1) titles.push({ series_id: String(i), name: (version > 2 ? 'Refreshed Series ' : 'Synthetic Series ') + i, category_id: i < 51 ? '0' : '50' });
+      for (i = 0; i < fetchFixtureCount; i += 1) titles.push({ series_id: String(i), name: (version > 2 ? 'Refreshed Series ' : 'Synthetic Series ') + i, category_id: fetchFixtureCount === 53 ? (i < 51 ? '0' : '50') : (i < fetchFixtureCount - 1 ? '0' : String(fetchFixtureCount - 1)) });
       return titles;
     }
     if (action === 'get_series_info') {
@@ -138,6 +139,7 @@
       if (xhr.onloadend) xhr.onloadend();
     }); },
     update: function () { version += 1; },
+    setCount: function (value) { if ([49, 50, 51].indexOf(value) >= 0) fetchFixtureCount = value; },
     probe: containsFixtureCredentials
   };
   window.__STREAMX_LIVE_TEST_SWITCH__ = {

@@ -346,6 +346,7 @@ test('app controller uses only injected XHR and preserves current page on refres
  if(!h.el('settings').classList.contains('hidden')){h.key(10009);h.up(10009);}
  const fixture=h.context.__xtreamFixture,view=h.context.__testAPI.xtreamLiveTest;
  assert.equal(fixture.count(),0);
+ assert.equal(fixture.fetchCount(),0);
  openTestView(h);
  await until(()=>view.snapshot()&&view.snapshot().rows.length===50,3000);
  assert.equal(view.snapshot().rows[0].name,'Synthetic Title 0');

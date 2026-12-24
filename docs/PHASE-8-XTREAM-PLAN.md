@@ -1216,9 +1216,21 @@ belegten Fetch- und Body-Ende belegt. Ein Fehler schaltet nicht auf XHR um.
 Fetch deaktiviert die Play-Auflösung im Controller und übergibt keinen
 Playback-Callback; der frühere synthetische XHR-Testpfad bleibt separat
 auswählbar. Beide Zweige bleiben hinter dem default-off Hostschalter, ohne
-echte Provider-, Manifest-, Schema- oder KeyManager-Integration. Die
+echte Provider-, Manifest-, Schema- oder KeyManager-Integration.
 Chromium-Smokes mit synthetischen Antworten beweisen kein Tizen-4.0- oder
-Geräteverhalten; breite UI-Regressionen bleiben ein separater Folgeschritt.
+Geräteverhalten.
+
+### 8.4d.2c.3 Chromium-Regressionen
+
+Der installierte Chrome-App-Harness verwendet dafür nur die injizierte
+synthetische Fetch-Capability. Er deckt Auth und die sechs Listenaktionen,
+`get_series_info`, Live/VOD/Series, 49/50/51 Ergebnisgrenzen über Kategorien
+und globale Suche, Such-Back mit Query/Fokus, erfolgreiche/fehlerhafte/
+abgelaufene Aktualisierung, Cancel, Logout, Reentry, Quell- und Viewwechsel,
+späte Fetch-/Body-Antworten, Slot-Belegung sowie gesperrtes Fetch-Playback ab.
+Der getrennte synthetische XHR-Playback-Smoke und unveränderte Legacy/M3U-
+Standardpfad bleiben Teil des vollständigen Harness-Laufs. Das ist
+Chromium-Hostevidenz, kein TV-/Tizen-Nachweis.
 
 ## 3. Gemeinsame Quellenabstraktion – Entwurf
 
