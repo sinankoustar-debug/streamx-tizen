@@ -397,7 +397,7 @@ async function runLiveTestView(w,h){
   const beforeBack=await evaluate(function(){return {active:window.__p3d.xtreamLiveTest.active(),context:window.__p3d.remote.context(),focus:document.activeElement&&document.activeElement.id};});
   await key(10009,'Escape');
   const afterBack=await evaluate(function(){return {hidden:document.getElementById('xtream-live-test-view').classList.contains('hidden'),focus:document.activeElement&&document.activeElement.id,active:window.__p3d.xtreamLiveTest.active(),context:window.__p3d.remote.context()};});
-  assert(afterBack.hidden&&afterBack.focus==='xtream-live-test-open','LIVE_VIEW_REMOTE_BACK '+JSON.stringify({before:beforeBack,after:afterBack}));
+  assert(afterBack.hidden&&afterBack.focus==='video','LIVE_VIEW_REMOTE_BACK '+JSON.stringify({before:beforeBack,after:afterBack}));
   const playbackAfter=await evaluate(function(){return {state:window.__p3d.player.snapshot().state,calls:window.__av.calls.filter(function(v){return ['open','close','play','pause'].indexOf(v)>=0;})};});
   assert.deepEqual(playbackAfter,playbackBefore,'LIVE_VIEW_DID_NOT_TOUCH_LEGACY_PLAYBACK');
   assert(await evaluate(function(){return window.__p3d.state.local&&document.querySelector('#items .item:not(.hidden)');}),'LEGACY_RENDERER_RETAINED');

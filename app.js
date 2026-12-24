@@ -1287,7 +1287,8 @@ if(liveTestSwitch&&liveTestSwitch.enabled===true&&window.StreamXXtreamLiveTestVi
   groupsRoot:$('xtream-live-test-groups'),groupsPreviousButton:$('xtream-live-test-groups-prev'),
   groupsNextButton:$('xtream-live-test-groups-next'),previousButton:$('xtream-live-test-prev'),
   nextButton:$('xtream-live-test-next'),closeButton:$('xtream-live-test-close'),
-  status:$('xtream-live-test-status'),fallback:$('settings-btn'),virtualList:window.StreamXVirtualList});
+  status:$('xtream-live-test-status'),fallback:function(){return playback.context()?video:$('settings-btn');},
+  virtualList:window.StreamXVirtualList});
  $('xtream-live-test-open').classList.remove('hidden');
  $('xtream-live-test-open').addEventListener('click',function(){
   if(!$('settings').classList.contains('hidden')||!$('playback-error').classList.contains('hidden')||

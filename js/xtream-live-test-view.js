@@ -21,6 +21,10 @@
       while (node && node !== doc.body) {
         if (node.disabled || node.hidden || node.getAttribute && node.getAttribute('aria-hidden') === 'true' ||
             node.classList && node.classList.contains('hidden')) return false;
+        if (doc.defaultView && doc.defaultView.getComputedStyle) {
+          var style = doc.defaultView.getComputedStyle(node);
+          if (style && (style.display === 'none' || style.visibility === 'hidden')) return false;
+        }
         node = node.parentNode;
       }
       return true;
@@ -141,7 +145,7 @@
       if (!active) return false;
       active = false;
       revision += 1;
-      var owned = inView(doc.activeElement);
+      var owned = inView(doc.activeElement), fallback = null;
       list.destroy();
       list = null;
       page = null;
@@ -149,7 +153,10 @@
       root.classList.add('hidden');
       message('');
       if (owned && available(origin)) origin.focus();
-      else if (owned && available(options.fallback)) options.fallback.focus();
+      else if (owned) {
+        try { fallback = typeof options.fallback === 'function' ? options.fallback() : options.fallback; } catch (ignore) {}
+        if (available(fallback)) fallback.focus();
+      }
       origin = null;
       return true;
     }
