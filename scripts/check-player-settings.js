@@ -79,6 +79,17 @@ async function run(w,h){
   await until(function(){var p=window.__p3d;return !!(p&&p.state.local&&p.view()&&!p.busy());},'startup',60000);
   await until(function(){return document.getElementById('settings').classList.contains('hidden')&&window.__p3d.view().rows.length>0;},'live rows');
   assert(await evaluate(function(){return getComputedStyle(document.getElementById('xtream-live-test-open')).display==='none'&&getComputedStyle(document.getElementById('xtream-live-test-view')).display==='none';}),'XTREAM_TEST_VIEW_DEFAULT_OFF');
+  assert(await evaluate(function(){
+   if(!window.StreamXXtreamFetchLifecycle||!window.StreamXXtreamFetchApiTransport)return false;
+   return new Promise(function(resolve){
+    var called=0,base='https://synthetic.invalid';
+    var lifecycle=window.StreamXXtreamFetchLifecycle.create({baseUrl:base,URL:URL,setTimeout:setTimeout,clearTimeout:clearTimeout,
+     fetch:function(url,init){if(init.redirect==='error'&&init.credentials==='omit')called++;return Promise.resolve({status:200,text:function(){return Promise.resolve('{"ok":true}');},
+      headers:{get:function(){return null;}}});}});
+    var transport=window.StreamXXtreamFetchApiTransport.create({baseUrl:base,URL:URL,lifecycle:lifecycle});
+    transport.request('',{}, {host:base,user:'synthetic',pass:'synthetic'},function(error,data){resolve(!error&&data.ok===true&&called===1&&lifecycle.activeCount()===0);});
+   });
+  }),'XTREAM_FETCH_MODULE_BROWSER_SMOKE');
   await frame();
 
   if(smoke){

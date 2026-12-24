@@ -6,8 +6,8 @@ const Bridge=require('../js/xtream-page-bridge.js');
 const Resolver=require('../js/xtream-play-resolver.js');
 const Controller=require('../js/xtream-source-controller.js');
 const Session=require('../js/credential-session.js');
-const Lifecycle=require('./helpers/xtream-fetch-lifecycle.js');
-const ApiTransport=require('./helpers/xtream-fetch-api-transport.js');
+const Lifecycle=require('../js/xtream-fetch-lifecycle.js');
+const ApiTransport=require('../js/xtream-fetch-api-transport.js');
 
 const BASE='https://synthetic.invalid:8443';
 const SECRET={host:BASE,user:'fiction user&',pass:'fiction/pass?雪'};

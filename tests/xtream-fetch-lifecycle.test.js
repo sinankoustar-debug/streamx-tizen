@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const Lifecycle=require('./helpers/xtream-fetch-lifecycle.js');
+const Lifecycle=require('../js/xtream-fetch-lifecycle.js');
 
 function deferred() {
  let resolve,reject;

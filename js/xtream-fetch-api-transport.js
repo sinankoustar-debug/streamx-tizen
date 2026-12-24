@@ -1,3 +1,8 @@
+(function () { try { if (typeof window !== 'undefined' && window.StreamXBoot) window.StreamXBoot.enter('xtream-fetch-api-transport'); } catch (streamxTraceIgnored) {} }());
+(function (root, factory) {
+ if (typeof module === 'object' && module.exports) module.exports = factory();
+ else root.StreamXXtreamFetchApiTransport = factory();
+}(this, function () {
 'use strict';
 
 function create(options) {
@@ -91,4 +96,6 @@ function create(options) {
  };
 }
 
-module.exports={create:create};
+return {create:create};
+}));
+(function () { try { if (typeof window !== 'undefined' && window.StreamXBoot) window.StreamXBoot.leave('xtream-fetch-api-transport'); } catch (streamxTraceIgnored) {} }());

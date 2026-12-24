@@ -1175,7 +1175,7 @@ Release-/Migrationsblocker.
 
 ### 8.4d.2b Isolierter Fetch-API-Transportvertrag
 
-`tests/helpers/xtream-fetch-api-transport.js` adaptiert den bestehenden
+`js/xtream-fetch-api-transport.js` adaptiert den bestehenden
 `request(action, params, secret, callback)`-Vertrag auf den isolierten
 Fetch-Lifecycle. Erlaubt sind nur synthetische Hosts (`localhost`,
 Loopback oder `.invalid`), dieselbe konfigurierte Origin und eine feste
@@ -1190,8 +1190,11 @@ Auth/Katalog, On-Demand-Seriendetails, Refresh ohne Play/Retune, partielle
 Providerfehler, Origin-/Portgrenzen, Abbruch, Logout, Quellwechsel und
 verspätete Antworten ab; belegte Fetch-Slots bleiben bis zum terminalen
 Fetch-/Body-Ergebnis belegt. Es entstehen keine Playback-URLs. Das Modul ist
-nicht in `app.js`, HTML oder Release-Allowlist eingebunden und öffnet keine
-echte Providerverbindung.
+als Browsermodul und in der Release-Allowlist enthalten, wird aber nicht von
+`app.js` ausgewählt oder aktiviert und öffnet keine echte Providerverbindung.
+Der Lifecycle liegt ebenfalls als Browsermodul unter
+`js/xtream-fetch-lifecycle.js`; Node-Tests verwenden dieselben Module. Keine
+Test-Fixtures werden in das Release-Staging aufgenommen.
 
 Der Zeichenlimit-Check läuft nach `response.text()` und begrenzt daher nicht
 garantiert den Peak-RAM. Node-/Chrome-Hosttests belegen weder Fetch-

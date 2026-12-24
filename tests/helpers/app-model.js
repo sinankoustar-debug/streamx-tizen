@@ -88,7 +88,7 @@ function harness(options={}){
  nativeView.play=nativeView.pause=nativeView.load=()=>{throw Error('HTML5_FALLBACK_FORBIDDEN');};
  const originalEmit=nativeView.emit;nativeView.emit=(type,extra)=>type==='error'?native.error('PLAYER_ERROR_NOT_SUPPORTED_FORMAT'):originalEmit(type,extra);
  context.webapis=options.noAVPlay?undefined:{avplay:native.api};
- for(const name of ['startup-trace','performance-metrics','m3u-parser','catalog','idb-store','catalog-repository','list-data','series-browser','virtual-list','xtream-page-bridge','credential-session','xtream-source-adapter','xtream-play-resolver','xtream-transport-lifecycle','xtream-source-controller','xtream-live-test-view','catalog-browser','logo-loader','remote-controller','player-avplay','resume-store','playback-session','vod-controls','playback-ui'])vm.runInContext(fs.readFileSync('js/'+name+'.js','utf8'),context);
+ for(const name of ['startup-trace','performance-metrics','m3u-parser','catalog','idb-store','catalog-repository','list-data','series-browser','virtual-list','xtream-page-bridge','credential-session','xtream-source-adapter','xtream-play-resolver','xtream-transport-lifecycle','xtream-fetch-lifecycle','xtream-fetch-api-transport','xtream-source-controller','xtream-live-test-view','catalog-browser','logo-loader','remote-controller','player-avplay','resume-store','playback-session','vod-controls','playback-ui'])vm.runInContext(fs.readFileSync('js/'+name+'.js','utf8'),context);
  // Paired benchmarks may inject a published repository implementation in RAM.
  // Production/default tests still execute the actual browser module above.
  if(options.repositoryCreate)context.StreamXRepository.create=options.repositoryCreate;
