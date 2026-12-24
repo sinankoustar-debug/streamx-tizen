@@ -835,6 +835,39 @@ Mischung mit `state.xtream` sicher anbindbar sind. Für den aktuellen Auftrag
 bleiben `index.html`, `app.js`, `scripts/prepare-release.js` und die
 Legacy-Pfade daher unverändert.
 
+### 8.4a.4c Isolierter Live-Test-View
+
+`js/xtream-live-test-view.js` ist ein standardmäßig deaktivierter Hostvertrag,
+kein App-Einstieg. `create` erhält Bridge, Source-Snapshot, Dokument, separaten
+Listen-Container, Status- und Rückfallkontrolle sowie `StreamXVirtualList`
+explizit injiziert. Nur `enabled: true` erlaubt `enter()`. `selectGroup`,
+`next`, `previous`, `groupsNext` und `groupsPrevious` nutzen eigene
+Bridge-Anker; sie ändern weder App-State noch laufende Playback-Session.
+Zeilen verwenden den tatsächlichen recycelnden Renderer, sind auf 50 Titel
+begrenzt und sperren Aktivierung ausdrücklich. Vollständigkeit und Fehler
+werden ohne Provider-Fehlertext angezeigt. Bei leerem Fenster wird Fokus im
+eigenen Container geparkt; Back/Disable invalidieren laufende Antworten und
+stellen, sofern der View Fokus besitzt, eine noch nutzbare Ursprungskontrolle
+oder den injizierten Rückfall wieder her.
+
+Der Hosttest verwendet die echte PageBridge, den echten VirtualList-Renderer,
+das bestehende App-/DOM-/AVPlay-Modell und synthetische Source-Antworten.
+Er prüft 49/50/51, Gruppen- und Seitenwechsel, partielle Daten, Scope-Wechsel,
+späte/doppelte/fehlende Antworten, Fokus und laufende Legacy-Wiedergabe.
+Dies ist **keine** App-Integration: Gruppensteuerung und Back werden im
+Hosttest explizit über Methoden aufgerufen, nicht über die App-Fernbedienung.
+Auch fehlen produktive Lifecycle-/Transport-Anbindung, DOM-Sichtbarkeit und
+Focus-Ownership bei App-Modals sowie ein echter Geräte- und Browsertest.
+Die Source muss Scope-Änderungen in ihrem Snapshot veröffentlichen; ohne
+Callback bleibt die Ansicht beim Laden, bis sie verlassen wird. Fehler
+löschen keine zuvor angezeigten gültigen Daten.
+
+Nächster separat zu prüfender Schritt ist ein isolierter App-Seam für
+Gruppensteuerung, Back, Modal-/Fokusbesitz und explizite Abmeldung, bevor
+irgendein Produktionsschalter oder Script-/Allowlist-Eintrag folgt. Keine
+KeyManager-, Netzwerk-, Schema-, Manifest- oder Playback-Integration wurde
+hinzugefügt; F12 bleibt Release-/Migrationsblocker.
+
 ## 3. Gemeinsame Quellenabstraktion – Entwurf
 
 Ein `SourceAdapter` pro M3U/Xtream liefert normalisierte, begrenzte Seiten
