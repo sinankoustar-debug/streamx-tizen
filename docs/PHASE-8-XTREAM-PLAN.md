@@ -1033,6 +1033,48 @@ und AVPlay-Stub ersetzen keine Prüfung von Tastatur/IME, Fokus, Speicher,
 XHR oder AVPlay auf dem Tizen-4.0-Gerät. Keine echte Provider-, KeyManager-,
 Schema- oder Manifestintegration; F12 bleibt Release-/Migrationsblocker.
 
+### 8.4c.1a Isolierter Journal-/Fencing-Vertrag
+
+[`credential-journal-prototype.js`](../tests/helpers/credential-journal-prototype.js)
+ist ausschließlich ein Hostmodell, weder App- noch KeyManager-Adapter. Es
+erwartet eine explizit injizierte Capability mit allen fünf Zusicherungen:
+atomares dauerhaftes Journal-CAS, Markerintegrität, Dispatch-Fencing,
+nachweisbares terminales Seal und atomar gegen Änderungen geschützten Restore.
+Ein Boolescher Mocknachweis ist keine Gerätefähigkeit. Ohne jede einzelne
+Zusicherung sind Save, Delete und Restore gesperrt; RAM-only ist eine explizite
+separate Wahl. Ein fehlender oder fehlerhafter Marker wird nicht initialisiert.
+Der Marker enthält ausschließlich Version, monotone Generation, Vorgangsart
+und Zustand, keine Zugangsdaten. Save/Delete brauchen jeweils Zustimmung.
+
+Vor Dispatch wird der `pending`-Marker per CAS bestätigt. Nach Neustart oder
+unbestätigter Antwort bleibt er gesperrt, bis `seal` für genau diesen Vorgang
+ein terminales Ergebnis liefert und zugleich jede spätere Wirkung dieses
+Vorgangs dauerhaft ausschließt. Ein Fehler sperrt Restore und Save; ein
+erneutes Delete erfordert Zustimmung und eine neue Generation. Nur bestätigter
+Save beziehungsweise Delete wird final markiert. Veraltete Generationen und
+konkurrierende CAS-Aufrufe werden verworfen. Restore ist explizit und verlangt
+einen konsistenten `saved`-Marker und die atomare Bindung an den zugehörigen
+Credential-Bestand; das Journal allein beweist weder Inhalt noch Transportende.
+Bei ungewisser CAS-Bestätigung bleibt die aufrufende Operation gesperrt und
+der dauerhafte Zustand muss vor weiteren Schritten erneut geprüft werden.
+Die Hosttests teilen einen simuliert dauerhaften Speicher zwischen Instanzen
+und simulieren Abstürze und verspätete Abschlüsse unter den angenommenen
+Backendgarantien, nicht echte Prozess- oder TV-Persistenz. Initialisierung
+eines leeren Stores und allgemeine Markerreparatur sind nicht Teil des Vertrags.
+
+Vor einer separat freizugebenden nativen Integration sind mindestens
+nachzuweisen: authentische Capability-Prüfung statt bloßer Behauptung,
+durables atomares CAS mit Integritätsprüfung und monotoner, nicht zurückrollbarer Generation über
+Prozesse und Updates, exclusive Bindung aller Credential-Leser und -Schreiber
+an denselben Fence, dauerhaft höchstens ein Dispatch je Generation, terminales
+Abfrage-/Seal-Protokoll einschließlich eines
+nach Absturz nie wirksam gewordenen Dispatches, keine spätere Nebenwirkung nach
+Seal, atomare konsistente Restore-Lesung sowie dokumentierte Rechte,
+Signaturidentität, Speicher-/Quota- und Firmware-Lebenszyklen. Solange dies
+nicht belegt ist, kein automatisches Restore oder Persistenzversprechen.
+Keine echten Provideraufrufe, keine App-/Manifest-/Schemaänderung; F12 bleibt
+Release-/Migrationsblocker. JavaScript-Strings sind nicht sicher löschbar.
+
 ## 3. Gemeinsame Quellenabstraktion – Entwurf
 
 Ein `SourceAdapter` pro M3U/Xtream liefert normalisierte, begrenzte Seiten
