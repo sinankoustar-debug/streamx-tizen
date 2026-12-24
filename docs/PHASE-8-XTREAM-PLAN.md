@@ -31,9 +31,8 @@ davon abweichend nur Dokumentation. PR #85 bleibt Draft.
   nicht mehr vorhanden. Ein späterer M3U-Erstimport und ein App-Neustart
   erhielten laut Betreiber Quelle, Katalog und Einstellungen; dies beweist
   weder allgemeine Crashbeständigkeit noch Persistenz von Xtream.
-- **F14 – Abgrenzung offen:** Eine eigenständige Definition ist in den
-  Betreiberkommentaren nicht eindeutig. Als zugehöriger Speicherbefund
-  ohne neue Fehlerdefinition: TV meldete 52.750 von
+- **F14 – langsame/unvollständige Speicherabfrage:** Der Betreiber meldet
+  etwa 22 Sekunden und eine unvollständige logische Messung. TV meldete 52.750 von
   76.080 gelesenen Einträgen und 85.980.010 logische Bytes bei Zeitlimit.
   Eine lineare Hochrechnung von ungefähr 124 MB pro Generation ist nur eine
   grobe Extrapolation, keine Kapazitäts-, Belegungs- oder Erfolgsprognose.
@@ -174,6 +173,90 @@ beweisbar sicherer Fortschritt möglich ist: read-only bleiben, Diagnose und
 Recovery als blockiert melden; Löschung nur nach vorhandener expliziter
 Bestätigung und sicherem AVPlay-Stopp, niemals aktiven Bestand löschen.
 Kein Gerätetest und keine Recovery-Operation werden hier autorisiert.
+
+### 8.1 Host-Fault-Injection und Recovery-Entwurf
+
+Basis ist unveränderter Produktcode von `4cadf099`. Die neuen Fälle in
+[`storage-134.test.js`](../tests/storage-134.test.js) verwenden das bestehende
+isolierte IDB-Modell, keine native Datenbank. Die Injektion erfolgt an
+identifizierten Requests, nicht anhand einer tatsächlich verbrauchten
+Speicherquote:
+
+1. Nach 200/201 beziehungsweise 76.080/76.081 synthetischen Einträgen wird
+   nach `validating` die erste Lease-`put` in `validate-staged` mit
+   `QuotaExceededError` abgebrochen. Die erste Lease-`put` des separaten
+   `failed-stage-cleanup` wird ebenfalls abgewiesen. `prepare` wird nicht
+   erreicht. Der unveränderte aktive Zeiger samt URL und aktiver Metadaten,
+   Zeilenzahlen beider Generationen, Fingerabdruck sämtlicher aktiver
+   Datensätze, ursprünglicher Fehler, separater
+   Cleanupfehler, erfolgreiche Lease-Freigabe und unveränderte Blockgröße
+   250 werden geprüft.
+2. Spätere Maintenance scheitert gezielt an der `acquire`-Lease-`put`:
+   aktueller Bericht hat `cleanupIncomplete=false`, null Cleanupfehler und
+   null entfernte Datensätze, während `lastSync` weiterhin den vorherigen
+   Cleanupfehler und `cleanupIncomplete=true` ausweist. Anschließend wird
+   nur im Modell die Injektion aufgehoben; eine explizite Maintenance
+   entfernt den Kandidaten, nicht den aktiven Katalog oder dessen URL.
+3. Ein weiterer Test lässt nach dem Validierungsfehler erst das **erste**
+   Kandidaten-Delete an Quota scheitern: Transaktionsabort lässt beide
+   Generationen bestehen. Ein dritter hält den nativen Abort-Ereignisersatz
+   des Modells zurück; Sync, Cleanup und Reset werden bis zum Terminalereignis
+   und zur Reconciliation abgewiesen. Dies ist ein Test der Verweigerung,
+   kein durchgeführter Reset. Bestehende Tests prüfen zusätzlich fremde Lease,
+   ungewisse späte Commits und aktive/vorherige Schutzzeiger.
+
+Der große Test nutzt längere fiktive Titelmetadaten und reservierte
+`.invalid`-Domains; die Gruppen-/Längenverteilung ist synthetisch und
+nicht die reale TV-Playlist. Er läuft über den bestehenden CI-Aufruf der
+Storage-Suite. Modell-Transaktionsserialisierung und Request-Fehler sind kein
+Nachweis für native Quota, Browser-Scheduling, Prozessabsturz, Flashrecycling
+oder reales AVPlay. Die Tests beweisen nicht, welche native Operation auf
+dem Fernseher den Fehler verursachte.
+
+Hostlauf mit Node 24.22.1:
+`node --test tests/storage-134.test.js tests/repository.test.js tests/streamx-transfer.test.js`
+ergab **122/122 bestanden**, keine Fehler oder Skips. Der große Modellfall
+dauerte darin rund 29 Sekunden; dies ist keine Aussage zur TV-Laufzeit.
+
+**Fehlerzuordnung:** Das Siegel setzt Metadaten auf `validating`.
+Die anschließenden Validierungsabschnitte umfassen `catalogMeta`,
+`catalogEntries` und `appState` im `readwrite`-Modus, prüfen die aktuelle
+Lease und schreiben ihre verlängerte Gültigkeit vor dem jeweiligen Lesen.
+Das Label `validate-staged` bezeichnet die Phase, nicht zwingend ein
+bestimmtes `put` oder eine übergroße einzelne Transaktion. Fehlgeschlagene
+Cleanup-Capability prüft/verlängert die Lease, löst deren Kandidatenbezug und
+löscht danach in begrenzten Transaktionen mit Prüfung von aktiver und
+vorheriger Generation, Lease und unverändertem Metadatenmarker.
+`acquire` prüft fremde gültige Lease und schreibt einen neuen Token in
+`appState`. Auch Schreibvorgänge zur Lease oder Löschung können bei Quota
+scheitern. `QuotaExceededError` wird als `REPO_QUOTA`, andere native Fehler
+nicht pauschal als Quota gemeldet.
+
+**Diagnosegrenze:** `cleanupIncomplete` ist ein flüchtiger Wert des
+jeweiligen Operationsberichts, kein persistierter Pending-Marker. Sync und
+Maintenance initialisieren jeweils einen neuen Bericht; scheitert Maintenance
+schon bei `acquire`, fand keine Cleanup-Prüfung statt und `false` beweist
+keinen Erfolg. `lastSync` bewahrt in derselben Repository-Instanz den eigenen
+Sync- und Cleanupfehler; nach Prozessende ist dies kein dauerhafter Beleg.
+Der Hosttest reproduziert die beobachtete Anzeigekombination, nicht deren
+konkrete Ursache auf dem TV. Ein fehlerhafter Kandidat kann weiterhin im
+Store liegen; unbekannte Zeilen werden nicht automatisch klassifiziert.
+
+**Kleinster sicherer nächster Schritt zur separaten Review-Freigabe:** zuerst
+ein Diagnose-Design mit explizitem Zustand „unbekannt/nicht geprüft“ statt
+einer globalen `false`-Interpretation; ursprünglichen Sync-, Cleanup-,
+Release- und Maintenancefehler getrennt halten. Persistenz oder Schemaänderung
+sind damit nicht genehmigt. Für einen späteren Recovery-Entwurf zusätzlich
+prüfen, wie sich nach bestätigtem Terminalereignis und aktiver
+Reconciliation per rein lesender Bestandsaufnahme ein Kandidat eindeutig
+zuordnen lässt. Für die ältere Sicherung bleibt die vorhandene explizite
+Bestätigung Pflicht; die bestehende Cleanup-Capability für einen fehlgeschlagenen
+Kandidaten ist davon getrennt. Keine neuen Löschwege ohne Review und alle
+transaktionalen Schutzprüfungen. Wenn schon Lease-Akquise oder notwendiger
+Schreibvorgang unter Quota scheitert, **blockiert bleiben**; keine
+Fortschrittsgarantie, kein Lease-Bypass, kein Reset und kein Vorratsspeicher
+als unbelegte Lösung. Danach erst einen konkreten minimalen Produkt-Patch
+zur gesonderten Prüfung vorschlagen.
 
 ## 5. Vergleich und Messplan
 

@@ -3,6 +3,7 @@
 // (docs/STREAMX-1.3.4-ROOT-CAUSE-ANALYSIS.md) inverted to the fixed behavior.
 // Synthetic model evidence only: not native Tizen IndexedDB or crash simulation.
 const test=require('node:test'),assert=require('node:assert/strict');
+const {createHash}=require('node:crypto');
 const Repo=require('../js/catalog-repository.js'),Store=require('../js/idb-store.js');
 const Metrics=require('../js/performance-metrics.js');
 const {model}=require('./helpers/idb-model.js'),{harness,until}=require('./helpers/app-model.js');
@@ -14,6 +15,7 @@ const resetCall=r=>new Promise((resolve,reject)=>r.resetCatalog(e=>e?reject(e):r
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const generations=db=>new Set(db.inspect(NAME,'catalogEntries').map(e=>e.catalogId)).size;
 const lease=db=>db.inspect(NAME,'appState').find(v=>v.key==='syncLease')||null;
+const entryFingerprint=(rows,id)=>{const hash=createHash('sha256');for(const row of rows)if(row.catalogId===id)hash.update(JSON.stringify(row)+'\n');return hash.digest('hex');};
 async function seed(t,n=2000,extra={},db=model()){
  const r=Repo.create({indexedDB:db,keyRange:db.keyRange,...extra});
  t.after(()=>r.close());await call(r,'sync',{sourceUrl:url,text:make(n)});
@@ -65,6 +67,124 @@ test('R2 quota renewing the lease during active validation reports validate-acti
  await assert.rejects(call(r,'sync',{sourceUrl:url+'-new',text:make(1)}),{code:'REPO_QUOTA',subphase:'validate-active'});
  assert.equal(r.getStorageDiagnostics().failurePhase,'preflight');assert.equal(r.getStorageDiagnostics().failure.subphase,'validate-active');
  db.onRequest=null;assert.equal((await call(r,'getActive')).catalog.catalogId,old);
+});
+
+async function f12QuotaSequence(t,activeCount,stagedCount,playlist=make){
+ const db=model({bulk:true}),r=Repo.create({indexedDB:db,keyRange:db.keyRange});
+ t.after(()=>r.close());
+ await call(r,'sync',{sourceUrl:url,text:playlist(activeCount)});
+ const activeBefore=db.inspect(NAME,'appState').find(v=>v.key==='active');
+ const metaBefore=db.inspect(NAME,'catalogMeta').filter(v=>v.catalogId===activeBefore.catalogId);
+ const entriesBefore=entryFingerprint(db.inspect(NAME,'catalogEntries'),activeBefore.catalogId);
+ let validating=false,failedLeaseWrites=0,prepared=false;
+ db.onRequest=i=>{
+  if(validating&&i.store==='appState'&&i.method==='put'&&i.key==='syncLease'&&failedLeaseWrites<2){
+   failedLeaseWrites++;return 'QuotaExceededError';
+  }
+  return null;
+ };
+ await assert.rejects(call(r,'sync',{sourceUrl:url+'-new',text:playlist(stagedCount),
+  onProgress(p){if(p.phase==='validating')validating=true;},
+  prepare(_preview,done){prepared=true;done(null,{});}
+ }),{code:'REPO_QUOTA',nativeName:'QuotaExceededError',subphase:'validate-staged',store:'appState'});
+ assert.equal(failedLeaseWrites,2);assert.equal(prepared,false);
+ const first=r.getStorageDiagnostics();
+ assert.equal(first.failurePhase,'validating');assert.equal(first.failure.subphase,'validate-staged');
+ assert.equal(first.cleanupFailure.subphase,'failed-stage-cleanup');assert.equal(first.cleanupFailure.nativeName,'QuotaExceededError');
+ assert.equal(first.cleanupFailure.store,'appState');assert.equal(first.cleanupIncomplete,true);
+ assert.equal(first.leaseReleased,true);assert.equal(first.removedRecords,0);assert.equal(first.nextWriteBatch,250);
+ const entries=db.inspect(NAME,'catalogEntries');
+ assert.equal(entries.filter(v=>v.catalogId===activeBefore.catalogId).length,activeCount);
+ assert.equal(entryFingerprint(entries,activeBefore.catalogId),entriesBefore);
+ const candidate=entries.find(v=>v.catalogId!==activeBefore.catalogId).catalogId;
+ assert.equal(entries.filter(v=>v.catalogId===candidate).length,stagedCount);
+ assert.equal(db.inspect(NAME,'catalogMeta').find(v=>v.kind==='catalog'&&v.catalogId===candidate).status,'validating');
+ assert.deepEqual(db.inspect(NAME,'appState').find(v=>v.key==='active'),activeBefore);
+ assert.deepEqual(db.inspect(NAME,'catalogMeta').filter(v=>v.catalogId===activeBefore.catalogId),metaBefore);
+ let maintenanceWrites=0;
+ db.onRequest=i=>{
+  if(i.store==='appState'&&i.method==='put'&&i.key==='syncLease'){maintenanceWrites++;return 'QuotaExceededError';}
+  return null;
+ };
+ await assert.rejects(call(r,'cleanup'),{code:'REPO_QUOTA',nativeName:'QuotaExceededError',subphase:'acquire',store:'appState'});
+ assert.equal(maintenanceWrites,1);
+ const later=r.getStorageDiagnostics();
+ assert.equal(later.failurePhase,'maintenance');assert.equal(later.failure.subphase,'acquire');
+ assert.equal(later.cleanupIncomplete,false);assert.equal(later.cleanupFailure,null);assert.equal(later.removedRecords,0);
+ assert.equal(later.lastSync.failure.subphase,'validate-staged');
+ assert.equal(later.lastSync.cleanupFailure.subphase,'failed-stage-cleanup');assert.equal(later.lastSync.cleanupIncomplete,true);
+ assert.deepEqual(db.inspect(NAME,'appState').find(v=>v.key==='active'),activeBefore);
+ assert.equal(db.inspect(NAME,'catalogEntries').length,activeCount+stagedCount);
+ db.onRequest=null;
+ assert.equal((await call(r,'getActive')).catalog.catalogId,activeBefore.catalogId);
+ assert.equal((await call(r,'getConfiguration',{})).activeUrl,url);
+ await call(r,'cleanup');
+ const after=db.inspect(NAME,'catalogEntries');
+ assert.equal(after.length,activeCount);assert.equal(entryFingerprint(after,activeBefore.catalogId),entriesBefore);
+ assert.equal((await call(r,'getActive')).catalog.catalogId,activeBefore.catalogId);
+ assert.equal((await call(r,'getConfiguration',{})).activeUrl,url);
+}
+
+test('F12 staged validation, failed cleanup and later acquire keep their distinct reports and active pair',async t=>{
+ await f12QuotaSequence(t,200,201);
+});
+
+test('F12 quota on first cleanup delete keeps staged records and the active pair',async t=>{
+ const {db,r,old}=await seed(t,40);let validating=false,validationFailed=false,deletes=0;
+ db.onRequest=i=>{
+  if(validating&&!validationFailed&&i.store==='appState'&&i.method==='put'&&i.key==='syncLease'){
+   validationFailed=true;return 'QuotaExceededError';
+  }
+  if(validationFailed&&i.store==='catalogEntries'&&i.method==='delete'){deletes++;return 'QuotaExceededError';}
+  return null;
+ };
+ await assert.rejects(call(r,'sync',{sourceUrl:url+'-new',text:make(41),
+  onProgress(p){if(p.phase==='validating')validating=true;}
+ }),{code:'REPO_QUOTA',nativeName:'QuotaExceededError',subphase:'validate-staged'});
+ const d=r.getStorageDiagnostics();
+ assert.equal(deletes,1);assert.equal(d.cleanupFailure.subphase,'failed-stage-cleanup');
+ assert.equal(d.cleanupFailure.store,'catalogEntries');assert.equal(d.cleanupIncomplete,true);assert.equal(d.removedRecords,0);
+ assert.equal(db.inspect(NAME,'catalogEntries').length,81);
+ db.onRequest=null;
+ assert.equal((await call(r,'getActive')).catalog.catalogId,old);assert.equal((await call(r,'getConfiguration',{})).activeUrl,url);
+ await call(r,'cleanup');assert.equal(db.inspect(NAME,'catalogEntries').length,40);
+ assert.equal((await call(r,'getActive')).catalog.catalogId,old);
+});
+
+test('F12 uncertain validation abort fences mutations until native settlement and reconciliation',async t=>{
+ const db=model(),r=Repo.create({indexedDB:db,keyRange:db.keyRange,timeoutMs:30,terminalGraceMs:30});
+ t.after(()=>r.close());await call(r,'sync',{sourceUrl:url,text:make(20)});
+ let validating=false,failed=false;
+ const held=holdTerminal(db,names=>validating&&names.length===3);
+ r.close();
+ const fresh=Repo.create({indexedDB:db,keyRange:db.keyRange,timeoutMs:30,terminalGraceMs:30});
+ t.after(()=>fresh.close());
+ db.onRequest=i=>{
+  if(validating&&!failed&&i.store==='appState'&&i.method==='put'&&i.key==='syncLease'){
+   failed=true;return 'QuotaExceededError';
+  }
+  return null;
+ };
+ const error=await new Promise(resolve=>fresh.sync({sourceUrl:url+'-new',text:make(21),
+  onProgress(p){if(p.phase==='validating')validating=true;}
+ },resolve));
+ assert.equal(error.code,'REPO_QUOTA');assert.equal(error.subphase,'validate-staged');
+ assert.equal(error.outcome,'uncertain');assert(held.abort);
+ db.onRequest=null;
+ await assert.rejects(call(fresh,'cleanup'),{code:'REPO_STORAGE_UNCERTAIN'});
+ await assert.rejects(call(fresh,'sync',{sourceUrl:url,text:make(1)}),{code:'REPO_STORAGE_UNCERTAIN'});
+ await assert.rejects(resetCall(fresh),{code:'REPO_STORAGE_UNCERTAIN'});
+ assert.equal((await call(fresh,'getActive')).catalog.count,20);
+ held.deliver();
+ await until(()=>!fresh.getStorageDiagnostics().recoveryRequired);
+ await call(fresh,'cleanup');
+ assert.equal((await call(fresh,'getActive')).catalog.count,20);
+ assert.equal((await call(fresh,'getConfiguration',{})).activeUrl,url);
+});
+
+test('F12 76080+76081 synthetic generations under injected quota', {timeout:300000},async t=>{
+ const extended=n=>make(n).replace(/tvg-name="/g,'tvg-name="Fictional extended metadata with descriptive catalog title ');
+ await f12QuotaSequence(t,76080,76081,extended);
 });
 
 test('R3 preflight cleanup quota stops before download; no third generation; diagnostics accurate',async t=>{
