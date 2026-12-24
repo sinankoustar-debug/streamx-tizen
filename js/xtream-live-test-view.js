@@ -12,10 +12,12 @@
     var groupsRoot = options.groupsRoot, groupsPreviousButton = options.groupsPreviousButton;
     var groupsNextButton = options.groupsNextButton, previousButton = options.previousButton;
     var nextButton = options.nextButton, closeButton = options.closeButton;
-    var list = null, page = null, origin = null;
+    var list = null, page = null, origin = null, viewType = 'live', suspended = false, playFocus = null;
     var status = options.status;
     var controller = options.controller, operation = 0, refreshing = false, loggingOut = false, playRevision = 0, playFailure = 0;
     var refreshButton = options.refreshButton, cancelButton = options.cancelButton, logoutButton = options.logoutButton;
+    var liveButton = options.liveButton, moviesButton = options.moviesButton;
+    var formats = { mp4: true, mkv: true, avi: true, m3u8: true, ts: true, mov: true, webm: true };
 
     function message(text) { if (status) status.textContent = text; }
     function available(node) {
@@ -101,22 +103,23 @@
       message('Testansicht: Wiedergabe wird aufgelöst.');
       try {
         controller.resolvePlay({sourceId:expected.sourceId,epoch:expected.epoch,generation:expected.generation,
-          type:'live',stableId:row.stableId}, function (error, result) {
+          type:viewType,stableId:row.stableId}, function (error, result) {
           if (called) return;
           called = true;
           if (!active || token !== playRevision || doc.activeElement !== focused || !sameScope(expected, scope()) ||
               !page || page.status !== 'complete' || !page.scopeComplete ||
               !sameScope(expected, page) || page.rows.indexOf(row) < 0) return;
-          if (error || !result || result.type !== 'live' || result.stableId !== row.stableId ||
-              typeof result.url !== 'string') {
+          if (error || !result || result.type !== viewType || result.stableId !== row.stableId ||
+              typeof result.url !== 'string' || !Object.prototype.hasOwnProperty.call(formats, result.format)) {
             message('Testansicht: Wiedergabe nicht verfügbar.');
             return;
           }
           try {
             var failure = playFailure;
+            playFocus = row.stableId;
             if (options.play(row, result) === false) { message('Testansicht: Wiedergabe nicht verfügbar.'); return; }
             if (failure === playFailure) message('Testansicht: Wiedergabe angefordert.');
-            if (inView(doc.activeElement) || doc.activeElement === options.video) button.focus();
+            if (!suspended && (inView(doc.activeElement) || doc.activeElement === options.video)) button.focus();
           } catch (ignore) { message('Testansicht: Wiedergabe nicht verfügbar.'); }
         });
       } catch (ignore) {
@@ -126,7 +129,7 @@
     function load(request, focus) {
       playRevision += 1;
       var token = ++revision, expected = scope(), focused = doc.activeElement, called = false;
-      request.type = 'live';
+      request.type = viewType;
       request.current = function () { return active && token === revision && sameScope(expected, scope()); };
       message('Testansicht: lädt.');
       try {
@@ -139,7 +142,7 @@
             message('Testansicht: Quelle geändert; erneut öffnen.');
             return;
           }
-          if (error || !value || !sameScope(expected, value) || value.type !== 'live' ||
+          if (error || !value || !sameScope(expected, value) || value.type !== viewType ||
               !Array.isArray(value.rows) || value.rows.length > 50 ||
               !Array.isArray(value.groups) || value.groups.length > 50 ||
               (value.status !== 'complete' && value.status !== 'partial')) {
@@ -156,7 +159,7 @@
           list.setWindow(value.rows);
           message(value.status === 'partial' || !value.scopeComplete ?
             'Testansicht: unvollständige Daten; Wiedergabe gesperrt.' :
-            controller && options.play ? 'Testansicht: OK startet Testwiedergabe.' :
+            controller && options.play ? 'Testansicht: OK startet synthetische Wiedergabe.' :
             'Testansicht: Wiedergabe gesperrt.');
           if (!value.rows.length && owned) root.focus();
           else if (focus && doc.activeElement === focused) list.focus(0);
@@ -170,6 +173,7 @@
           !source || typeof source.snapshot !== 'function' || !doc || !root ||
           !options.virtualList || typeof options.virtualList.create !== 'function') return false;
       active = true;
+      suspended = false;
       origin = doc.activeElement;
       root.classList.remove('hidden');
       initList();
@@ -205,7 +209,7 @@
       revision += 1;
       message('Testansicht: aktualisiert.');
       try {
-        controller.refresh('live', function (error, result) {
+        controller.refresh(viewType, function (error, result) {
           if (called) return;
           called = true;
           if (!active || token !== operation) return;
@@ -264,6 +268,7 @@
     function exit() {
       if (!active) return false;
       active = false;
+      suspended = false;
       revision += 1;
       playRevision += 1;
       operation += 1;
@@ -317,8 +322,48 @@
       message('Testansicht: Quelle geändert; erneut öffnen.');
       return false;
     }
+    function selectType(type) {
+      if (!active || suspended || ['live', 'movies'].indexOf(type) < 0 || type === viewType) return false;
+      viewType = type;
+      playRevision += 1;
+      page = null;
+      list.setWindow([]);
+      renderGroups([]);
+      if (previousButton) previousButton.disabled = true;
+      if (nextButton) nextButton.disabled = true;
+      if (groupsPreviousButton) groupsPreviousButton.disabled = true;
+      if (groupsNextButton) groupsNextButton.disabled = true;
+      message('Testansicht: lädt.');
+      if (liveButton) {
+        liveButton.classList.toggle('active', type === 'live');
+        liveButton.setAttribute('aria-pressed', type === 'live' ? 'true' : 'false');
+      }
+      if (moviesButton) {
+        moviesButton.classList.toggle('active', type === 'movies');
+        moviesButton.setAttribute('aria-pressed', type === 'movies' ? 'true' : 'false');
+      }
+      if (options.heading) options.heading.textContent = type === 'movies' ? 'Xtream Filme – Hosttest' : 'Xtream Live – Hosttest';
+      if (groupsRoot) groupsRoot.setAttribute('aria-label', type === 'movies' ? 'Synthetische Filmkategorien' : 'Synthetische Gruppen');
+      if (listRoot) listRoot.setAttribute('aria-label', type === 'movies' ? 'Synthetische Filme' : 'Synthetische Sender');
+      load({}, false);
+      return true;
+    }
+    function suspendForPlayback() {
+      if (!active || suspended || viewType !== 'movies') return false;
+      suspended = true;
+      root.classList.add('hidden');
+      return true;
+    }
+    function resumeAfterPlayback() {
+      if (!active || !suspended) return false;
+      suspended = false;
+      root.classList.remove('hidden');
+      if (!currentPage()) { root.focus(); return true; }
+      if (!playFocus || !list.focusKey(playFocus)) root.focus();
+      return true;
+    }
     function navigate(key) {
-      if (!active) return false;
+      if (!active || suspended) return false;
       if (key === 'Back') return exit();
       var focused = doc.activeElement;
       var groups = groupsRoot ? groupsRoot.querySelectorAll('button') : [];
@@ -332,6 +377,13 @@
       if (focused === closeButton) {
         if (key === 'ArrowDown' && controller && refreshButton) refreshButton.focus();
         else if (key === 'ArrowDown' && groups.length) groups[0].focus();
+        return true;
+      }
+      if (focused === liveButton || focused === moviesButton) {
+        if (key === 'ArrowLeft' && focused === moviesButton) liveButton.focus();
+        else if (key === 'ArrowRight' && focused === liveButton) moviesButton.focus();
+        else if (key === 'ArrowDown' && groupsRoot && groupsRoot.querySelectorAll('button').length) groupsRoot.querySelector('button').focus();
+        else if (key === 'ArrowUp' && closeButton) closeButton.focus();
         return true;
       }
       if (controller && (focused === refreshButton || focused === cancelButton || focused === logoutButton)) {
@@ -411,6 +463,8 @@
     if (groupsPreviousButton) groupsPreviousButton.addEventListener('click', groupsPrevious);
     if (groupsNextButton) groupsNextButton.addEventListener('click', groupsNext);
     if (closeButton) closeButton.addEventListener('click', exit);
+    if (liveButton) liveButton.addEventListener('click', function () { selectType('live'); });
+    if (moviesButton) moviesButton.addEventListener('click', function () { selectType('movies'); });
     if (controller && refreshButton && cancelButton && logoutButton) {
       refreshButton.parentNode.classList.remove('hidden');
       refreshButton.addEventListener('click', refresh);
@@ -420,7 +474,9 @@
     return {
       enter: enter, back: exit, disable: function () { enabled = false; return exit(); },
       playError: function () { playFailure += 1; if (active) message('Testansicht: Wiedergabe nicht verfügbar.'); },
-      selectGroup: selectGroup, next: next, previous: previous, navigate: navigate,
+      selectGroup: selectGroup, selectType: selectType, suspendForPlayback: suspendForPlayback,
+      resumeAfterPlayback: resumeAfterPlayback, visible: function () { return active && !suspended; },
+      next: next, previous: previous, navigate: navigate,
       groupsNext: groupsNext, groupsPrevious: groupsPrevious,
       active: function () { return active; },
       snapshot: function () { return currentPage() ? page : null; }

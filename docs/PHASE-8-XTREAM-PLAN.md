@@ -962,6 +962,30 @@ gelöscht werden. Legacy-Overlay-Senderlisten und Zapping sind für den
 Testbestand nicht angebunden. Keine echte Provider-, KeyManager-, Schema-
 oder Manifestintegration. F12 und echte TV-/AVPlay-Prüfung bleiben offen.
 
+### 8.4b.1 Synthetische Film-/VOD-Testwiedergabe
+
+Der default-off Xtream-Hosttest kann neben Live auch VOD-Kategorien und
+begrenzt gepufferte Titelseiten im selben isolierten View anzeigen. Ein
+expliziter Filmstart verlangt den generationstreuen Lookup und den
+PlayResolver; nur freigegebene Containerformate werden an die bestehende
+Playback-Session übergeben. Die bestehende VOD-Steuerung bleibt zuständig für
+Fortschritt und FF/RW. Während Filmwiedergabe wird der Testview ausgeblendet,
+damit die Steuerung erreichbar bleibt; Back zeigt den Filmview mit Fokus auf
+dem zuletzt aktivierten Titel wieder. Refresh tauscht nur den Katalogbereich
+aus und stimmt Wiedergabe nicht neu ab. Stale Source-/Generationsantworten
+bleiben gesperrt.
+
+Der Host-Chrome-Test verwendet synthetische Xtream-XHR-Antworten und einen
+AVPlay-Stub, einschließlich 51 Kategorien, 53 Filme, Format-Normalisierung,
+explizitem Play, 15-Sekunden-Vorwärtssuche, Refresh und Rückkehr per Back.
+Keine echte Anbieter-, KeyManager-, Schema- oder Manifestintegration.
+Episoden/Serien bleiben separat. Die temporäre URL mit Credentials existiert
+zur Wiedergabe im RAM; JavaScript-Strings können nicht sicher gelöscht werden.
+CodeQL-Testdetektor prüft synthetische Credential-Pfade mit geparstem URL-
+Hostname statt Host-Teilstrings; Testmeldungen prüfen weiterhin die
+Zugangsdaten selbst. Tizen-/AVPlay-Verhalten bleibt unbewiesen; F12 bleibt
+Freigabeblocker.
+
 ## 3. Gemeinsame Quellenabstraktion – Entwurf
 
 Ein `SourceAdapter` pro M3U/Xtream liefert normalisierte, begrenzte Seiten

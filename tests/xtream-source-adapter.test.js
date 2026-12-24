@@ -7,7 +7,7 @@ const Repo=require('../js/catalog-repository.js'),{model}=require('./helpers/idb
 const make=require('../scripts/generate-synthetic-playlist.js').makePlaylist;
 const fixture=()=>({host:'https://synthetic-provider.invalid',user:'fictional-user',pass:'fictional-pass-sentinel'});
 const categories=(type)=>[{category_id:type+'-cat',category_name:type+' category'}];
-const titles=(type,id,name)=>[{stream_id:id,name:name,category_id:type+'-cat'}];
+const titles=(type,id,name)=>[{stream_id:id,name:name,category_id:type+'-cat',container_extension:type==='movies'?'MKV':undefined}];
 function credentials(){
  const session=Session.create();let error;
  session.write(fixture(),true,e=>{error=e;});assert.equal(error,null);
@@ -58,6 +58,7 @@ test('complete Xtream source pages are bounded and IDs are source/type scoped',a
  assert.equal(page.items[0].group,'live category');
  assert.equal(page.items[0].groupId,'host-A:live:category:live-cat');
  assert.equal(page.items[0].url,undefined);assert.equal(page.items[0].logo,undefined);
+ assert.equal((await call(adapter,'listTitles','movies',{})).items[0].format,'mkv');
  const categoriesPage=await call(adapter,'listCategories','movies',{});
  assert.equal(categoriesPage.items[0].id,'host-A:movies:category:movies-cat');
  assert.equal(JSON.stringify(page).includes('fictional-pass-sentinel'),false);

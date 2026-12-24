@@ -246,7 +246,7 @@
           group: group,
           groupId: sourceId + ':' + type + ':category:' + groupProviderId,
           providerId: providerId,
-          format: type === 'movies' ? safeString(field(item, 'container_extension'), 16) : undefined
+          format: type === 'movies' ? (safeString(field(item, 'container_extension'), 16) || '').toLowerCase() : undefined
         });
         if (type === 'series') refs.push({ id: id, providerId: providerId });
       });

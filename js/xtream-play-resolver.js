@@ -119,7 +119,7 @@
             finish(op, 'XTREAM_PLAY_SESSION_UNAVAILABLE'); return;
           }
           if (!current(op)) { finish(op, 'XTREAM_PLAY_STALE'); return; }
-          finish(op, null, { stableId: op.stableId, type: op.type, url: url });
+          finish(op, null, { stableId: op.stableId, type: op.type, format: format, url: url });
           } catch (ignore) { finish(op, 'XTREAM_PLAY_LOOKUP_FAILED'); }
         });
       } catch (ignore) { finish(op, 'XTREAM_PLAY_LOOKUP_FAILED'); }

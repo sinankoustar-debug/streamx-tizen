@@ -8,14 +8,16 @@ function fixture(count,groups=2){
  const s={sourceId:'synthetic',epoch:1,generation:1,status:'complete',ready:true,delayed:false,pending:[]};
  s.groups=Array.from({length:groups},(_,i)=>({id:'synthetic:live:category:'+i,type:'live',name:'Group '+i}));
  s.titles=Array.from({length:count},(_,i)=>({id:'synthetic:live:'+i,sourceId:'synthetic',type:'live',name:'Title '+i,groupId:s.groups[0].id}));
+ s.movieGroups=Array.from({length:groups},(_,i)=>({id:'synthetic:movies:category:'+i,type:'movies',name:'Movie Group '+i}));
+ s.movies=Array.from({length:count},(_,i)=>({id:'synthetic:movies:'+i,sourceId:'synthetic',type:'movies',name:'Movie '+i,groupId:s.movieGroups[0].id}));
  s.snapshot=()=>({sourceId:s.sourceId,epoch:s.epoch,generation:s.generation,status:s.status,ready:s.ready});
  function respond(items,opts,cb){
   const page={...s.snapshot(),complete:s.status==='complete',items:items.slice(opts.offset,opts.offset+opts.limit),
    offset:opts.offset,limit:opts.limit,total:items.length,hasMore:opts.offset+opts.limit<items.length};
   if(s.delayed)s.pending.push(()=>cb(page));else cb(page);
  }
- s.listCategories=(type,opts,cb)=>respond(s.groups,opts,cb);
- s.listTitles=(type,opts,cb)=>respond(s.titles,opts,cb);
+ s.listCategories=(type,opts,cb)=>respond(type==='movies'?s.movieGroups:s.groups,opts,cb);
+ s.listTitles=(type,opts,cb)=>respond(type==='movies'?s.movies:s.titles,opts,cb);
  return s;
 }
 async function setup(t,source,enabled=true){
@@ -300,6 +302,52 @@ test('partial Live scope never invokes the play resolver',async t=>{
  h.el('search-btn').focus();view.enter();
  const row=rows(root)[0];row.focus();row.click();
  assert.equal(resolves,0);assert.equal(plays,0);assert.match(status.textContent,/gesperrt/);
+});
+
+test('movies use bounded bridge pages, explicit VOD lookup and validated format with isolated focus return',async t=>{
+ const source=fixture(51,51),{h,root,status,bridge}=await setup(t,source);
+ const liveButton=h.document.createElement('button'),moviesButton=h.document.createElement('button');
+ const heading=h.document.createElement('h2'),calls=[],played=[];
+ const controller={
+  connect(cb){cb({status:'complete'});},cancel(){},
+  resolvePlay(ref,cb){calls.push(ref);cb(null,{type:ref.type,stableId:ref.stableId,format:'mkv',url:'https://synthetic.invalid/movie/fictional'});},
+  refresh(type,cb){calls.push({refresh:type});cb(null,{status:'complete'});}
+ };
+ const view=View.create({enabled:true,bridge,source,controller,document:h.document,root,status,heading,
+  liveButton,moviesButton,virtualList:h.context.StreamXVirtualList,play(row,result){played.push({row,result});view.suspendForPlayback();}});
+ h.el('search-btn').focus();view.enter();
+ assert.equal(view.snapshot().type,'live');
+ assert.equal(view.selectType('movies'),true);
+ assert.equal(view.snapshot().type,'movies');assert.equal(view.snapshot().rows.length,50);
+ assert.equal(view.snapshot().groups.length,50);assert.equal(heading.textContent,'Xtream Filme – Hosttest');
+ assert.equal(moviesButton.getAttribute('aria-pressed'),'true');
+ assert.equal(view.next(),true);assert.equal(view.snapshot().rows.length,1);
+ assert.equal(h.document.activeElement.streamxRecord.name,'Movie 50');
+ view.previous();const row=rows(root)[0];
+ assert.equal(row.streamxRecord.type,'movies');assert.equal(view.snapshot().rows.indexOf(row.streamxRecord),0);
+ assert(row.listeners.some(listener=>listener.type==='click'));
+ row.focus();assert.equal(h.document.activeElement,row);row.listeners.find(listener=>listener.type==='click').fn({target:row});
+ assert.equal(calls.length,1,status.textContent+' / '+JSON.stringify(view.snapshot()));
+ assert.equal(calls[0].type,'movies');assert.equal(played[0].row.type,'movies');assert.equal(played[0].result.format,'mkv');
+ assert.equal(view.visible(),false);assert.equal(root.classList.contains('hidden'),true);
+ assert.equal(view.resumeAfterPlayback(),true);assert.equal(view.visible(),true);assert.equal(h.document.activeElement.streamxRecord.stableId,'synthetic:movies:0');
+ const successfulPlays=played.length;
+ controller.resolvePlay=(ref,cb)=>cb(null,{type:ref.type,stableId:ref.stableId,format:'exe',url:'https://synthetic.invalid/movie/fictional'});
+ const invalidRow=rows(root)[0];invalidRow.focus();
+ invalidRow.listeners.find(listener=>listener.type==='click').fn({target:invalidRow});
+ assert.equal(played.length,successfulPlays);assert.match(status.textContent,/Wiedergabe nicht verfügbar/);
+});
+
+test('host credential leak probe parses complete URL origin and credential path components',async t=>{
+ const h=harness({beforeStart(context){
+  vm.runInContext(fs.readFileSync('scripts/xtream-live-controller-fixture.js','utf8'),context);
+ }});
+ t.after(()=>h.close());await h.settle();
+ const probe=h.context.__xtreamFixture.probe;
+ assert.equal(probe('https://example.invalid.evil/movie/no-secrets/1.mkv'),false);
+ assert.equal(probe('https://example.invalid.evil/movie/fixture_user_84f/fixture_pass_84f/1.mkv'),true);
+ assert.equal(probe('http://example.invalid/movie/fixture_user_84f/fixture_pass_84f/1.mkv'),true);
+ assert.equal(probe('{"pass":"fixture_pass_84f"}'),true);
 });
 
 test('duplicate logout waits for the first result and remains fenced across Back and re-entry',async t=>{

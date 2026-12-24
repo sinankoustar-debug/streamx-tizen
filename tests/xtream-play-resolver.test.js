@@ -43,10 +43,13 @@ test('bridge live and movie references resolve only on explicit play; episode us
  const livePlay=play(f,liveRef);f.reply(f.pending.shift(),'12');
  const one=await livePlay;
  assert.equal(one.error,null);assert.equal(one.result.type,'live');
+ assert.equal(one.result.format,'ts');
  assert.equal(one.result.url,'https://synthetic.invalid/base/live/synthetic%20user/fictional%20value/12.ts');
  const movieRef=Object.assign(f.ref('movies','34'),{stableId:movies.rows[0].stableId});
  const moviePlay=play(f,movieRef);f.reply(f.pending.shift(),'34','mkv');
- assert.equal((await moviePlay).result.url,'https://synthetic.invalid/base/movie/synthetic%20user/fictional%20value/34.mkv');
+ const movieResult=await moviePlay;
+ assert.equal(movieResult.result.url,'https://synthetic.invalid/base/movie/synthetic%20user/fictional%20value/34.mkv');
+ assert.equal(movieResult.result.format,'mkv');
  const episodeRef=Object.assign(f.ref('episode','78'),{stableId:series.items[0].id});
  const episodePlay=play(f,episodeRef);f.reply(f.pending.shift(),'78','mp4');
  assert.equal((await episodePlay).result.url,'https://synthetic.invalid/base/series/synthetic%20user/fictional%20value/78.mp4');
