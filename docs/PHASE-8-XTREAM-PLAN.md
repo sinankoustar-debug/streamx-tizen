@@ -546,6 +546,55 @@ Fehlermeldungen mit synthetischen Daten testen. Keine KeyManager-Integration
 oder Neustartgarantie. F12 bleibt Release-/Migrationsblocker; Geräteprüfung,
 Merge und Release sind nicht freigegeben.
 
+### 8.4a App-Anbindung: Schnittstellenblocker
+
+Auf `e8f707b` ist eine sichere, reversible Anbindung allein durch einen
+standardmäßig deaktivierten Schalter nicht ausreichend. Deshalb wird **kein**
+App-Pfad umgeschaltet oder eingebunden; das bestehende Xtream-/M3U-Verhalten
+bleibt unverändert. Zwei unabhängige Codeprüfungen und der bestehende
+synthetische App-/Adaptertestpfad zeigen folgende konkrete Lücken:
+
+- **Gruppen und Seiten:** [`renderMemory`](../app.js#L546-L569) bildet
+  `sessionIndex` aus `state.entries` und fragt gruppen- und ankergebunden
+  ab. Der Adapter bietet dagegen
+  [`listCategories`/`listTitles`](../js/xtream-source-adapter.js#L336-L353)
+  als separate flache Offset-Seiten; `listTitles` nimmt keine Gruppen-ID an.
+  Eine einzelne Adapterseite in `state.entries` würde andere Gruppen und
+  Treffer fälschlich ausblenden und Fokus-/Navigationsanker verfälschen.
+- **Wiedergabe:** Adapter-Titel und Episoden enthalten absichtlich keine
+  Medien-URL oder vollständige Auflösungsmetadaten
+  ([Titel](../js/xtream-source-adapter.js#L203-L213),
+  [Episoden](../js/xtream-source-adapter.js#L500-L518)). Der bestehende
+  [Xtream-Pfad](../app.js#L1032-L1051) baut Live-/Film-URLs und
+  [Episoden-URLs](../app.js#L1067-L1078); AVPlay verlangt eine gültige
+  [`entry.url`](../js/player-avplay.js#L22). Ein sicherer, nur bei
+  ausdrücklichem Play auflösender Vertrag fehlt. Reines UI-Paging würde
+  auswählbare, aber nicht abspielbare Einträge erzeugen.
+- **Lifecycle und fehlende Antworten:** Das App-Loading nutzt eigene
+  [Generationen](../app.js#L37-L38) und den bestehenden
+  [Xtream-Pfad](../app.js#L1032-L1051); der Adapter hat getrennte
+  Epoch-/Abbruchzustände. Sein
+  [Transportvertrag](../js/xtream-source-adapter.js#L128-L150) garantiert
+  weder Timeout noch bestätigten Abbruch; ausbleibende Callbacks können Slots
+  dauerhaft belegen. Eine Host-UI muss `loading`/`partial`/`error`/`stale`
+  und Abbruch eindeutig darstellen, ohne alte Antworten, laufende AVPlay-
+  Wiedergabe oder Fokus bei Quellwechsel/Logout zu überschreiben.
+- **Auslieferung und Isolation:** Adapter und Credential-Vertrag sind derzeit
+  weder im [App-Modulablauf](../index.html#L153-L182) noch in der
+  [WGT-Allowlist](../scripts/prepare-release.js#L6-L7). Eine spätere
+  Integration muss ihre kontrollierte Einbindung und einen expliziten
+  Testschalter sowie Fehler ohne stillen Legacy-Fallback prüfen; es gibt
+  weiterhin keine echte KeyManager-API, Persistenz oder M3U-Migration.
+
+Kleinster nächster Schritt nach gesondertem Review: einen isolierten,
+testbaren UI-Quellvertrag für gruppenbezogene begrenzte Seiten samt
+generationstreuen Fokusankern und expliziter Vollständigkeit entwerfen;
+danach getrennt Play-Auflösung und Transport-Abbruch/Timeout definieren.
+Erst wenn diese Verträge samt synthetischen Hosttests für Quellwechsel,
+Logout, ausbleibende/späte Antworten, Fehler, Fokus und laufende Wiedergabe
+vorliegen, ist die beantragte standardmäßig deaktivierte App-Anbindung
+risikoarm bewertbar. Kein TV, Merge oder Release; F12 bleibt Blocker.
+
 ## 3. Gemeinsame Quellenabstraktion – Entwurf
 
 Ein `SourceAdapter` pro M3U/Xtream liefert normalisierte, begrenzte Seiten
