@@ -25,7 +25,8 @@ function fixture(){
  const lookup={get(ref,cb){pending.push({ref,cb});}};
  const resolver=Resolver.create({source,credentials,lookup});
  const ref=(type,id)=>({sourceId:'synthetic',epoch:source.snapshot().epoch,generation:source.snapshot().generation,
-  type,stableId:type==='episode'?'synthetic:episode:56:1:'+id:'synthetic:'+type+':'+id});
+  type,stableId:type==='episode'?'synthetic:episode:56:1:'+id:'synthetic:'+type+':'+id,
+  seriesId:type==='episode'?'synthetic:series:56':undefined});
  const reply=(op,id,format,extra)=>op.cb(null,Object.assign({},op.ref,{providerId:id,format},extra));
  return {source,credentials,lookup,resolver,pending,ref,reply};
 }
@@ -202,4 +203,38 @@ test('missing lookup and overlong encoded playback URL fail without exposing ses
  const result=await answer;
  assert.deepEqual(result.error,{code:'XTREAM_PLAY_SESSION_UNAVAILABLE'});
  assert.equal(result.result,undefined);
+});
+
+test('adapter-owned generation data authoritatively resolves title and episode metadata',async()=>{
+ const values={
+  '':{user_info:{auth:1}},get_live_categories:[{category_id:'1',category_name:'Live'}],
+  get_live_streams:[{stream_id:'12',name:'Live',category_id:'1'}],
+  get_vod_categories:[{category_id:'2',category_name:'Movies'}],
+  get_vod_streams:[{stream_id:'34',name:'Movie',category_id:'2',container_extension:'mkv'}],
+  get_series_categories:[{category_id:'3',category_name:'Series'}],
+  get_series:[{series_id:'56',name:'Series',category_id:'3'}],
+  get_series_info:{episodes:{'1':[{id:'78',title:'Episode',container_extension:'mp4'}]}}
+ };
+ const credentials=Session.create();credentials.write({host:'https://synthetic.invalid',user:'fixture',pass:'fictional'},true,()=>{});
+ const source=Source.create({credentials,sourceId:'synthetic',
+  transport:{request(action,params,secret,cb){cb(null,values[action]);}}});
+ source.connect(()=>{});
+ const resolver=Resolver.create({source,credentials,lookup:{get:source.lookupPlay}});
+ const snap=source.snapshot();
+ for(const ref of [
+  {sourceId:'synthetic',epoch:snap.epoch,generation:snap.generation,type:'live',stableId:'synthetic:live:12'},
+  {sourceId:'synthetic',epoch:snap.epoch,generation:snap.generation,type:'movies',stableId:'synthetic:movies:34'}
+ ]){
+  const answer=await new Promise(resolve=>resolver.resolvePlay(ref,(error,result)=>resolve({error,result})));
+  assert.equal(answer.error,null);assert(answer.result.url.endsWith(ref.type==='live'?'/12.ts':'/34.mkv'));
+ }
+ const episodes=await new Promise(resolve=>source.listEpisodes('synthetic:series:56',resolve));
+ const episode=episodes.items[0];
+ const answer=await new Promise(resolve=>resolver.resolvePlay({sourceId:'synthetic',epoch:snap.epoch,
+  generation:snap.generation,type:'episode',stableId:episode.id,seriesId:episode.seriesId},
+  (error,result)=>resolve({error,result})));
+ assert.equal(answer.error,null);assert(answer.result.url.endsWith('/78.mp4'));
+ assert.deepEqual(await new Promise(resolve=>resolver.resolvePlay({sourceId:'synthetic',epoch:snap.epoch,
+  generation:snap.generation,type:'episode',stableId:episode.id,seriesId:'synthetic:series:wrong'},
+  error=>resolve(error))),{code:'XTREAM_PLAY_LOOKUP_FAILED'});
 });

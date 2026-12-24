@@ -44,7 +44,9 @@
           ['live', 'movies', 'episode'].indexOf(ref.type) < 0 ||
           typeof ref.stableId !== 'string' || ref.stableId.length > 1024) return false;
       var prefix = ref.sourceId + ':' + ref.type + ':';
-      return ref.stableId.indexOf(prefix) === 0 && ref.stableId.length > prefix.length;
+      if (ref.stableId.indexOf(prefix) !== 0 || ref.stableId.length <= prefix.length) return false;
+      return ref.type !== 'episode' ||
+        typeof ref.seriesId === 'string' && ref.seriesId.indexOf(ref.sourceId + ':series:') === 0;
     }
     function validHost(host) {
       if (typeof host !== 'string' || host.length > 4096) return null;
@@ -71,12 +73,12 @@
         notify(callback, { code: 'XTREAM_PLAY_LOOKUP_UNAVAILABLE' }); return;
       }
       var op = { callback: callback, sourceId: ref.sourceId, epoch: ref.epoch, generation: ref.generation,
-        type: ref.type, stableId: ref.stableId, revision: version };
+        type: ref.type, stableId: ref.stableId, seriesId: ref.seriesId, revision: version };
       pending = op;
       var called = false;
       try {
         lookup.get({ sourceId: op.sourceId, epoch: op.epoch, generation: op.generation,
-          type: op.type, stableId: op.stableId }, function (error, info) {
+          type: op.type, stableId: op.stableId, seriesId: op.seriesId }, function (error, info) {
           if (called || pending !== op) return;
           called = true;
           try {
@@ -84,6 +86,9 @@
           if (error || !info || info.sourceId !== op.sourceId || info.epoch !== op.epoch ||
               info.generation !== op.generation || info.type !== op.type || info.stableId !== op.stableId) {
             finish(op, 'XTREAM_PLAY_LOOKUP_FAILED'); return;
+          }
+          if (op.type === 'episode' && info.seriesId !== op.seriesId) {
+            finish(op, 'XTREAM_PLAY_ID_INVALID'); return;
           }
           if (typeof info.providerId !== 'string' || !/^[A-Za-z0-9_-]{1,256}$/.test(info.providerId)) {
             finish(op, 'XTREAM_PLAY_ID_INVALID'); return;

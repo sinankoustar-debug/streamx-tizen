@@ -29,7 +29,7 @@
     var titles = { live: [], movies: [], series: [] };
     var categories = { live: [], movies: [], series: [] };
     var typeComplete = { live: false, movies: false, series: false };
-    var seriesRefs = [], operations = [];
+    var seriesRefs = [], episodeRecords = Object.create(null), episodeRecordBytes = 0, operations = [];
 
     function validSourceId(value) {
       return typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value);
@@ -79,8 +79,26 @@
       removeOperation(op);
       call(op.callback, result);
     }
+    function cancelRequests(op) {
+      if (!op || !op.requests) return;
+      op.requests.slice().forEach(function (request) {
+        if (request.settled || !request.handle || typeof request.handle.cancel !== 'function') return;
+        try { request.handle.cancel(); } catch (ignore) {}
+      });
+    }
+    function invalidateOtherOperations(except) {
+      var stale = operations.filter(function (op) { return op !== except && op.active; });
+      stale.forEach(function (op) {
+        op.active = false;
+        removeOperation(op);
+      });
+      stale.forEach(cancelRequests);
+      stale.forEach(function (op) {
+        call(op.callback, response(op, 'stale', { errorCode: 'XTREAM_STALE' }));
+      });
+    }
     function begin(callback) {
-      var op = { epoch: epoch, sourceId: sourceId, active: true, callback: callback };
+      var op = { epoch: epoch, sourceId: sourceId, active: true, callback: callback, requests: [] };
       operations.push(op);
       return op;
     }
@@ -100,12 +118,14 @@
           titles = { live: [], movies: [], series: [] };
           categories = { live: [], movies: [], series: [] };
           seriesRefs = [];
+          episodeRecords = Object.create(null);
+          episodeRecordBytes = 0;
         }
         var stale = operations.slice();
         operations = [];
+        stale.forEach(function (op) { op.active = false; });
+        stale.forEach(cancelRequests);
         stale.forEach(function (op) {
-          if (!op.active) return;
-          op.active = false;
           call(op.callback, response(op, nextStatus, {
             errorCode: nextStatus === 'cancelled' ? 'XTREAM_CANCELLED' : 'XTREAM_STALE'
           }));
@@ -130,10 +150,16 @@
     function request(op, action, params, secret, callback) {
       var called = false;
       var started = false;
+      var pendingRequest = { handle: null, settled: false };
+      if (!op.requests) op.requests = [];
+      op.requests.push(pendingRequest);
       function done(error, data) {
         if (called) return;
         called = true;
+        pendingRequest.settled = true;
         if (started) inFlight -= 1;
+        var index = op.requests.indexOf(pendingRequest);
+        if (index >= 0) op.requests.splice(index, 1);
         if (!op.active || op.epoch !== epoch) return;
         callback(error ? 'XTREAM_PROVIDER_ERROR' : null, data);
       }
@@ -146,7 +172,11 @@
         }
         started = true;
         inFlight += 1;
-        transport.request(action, params || {}, secret, done);
+        pendingRequest.handle = transport.request(action, params || {}, secret, done) || null;
+        if ((!op.active || op.epoch !== epoch) && !pendingRequest.settled &&
+            pendingRequest.handle && typeof pendingRequest.handle.cancel === 'function') {
+          try { pendingRequest.handle.cancel(); } catch (ignore) {}
+        }
       } catch (ignore) { done(true); }
     }
     function addCategory(list, lookup, type, id, name, partial) {
@@ -213,7 +243,9 @@
           type: type,
           name: name,
           group: group,
-          groupId: sourceId + ':' + type + ':category:' + groupProviderId
+          groupId: sourceId + ':' + type + ':category:' + groupProviderId,
+          providerId: providerId,
+          format: type === 'movies' ? safeString(field(item, 'container_extension'), 16) : undefined
         });
         if (type === 'series') refs.push({ id: id, providerId: providerId });
       });
@@ -378,6 +410,7 @@
         if (refreshOperation !== op || !op.active) return;
         refreshOperation = null;
         finish(op, response(op, 'error', { errorCode: code, scope: type }));
+        cancelRequests(op);
       }
       pair.forEach(function (action) {
         if (!op.active) return;
@@ -399,10 +432,13 @@
               fail('XTREAM_LIMIT_EXCEEDED'); return;
             }
             if (candidate.partial) { fail('XTREAM_RESPONSE_PARTIAL'); return; }
+            invalidateOtherOperations(op);
             categories[type] = candidate.categories;
             titles[type] = candidate.titles;
             scopeBytes[type] = candidate.bytes;
             if (type === 'series') seriesRefs = candidate.refs;
+            episodeRecords = Object.create(null);
+            episodeRecordBytes = 0;
             typeComplete[type] = true;
             complete = TYPES.every(function (kind) { return typeComplete[kind]; });
             status = complete ? 'complete' : 'partial';
@@ -418,6 +454,7 @@
       if (!op) return false;
       refreshOperation = null;
       finish(op, response(op, 'cancelled', { errorCode: 'XTREAM_CANCELLED' }));
+      cancelRequests(op);
       return true;
     }
     function search(query, pageOptions, callback) {
@@ -496,11 +533,12 @@
           finish(op, response(op, 'error', { errorCode: 'XTREAM_RESPONSE_INVALID' }));
           return;
         }
-        var episodes = [], partial = false;
+        var episodes = [], records = Object.create(null), partial = false, limited = false, recordBytes = 0;
         Object.keys(episodesObject).forEach(function (season) {
           var list = field(episodesObject, season);
           if (!Array.isArray(list)) { partial = true; return; }
           list.forEach(function (episode) {
+            if (episodes.length >= maxRecords) { partial = true; limited = true; return; }
             if (!objectValue(episode)) { partial = true; return; }
             var id = safeString(field(episode, 'id'), 256);
             if (id === null) { partial = true; return; }
@@ -514,23 +552,97 @@
               partial = true;
               return;
             }
+            var episodeStableId = sourceId + ':episode:' + safeSeriesId + ':' + safeSeason + ':' + safeEpisodeId;
+            if (Object.prototype.hasOwnProperty.call(records, '$' + episodeStableId)) {
+              partial = true;
+              return;
+            }
+            var cost = 256 + 2 * (episodeStableId.length + id.length + name.length + season.length);
+            if (recordBytes + cost > maxLogicalBytes) {
+              partial = true;
+              limited = true;
+              return;
+            }
+            records['$' + episodeStableId] = {
+              stableId: episodeStableId,
+              providerId: id,
+              format: safeString(field(episode, 'container_extension'), 16),
+              seriesId: ref.id,
+              season: season
+            };
             episodes.push({
-              id: sourceId + ':episode:' + safeSeriesId + ':' + safeSeason + ':' + safeEpisodeId,
+              id: episodeStableId,
               sourceId: sourceId,
               type: 'episode',
               seriesId: ref.id,
               name: name,
               group: 'Staffel ' + season
             });
+            recordBytes += cost;
           });
         });
+        var recordCount = Object.keys(episodeRecords).length;
+        if (!partial && (recordCount + Object.keys(records).length > maxRecords ||
+            episodeRecordBytes + recordBytes > maxLogicalBytes)) {
+          partial = true;
+          limited = true;
+        }
+        if (!partial && op.active && episodeGeneration === generation) {
+          Object.keys(records).forEach(function (key) { episodeRecords[key] = records[key]; });
+          episodeRecordBytes += recordBytes;
+        }
         finish(op, response(op, partial ? 'partial' : 'complete', {
           items: episodes,
           total: episodes.length,
           complete: !partial,
-          errorCode: partial ? 'XTREAM_RESPONSE_PARTIAL' : undefined
+          errorCode: partial ? (limited ? 'XTREAM_LIMIT_EXCEEDED' : 'XTREAM_RESPONSE_PARTIAL') : undefined
         }));
       });
+    }
+    function lookupPlay(ref, callback) {
+      var state = snapshot(), record = null, result;
+      function complete(error, value) {
+        if (typeof callback !== 'function') return;
+        try { callback(error, value); } catch (ignore) {}
+      }
+      if (!ref || !state.ready || state.status === 'error' ||
+          ref.sourceId !== sourceId || ref.epoch !== epoch || ref.generation !== generation ||
+          typeof ref.stableId !== 'string') {
+        complete({ code: 'XTREAM_PLAY_STALE' });
+        return;
+      }
+      if (ref.type === 'live' || ref.type === 'movies') {
+        if (!typeComplete[ref.type]) {
+          complete({ code: 'XTREAM_PLAY_INCOMPLETE' });
+          return;
+        }
+        titles[ref.type].some(function (item) {
+          if (item.id === ref.stableId) { record = item; return true; }
+          return false;
+        });
+        if (!record || !/^[A-Za-z0-9_-]{1,256}$/.test(record.providerId)) {
+          complete({ code: 'XTREAM_PLAY_NOT_FOUND' });
+          return;
+        }
+        result = { providerId: record.providerId, format: ref.type === 'live' ? 'ts' : record.format };
+      } else if (ref.type === 'episode') {
+        record = episodeRecords['$' + ref.stableId] || null;
+        if (!record || ref.seriesId !== record.seriesId ||
+            !/^[A-Za-z0-9_-]{1,256}$/.test(record.providerId)) {
+          complete({ code: 'XTREAM_PLAY_NOT_FOUND' });
+          return;
+        }
+        result = { providerId: record.providerId, format: record.format, seriesId: record.seriesId };
+      } else {
+        complete({ code: 'XTREAM_PLAY_NOT_FOUND' });
+        return;
+      }
+      result.sourceId = sourceId;
+      result.epoch = epoch;
+      result.generation = generation;
+      result.type = ref.type;
+      result.stableId = ref.stableId;
+      complete(null, result);
     }
     function setSource(nextSourceId) {
       if (!validSourceId(nextSourceId) || logoutInProgress || sourceChangeInProgress || invalidationDepth) return false;
@@ -595,7 +707,8 @@
       setSource: setSource,
       cancel: cancel,
       logout: logout,
-      snapshot: snapshot
+      snapshot: snapshot,
+      lookupPlay: lookupPlay
     };
   }
   return { create: create };

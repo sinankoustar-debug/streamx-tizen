@@ -732,6 +732,46 @@ Episoden/Formaten bleiben ebenso offen wie echte Plattform- und TV-Tests.
 Keine Änderungen an App, Schema oder Manifest; F12 blockiert Migration und
 Release weiterhin.
 
+### 8.4a.4a Host-Controller und App-Integrationsgrenze
+
+[`js/xtream-source-controller.js`](../js/xtream-source-controller.js)
+komponiert Adapter-, Bridge-, Resolver-, Lifecycle- und RAM-Credential-
+Verträge über injizierte Abhängigkeiten. Er bietet Connect, begrenzte
+Bridge-Seiten, gezielten Refresh, Serienfolgen, explizite Play-Auflösung,
+Quellwechsel, Cancel und Logout. Der Adapter hält zurückgegebene
+Transport-Handles pro Operation; Invalidierung fence't zuerst Ergebnisse,
+fordert dann Abort an und meldet die logische Operation stale/cancelled.
+Physische Slots bleiben bis zum Transport-Terminalereignis belegt. Ein
+erfolgreicher Scope-Refresh invalidiert konkurrierende Folgen-Lookups vor dem
+Generationstausch und verwirft deren Metadaten.
+
+Der Play-Lookup sucht Live/VOD-Titel ausschließlich im vollständigen
+generationgebundenen Adapterbestand. Episoden sind nur nach erfolgreichem
+on-demand `listEpisodes`-Ergebnis aus derselben Series-ID und Generation
+auflösbar; Provider-ID und Format stammen aus diesem validierten Bestand,
+nicht aus einem UI-Aufrufer. Fehlende, mehrdeutige oder falsche Parent-
+Zuordnung schlägt geschlossen fehl. Die Playback-Session wird von bloßer
+Navigation und Refresh nicht ausgewählt oder gestoppt; der Hosttest selektiert
+erst das ausdrücklich zurückgegebene Play-Ergebnis. Bestehende
+76.080-Titel-Bridge-/Suchregression bleibt separat und unverändert.
+
+**Keine App-/WGT-Anbindung in diesem Schritt:** `index.html` lädt die
+Xtream-Prototypen derzeit nicht; die Release-Allowlist enthält sie ebenfalls
+nicht. Ein deaktivierter Branch alleine wäre nicht reversibel, wenn seine
+Script-Dateien in das Paket aufgenommen und die Allowlist dafür geöffnet
+würden. Zusätzlich ist der App-Renderer an Katalog-, Such-, Serien-,
+Focus-/Restore- und Playback-State gebunden; Bridge-Snapshots passen nicht
+direkt in `applySnapshot`, und Legacy-Xtream stellt bereits URL-haltige
+Einträge für `renderMemory`/`play` bereit. Ein UI-Schalter würde daher noch
+keine sichere Adapter-Ansicht oder Play-Auflösung beweisen. Kleinster nächster
+Integrationsschritt ist ein separater Review-Entwurf für einen
+standardmäßig abgeschalteten App-seitigen Renderer-Adapter, zunächst nur
+synthetische Kategorien/Titel/Seiten und Remote-Fokus, ohne Play- oder
+Quellwechsel; erst nach Review kann eine gezielte Script-Allowlist-Änderung
+erwogen werden. Dieser Schritt enthält keinen solchen Schalter und ändert
+weder `index.html` noch `app.js`, Paket-Allowlist, M3U- oder Legacy-Xtream-
+Pfad.
+
 ## 3. Gemeinsame Quellenabstraktion – Entwurf
 
 Ein `SourceAdapter` pro M3U/Xtream liefert normalisierte, begrenzte Seiten
