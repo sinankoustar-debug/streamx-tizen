@@ -31,6 +31,113 @@ async function setup(t,source,enabled=true){
 }
 function rows(root){return root.children.filter(node=>node.tagName==='BUTTON'&&!node.disabled);}
 
+for(const count of [49,50,51,76080])test('global title search is bounded across groups and Back restores its category: '+count,async t=>{
+ const source=fixture(count);
+ source.titles.forEach((item,i)=>{item.groupId=source.groups[i%2].id;});
+ const h=harness({beforeStart(context){
+  context.__STREAMX_LIVE_TEST_SWITCH__={enabled:true,source,
+   bridge:context.StreamXXtreamPageBridge.create(source,{pageSize:50,groupPageSize:50})};
+ }});
+ t.after(()=>h.close());await h.settle();
+ if(!h.el('settings').classList.contains('hidden')){h.key(10009);h.up(10009);}
+ h.el('xtream-live-test-open').focus();h.el('xtream-live-test-open').click();
+ const view=h.context.__testAPI.xtreamLiveTest,input=h.el('xtream-live-test-query');
+ const before=h.native.calls.slice();input.value='Title';h.el('xtream-live-test-search').focus();h.el('xtream-live-test-search').click();
+ assert.equal(view.snapshot().total,count);assert.equal(view.snapshot().rows.length,Math.min(count,50));
+ assert.equal(new Set(view.snapshot().rows.slice(0,2).map(row=>row.groupId)).size,2);
+ if(count>50){assert(view.next());assert.equal(view.snapshot().rows.length,Math.min(count-50,50));assert(view.previous());}
+ h.key(10009);h.up(10009);
+ assert.equal(view.snapshot(),null);assert.equal(h.document.activeElement,h.el('xtream-live-test-live'));
+ assert.equal(input.value,'Title');assert.equal(view.active(),true);assert.deepEqual(h.native.calls,before);
+ h.el('xtream-live-test-live').click();assert.equal(view.snapshot().total,count);
+ h.key(10009);h.up(10009);h.key(10009);h.up(10009);
+ assert.equal(view.active(),false);
+});
+
+test('search reports empty, partial and stale without exposing old results',async t=>{
+ const source=fixture(2);
+ const h=harness({beforeStart(context){
+  context.__STREAMX_LIVE_TEST_SWITCH__={enabled:true,source,
+   bridge:context.StreamXXtreamPageBridge.create(source,{pageSize:50})};
+ }});
+ t.after(()=>h.close());await h.settle();
+ if(!h.el('settings').classList.contains('hidden')){h.key(10009);h.up(10009);}
+ h.el('xtream-live-test-open').click();
+ const view=h.context.__testAPI.xtreamLiveTest,input=h.el('xtream-live-test-query'),status=h.el('xtream-live-test-status');
+ input.value='missing';h.el('xtream-live-test-search').click();
+ assert.equal(view.snapshot().rows.length,0);assert.match(status.textContent,/keine Titel/);
+ input.focus();input.value='Title';input.emit('input');
+ assert.equal(h.document.activeElement,input);assert.equal(view.snapshot(),null);
+ source.status='partial';source.generation++;
+ h.el('xtream-live-test-search').click();assert.match(status.textContent,/unvollständige Daten/);
+ assert.equal(view.snapshot().scopeComplete,false);
+ source.epoch++;assert.equal(view.snapshot(),null);assert.match(status.textContent,/Quelle geändert/);
+});
+
+test('controller search keeps playback on refresh and restores series search after on-demand details',async t=>{
+ const h=harness({beforeStart(context){
+  vm.runInContext(fs.readFileSync('scripts/xtream-live-controller-fixture.js','utf8'),context);
+ }});
+ t.after(()=>h.close());await h.settle();
+ if(!h.el('settings').classList.contains('hidden')){h.key(10009);h.up(10009);}
+ const view=h.context.__testAPI.xtreamLiveTest,fixture=h.context.__xtreamFixture;
+ h.el('xtream-live-test-open').click();
+ await until(()=>view.snapshot()&&view.snapshot().rows.length===50,3000);
+ const input=h.el('xtream-live-test-query'),list=h.el('xtream-live-test-items');
+ input.value='Synthetic';h.el('xtream-live-test-search').focus();h.el('xtream-live-test-search').click();
+ let row=rows(list)[0];row.focus();row.click();
+ assert.equal(h.context.__testAPI.player.entry().stableId,'host-test:live:0');
+ const opens=h.native.calls.filter(call=>call==='open').length;
+ fixture.update();h.el('xtream-live-test-refresh').click();
+ await until(()=>view.snapshot()&&view.snapshot().generation>1,3000);
+ assert.equal(view.snapshot().total,0);
+ assert.equal(h.native.calls.filter(call=>call==='open').length,opens);
+ input.focus();input.value='Synthetic';input.emit('input');
+ h.el('xtream-live-test-series').click();
+ assert.equal(view.snapshot().total,53);assert.equal(view.snapshot().rows[0].type,'series');
+ const requests=fixture.count();row=rows(list)[0];row.focus();row.click();
+ await until(()=>view.snapshot()&&view.snapshot().rows[0].type==='episode',3000);
+ assert.equal(fixture.count(),requests+1);
+ assert(!h.el('xtream-live-test-group-navigation').classList.contains('hidden'));
+ row=rows(list)[0];row.focus();row.click();
+ assert.equal(h.context.__testAPI.player.entry().stableId,'host-test:episode:0:1:0');
+ assert(view.resumeAfterPlayback());
+ const episodeOpens=h.native.calls.filter(call=>call==='open').length;
+ assert(view.back());assert.equal(h.document.activeElement.streamxRecord.type,'series');
+ assert(h.el('xtream-live-test-group-navigation').classList.contains('hidden'));
+ assert(view.back());assert.equal(h.document.activeElement,h.el('xtream-live-test-series'));
+ assert.equal(input.value,'Synthetic');assert.equal(h.native.calls.filter(call=>call==='open').length,episodeOpens);
+ h.el('xtream-live-test-movies').click();assert.equal(view.snapshot().total,53);
+ row=rows(list)[0];row.focus();row.click();
+ assert.equal(h.context.__testAPI.player.entry().stableId,'host-test:movies:0');
+ assert.equal(fixture.leaked(),false);
+});
+
+test('pending searches cannot repaint after cancel, source change or logout',async t=>{
+ const h=harness({beforeStart(context){
+  vm.runInContext(fs.readFileSync('scripts/xtream-live-controller-fixture.js','utf8'),context);
+ }});
+ t.after(()=>h.close());await h.settle();
+ if(!h.el('settings').classList.contains('hidden')){h.key(10009);h.up(10009);}
+ const view=h.context.__testAPI.xtreamLiveTest,controller=h.context.__testAPI.xtreamController;
+ const open=h.el('xtream-live-test-open'),input=h.el('xtream-live-test-query'),button=h.el('xtream-live-test-search');
+ async function enter(){open.focus();open.click();await until(()=>view.snapshot()&&view.snapshot().rows.length===50,3000);}
+ await enter();
+ const load=controller.load,delayed=[];
+ controller.load=(request,callback)=>load(request,(error,result)=>delayed.push(()=>callback(error,result)));
+ input.value='Synthetic';button.click();
+ assert.match(h.el('xtream-live-test-status').textContent,/lädt/);assert.equal(view.snapshot(),null);
+ h.el('xtream-live-test-cancel').click();delayed.shift()();assert.equal(view.snapshot(),null);
+ view.back();controller.load=load;await enter();
+ controller.load=(request,callback)=>load(request,(error,result)=>delayed.push(()=>callback(error,result)));
+ button.click();controller.setSource('other');delayed.shift()();
+ assert.equal(view.snapshot(),null);assert.match(h.el('xtream-live-test-status').textContent,/Quelle geändert/);
+ view.back();controller.setSource('host-test');controller.load=load;await enter();
+ controller.load=(request,callback)=>load(request,(error,result)=>delayed.push(()=>callback(error,result)));
+ button.click();h.el('xtream-live-test-logout').click();delayed.shift()();
+ assert.equal(view.snapshot(),null);assert.match(h.el('xtream-live-test-status').textContent,/abgemeldet/);
+});
+
 test('default-off leaves legacy UI untouched; enabled entry, play block and Back preserve playback',async t=>{
  const source=fixture(2),{h,root,status,view}=await setup(t,source,false);
  h.state.local=false;h.state.view='live';h.state.entries=[{stableId:'legacy',type:'live',name:'Legacy',group:'G',url:'https://streamx-test.invalid/live.ts'}];

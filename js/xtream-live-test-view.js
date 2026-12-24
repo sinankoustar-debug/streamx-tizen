@@ -18,6 +18,9 @@
     var controller = options.controller, operation = 0, refreshing = false, loggingOut = false, playRevision = 0, playFailure = 0;
     var refreshButton = options.refreshButton, cancelButton = options.cancelButton, logoutButton = options.logoutButton;
     var liveButton = options.liveButton, moviesButton = options.moviesButton, seriesButton = options.seriesButton;
+    var searchInput = options.searchInput, searchButton = options.searchButton;
+    var groupNavigation = options.groupNavigation, pagesRoot = options.pagesRoot;
+    var searchMode = false, searchResults = false, searchQuery = '', editValue = '';
     var formats = { mp4: true, mkv: true, avi: true, m3u8: true, ts: true, mov: true, webm: true };
 
     function message(text) { if (status) status.textContent = text; }
@@ -42,6 +45,40 @@
         a.epoch === b.epoch && a.generation === b.generation;
     }
     function inView(node) { return !!node && root.contains(node); }
+    function searchVisibility() {
+      if (groupNavigation) groupNavigation.classList.toggle('hidden', searchMode && !hierarchy);
+      if (listRoot !== root) listRoot.classList.toggle('hidden', searchMode && !searchResults);
+      if (pagesRoot) pagesRoot.classList.toggle('hidden', searchMode && !searchResults);
+    }
+    function categoryButton() {
+      return viewType === 'series' ? seriesButton : viewType === 'movies' ? moviesButton : liveButton;
+    }
+    function searchCategories(focus) {
+      searchMode = true;
+      searchResults = false;
+      revision += 1;
+      playRevision += 1;
+      var focused = doc.activeElement;
+      clearPage();
+      searchVisibility();
+      message('Testansicht: Suchkategorie wählen (nur Titel, keine Episoden).');
+      if (focus && categoryButton()) categoryButton().focus();
+      else if (focused === searchInput) searchInput.focus();
+    }
+    function startSearch() {
+      if (!active || suspended || !searchInput || refreshing) return false;
+      var query = searchInput.value.trim();
+      if (!query) { message('Testansicht: Suchtext eingeben.'); searchInput.focus(); return false; }
+      searchQuery = query;
+      searchMode = true;
+      searchResults = true;
+      hierarchy = null;
+      page = null;
+      list.setWindow([]);
+      searchVisibility();
+      load({}, true);
+      return true;
+    }
     function clearPage() {
       var owned = inView(doc.activeElement);
       hierarchy = null;
@@ -49,6 +86,7 @@
       page = null;
       list.setWindow([]);
       renderGroups([]);
+      searchVisibility();
       if (owned) root.focus();
     }
     function renderGroups(groups) {
@@ -145,10 +183,15 @@
       list.setWindow(value.rows);
       message(value.status === 'partial' || !value.scopeComplete ?
         'Testansicht: unvollständige Daten; Wiedergabe gesperrt.' :
+        searchResults && !hierarchy && !value.rows.length ? 'Testansicht: keine Titel gefunden.' :
+        searchResults && !hierarchy ? 'Testansicht: Titelsuche vollständig; keine Episoden-Vollsuche.' :
         viewType === 'series' && !hierarchy ? 'Testansicht: OK öffnet Staffeln.' :
         controller && options.play ? 'Testansicht: OK startet synthetische Wiedergabe.' :
         'Testansicht: Wiedergabe gesperrt.');
-      if (!value.rows.length && owned) root.focus();
+      if (!value.rows.length && owned) {
+        if (searchMode && !hierarchy && categoryButton()) categoryButton().focus();
+        else root.focus();
+      }
       else if (focus && doc.activeElement === focused) list.focus(0);
     }
     function load(request, focus) {
@@ -156,6 +199,10 @@
       playRevision += 1;
       var token = ++revision, expected = scope(), focused = doc.activeElement, called = false;
       request.type = viewType;
+      if (searchMode && searchResults) {
+        request.search = searchQuery;
+        request.searchAll = true;
+      }
       request.current = function () { return active && token === revision && sameScope(expected, scope()); };
       message('Testansicht: lädt.');
       try {
@@ -166,6 +213,11 @@
           if (!sameScope(expected, scope())) {
             clearPage();
             message('Testansicht: Quelle geändert; erneut öffnen.');
+            return;
+          }
+          if (error && error.code === 'XTREAM_STALE') {
+            clearPage();
+            message('Testansicht: Suche oder Quelle veraltet.');
             return;
           }
           if (error || !value || !sameScope(expected, value) || value.type !== viewType ||
@@ -228,6 +280,7 @@
           });
           if (!valid) { message('Testansicht: unvollständige Seriendaten; Wiedergabe gesperrt.'); return; }
           hierarchy = { parent: parent, seriesId: row.stableId, groups: groups, scope: expected };
+          searchVisibility();
           showHierarchy(0, 0, 0, doc.activeElement === focused);
         });
       } catch (ignore) {
@@ -263,11 +316,16 @@
       if (hierarchy) {
         var old = hierarchy;
         hierarchy = null;
+        searchVisibility();
         revision += 1;
         playRevision += 1;
         if (!sameScope(old.scope, scope())) { clearPage(); message('Testansicht: Quelle geändert; erneut öffnen.'); return true; }
         showPage(old.parent, false, doc.activeElement);
         if (!list.focusKey(old.seriesId)) root.focus();
+        return true;
+      }
+      if (searchMode && searchResults && listRoot.contains(doc.activeElement)) {
+        searchCategories(true);
         return true;
       }
       return exit();
@@ -278,6 +336,9 @@
           !options.virtualList || typeof options.virtualList.create !== 'function') return false;
       active = true;
       suspended = false;
+      searchMode = false;
+      searchResults = false;
+      searchVisibility();
       origin = doc.activeElement;
       root.classList.remove('hidden');
       initList();
@@ -324,6 +385,7 @@
             return;
           }
           hierarchy = null;
+          searchVisibility();
           load(parent ? { groupId: parent.groupId, groupAfter: parent.groupAfter, after: parent.after } : {}, false);
         });
       } catch (ignore) {
@@ -375,6 +437,9 @@
       if (!active) return false;
       active = false;
       suspended = false;
+      searchMode = false;
+      searchResults = false;
+      searchVisibility();
       hierarchy = null;
       detailsPending = false;
       revision += 1;
@@ -398,7 +463,7 @@
       return true;
     }
     function group(id) {
-      if (!currentPage() || !page.groups.some(function (item) { return item.id === id; })) return false;
+      if (searchMode && !hierarchy || !currentPage() || !page.groups.some(function (item) { return item.id === id; })) return false;
       if (hierarchy) {
         var index = -1;
         hierarchy.groups.some(function (item, i) { if (item.id === id) { index = i; return true; } return false; });
@@ -423,12 +488,14 @@
       return true;
     }
     function groupsNext() {
+      if (searchMode && !hierarchy) return false;
       if (!currentPage() || page.groupsDone) return false;
       if (hierarchy) { showHierarchy(hierarchy.groupIndex, hierarchy.groupStart + 50, hierarchy.rowStart, false); return true; }
       load({ groupId: page.groupId, groupAfter: page.nextGroupAfter, after: page.after }, false);
       return true;
     }
     function groupsPrevious() {
+      if (searchMode && !hierarchy) return false;
       if (!currentPage() || page.groupsPreviousDone) return false;
       if (hierarchy) { showHierarchy(hierarchy.groupIndex, Math.max(0, hierarchy.groupStart - 50), hierarchy.rowStart, false); return true; }
       load({ groupId: page.groupId, groupsBackward: true, groupsBefore: page.groupAfter + 1, after: page.after }, false);
@@ -443,8 +510,12 @@
       return false;
     }
     function selectType(type) {
-      if (!active || suspended || ['live', 'movies', 'series'].indexOf(type) < 0 || type === viewType) return false;
+      if (!active || suspended || ['live', 'movies', 'series'].indexOf(type) < 0 || type === viewType && !searchMode) return false;
       if (refreshing) { message('Testansicht: Aktualisierung läuft.'); return false; }
+      if (searchMode) {
+        searchQuery = searchInput ? searchInput.value.trim() : '';
+        if (!searchQuery) { message('Testansicht: Suchtext eingeben.'); if (searchInput) searchInput.focus(); return false; }
+      }
       viewType = type;
       hierarchy = null;
       detailsPending = false;
@@ -472,7 +543,11 @@
       if (options.heading) options.heading.textContent = type === 'series' ? 'Xtream Serien – Hosttest' : type === 'movies' ? 'Xtream Filme – Hosttest' : 'Xtream Live – Hosttest';
       if (groupsRoot) groupsRoot.setAttribute('aria-label', type === 'series' ? 'Synthetische Serienkategorien' : type === 'movies' ? 'Synthetische Filmkategorien' : 'Synthetische Gruppen');
       if (listRoot) listRoot.setAttribute('aria-label', type === 'series' ? 'Synthetische Serien' : type === 'movies' ? 'Synthetische Filme' : 'Synthetische Sender');
-      load({}, false);
+      if (searchMode) {
+        searchResults = true;
+        searchVisibility();
+        load({}, true);
+      } else load({}, false);
       return true;
     }
     function suspendForPlayback() {
@@ -503,6 +578,7 @@
       }
       if (focused === closeButton) {
         if (key === 'ArrowLeft' && seriesButton) { seriesButton.focus(); return true; }
+        if (key === 'ArrowRight' && searchInput) { searchInput.focus(); return true; }
         if (key === 'ArrowDown' && controller && refreshButton) refreshButton.focus();
         else if (key === 'ArrowDown' && groups.length) groups[0].focus();
         return true;
@@ -513,8 +589,19 @@
         else if (key === 'ArrowRight' && focused === liveButton) moviesButton.focus();
         else if (key === 'ArrowRight' && focused === moviesButton && seriesButton) seriesButton.focus();
         else if (key === 'ArrowRight' && focused === seriesButton && closeButton) closeButton.focus();
+        else if (key === 'ArrowDown' && searchMode && searchResults && page && page.rows.length) list.focus(0);
+        else if (key === 'ArrowDown' && searchMode && searchInput) searchInput.focus();
         else if (key === 'ArrowDown' && groupsRoot && groupsRoot.querySelectorAll('button').length) groupsRoot.querySelector('button').focus();
         else if (key === 'ArrowUp' && closeButton) closeButton.focus();
+        return true;
+      }
+      if (focused === searchInput || focused === searchButton) {
+        if (key === 'ArrowUp' && categoryButton()) categoryButton().focus();
+        else if (key === 'ArrowDown' && focused === searchInput && searchButton) searchButton.focus();
+        else if (key === 'ArrowDown' && searchMode && searchResults && page && page.rows.length) list.focus(0);
+        else if (key === 'ArrowDown' && groups.length && !searchMode) groups[0].focus();
+        else if (key === 'ArrowRight' && focused === searchInput && searchButton) searchButton.focus();
+        else if (key === 'ArrowLeft' && focused === searchButton && searchInput) searchInput.focus();
         return true;
       }
       if (controller && (focused === refreshButton || focused === cancelButton || focused === logoutButton)) {
@@ -543,6 +630,10 @@
         return true;
       }
       if (listRoot.contains(focused)) {
+        if (searchMode && !hierarchy && (key === 'ArrowLeft' || key === 'ArrowUp' && !list.stats().index)) {
+          if (categoryButton()) categoryButton().focus();
+          return true;
+        }
         if (key === 'ArrowUp') {
           if (!list.move(-1) && groups.length) groups[groups.length - 1].focus();
           return true;
@@ -597,6 +688,18 @@
     if (liveButton) liveButton.addEventListener('click', function () { selectType('live'); });
     if (moviesButton) moviesButton.addEventListener('click', function () { selectType('movies'); });
     if (seriesButton) seriesButton.addEventListener('click', function () { selectType('series'); });
+    if (searchButton && searchInput) {
+      searchButton.addEventListener('click', startSearch);
+      searchInput.addEventListener('focus', function () { editValue = searchInput.value; });
+      searchInput.addEventListener('input', function () {
+        if (active && searchMode && searchResults) searchCategories(false);
+      });
+      searchInput.streamxFinish = function (submit) {
+        if (!submit) searchInput.value = editValue;
+        if (submit) startSearch();
+        else searchButton.focus();
+      };
+    }
     if (controller && refreshButton && cancelButton && logoutButton) {
       refreshButton.parentNode.classList.remove('hidden');
       refreshButton.addEventListener('click', refresh);

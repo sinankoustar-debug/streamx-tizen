@@ -1308,6 +1308,8 @@ if(liveTestSwitch&&liveTestSwitch.enabled===true&&window.StreamXXtreamLiveTestVi
   nextButton:$('xtream-live-test-next'),closeButton:$('xtream-live-test-close'),
   refreshButton:$('xtream-live-test-refresh'),cancelButton:$('xtream-live-test-cancel'),logoutButton:$('xtream-live-test-logout'),
    liveButton:$('xtream-live-test-live'),moviesButton:$('xtream-live-test-movies'),seriesButton:$('xtream-live-test-series'),heading:$('xtream-live-test-heading'),
+   searchInput:$('xtream-live-test-query'),searchButton:$('xtream-live-test-search'),
+   groupNavigation:$('xtream-live-test-group-navigation'),pagesRoot:$('xtream-live-test-pages'),
    video:video,play:liveTestController?function(row,result){
     if(resetInProgress)return false;
     playIntent+=1;

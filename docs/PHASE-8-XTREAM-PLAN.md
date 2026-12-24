@@ -1012,6 +1012,27 @@ Nur synthetischer XHR und AVPlay-Stub im Host; keine echte Anbieter-,
 KeyManager-, Schema- oder Manifestintegration. Tizen-/AVPlay-Geräteprüfung
 und F12 bleiben offen. JavaScript-Strings können nicht sicher gelöscht werden.
 
+### 8.4b.3 Titelsuche und Such-Back im Testview
+
+Der weiterhin standardmäßig deaktivierte Host-Testview durchsucht den aktuellen
+RAM-Titelbestand je gewähltem Bereich gruppenübergreifend. Die vorhandene
+PageBridge liefert generationsgebundene Anker und höchstens 50 sichtbare
+Ergebnisse pro Seite. Unvollständige Bereiche bleiben als unvollständig
+gekennzeichnet und nicht abspielbar; Laden, Fehler, veraltete Quelle und
+vollständig leere Ergebnisse werden getrennt angezeigt. Die Suche umfasst
+Serientitel, nicht alle Episoden; Seriendetails werden erst bei Auswahl geladen.
+Explizites Play nutzt den bestehenden Lookup und die Playback-Session. Back
+aus einer fokussierten Ergebniszeile führt zur aktuellen Suchkategorie und
+behält Suchtext und Wiedergabe; andere Back-Wege bleiben unverändert.
+
+Die Bridge baut ihren Bereichsindex aus dem RAM-Bestand und filtert diesen
+für jede Suchseite synchron; die UI-Seitengrenze ist keine Grenze für
+temporäre Trefferlisten oder Peak-RAM und kein Nachweis für TV-Reaktionszeit.
+Hosttests mit 76.080 synthetischen Titeln und Chrome mit synthetischem XHR
+und AVPlay-Stub ersetzen keine Prüfung von Tastatur/IME, Fokus, Speicher,
+XHR oder AVPlay auf dem Tizen-4.0-Gerät. Keine echte Provider-, KeyManager-,
+Schema- oder Manifestintegration; F12 bleibt Release-/Migrationsblocker.
+
 ## 3. Gemeinsame Quellenabstraktion – Entwurf
 
 Ein `SourceAdapter` pro M3U/Xtream liefert normalisierte, begrenzte Seiten
