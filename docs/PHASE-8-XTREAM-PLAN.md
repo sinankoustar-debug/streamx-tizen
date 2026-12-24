@@ -340,8 +340,8 @@ ausgegebenen Kopien gewährleistet. Mock-Callbacks beweisen weder
 KeyManager-Firmwareverhalten noch Persistenz, Updatebeständigkeit, atomare
 Speicherung oder native Löschung.
 
-Kleinster nächster Schritt: unabhängiger Review dieses Vertrags und danach
-separater Entwurf für UI-Einwilligung, Provider-Lifecycle und Geräteeignung.
+Die Vertragserweiterung wurde unabhängig überprüft. Ein UI-Einwilligungs-,
+Provider-Lifecycle- und Geräteeignungsentwurf bleibt vor Integration offen.
 Keine echte API, app.js-, WGT-, Manifest- oder Schemaänderung. Tizen-4.0-
 Profil und IDs bleiben unverändert. F12 bleibt Release-/Migrationsblocker.
 Für den Ausgangsstand `f2fad32` zeigt
@@ -363,6 +363,60 @@ enthält seit 8.2d die neuen isolierten Provider-Contract-Regressionen.
 Hosttests belegen keine echten API-Aufrufe oder TV-Sicherheit. F12 bleibt
 unverändert Migrations-/Releaseblocker; Lease-Fehler nicht umgehen. Keine
 TV-Aktion, kein Merge/Release.
+
+### 8.3a Isolierter Xtream-SourceAdapter-Prototyp
+
+[`xtream-source-adapter.js`](../js/xtream-source-adapter.js) ist ein
+eigenständiger ES5-Prototyp. Er wird nicht von `app.js` geladen oder
+aufgerufen. Er akzeptiert ausschließlich einen injizierten Callback-Transport
+und den Credential-Session-Vertrag; Zugangsdaten werden je Request aus dessen
+RAM-Sitzung gelesen. Ohne gültige Sitzung, Transport oder Providerantwort
+liefert er ausschließlich begrenzte Fehlercodes. Es gibt keinen `fetch`-,
+XHR-, Platform-, Storage- oder Logging-Pfad.
+
+Im Vergleich zu `startXtream` bleiben Authentifizierung und dieselben sechs
+Xtream-Kategorien-/Listenaktionen erkennbar; Titel werden auf whitelisted
+Namen, Gruppe und quell-/typgebundene IDs normalisiert. Logos, Medien-URLs,
+rohe Providerobjekte und Credentials werden nicht in den Titelcache kopiert.
+Kategorien und Titel werden über Seiten mit Standardlimit 50 und maximalem
+Limit 100 ausgegeben; Suchseiten verwenden dieselbe Grenze. Die zugrunde
+liegenden Xtream-Listen werden aber weiterhin vollständig vom Transport
+geliefert und in RAM normalisiert. Das ist **keine begrenzte Netzwerkabfrage,
+kein kompakter persistenter Cache und keine Lösung für hohe Speicherlast**.
+
+Die drei Suchbereiche melden `complete` nur, wenn beide Antworten des
+betreffenden Bereichs gültige Arrays sind und alle Zeilen/IDs ohne
+erkannte Duplikate oder beschädigte Zuordnungen normalisiert wurden. Eine
+fehlgeschlagene oder abweichende Teilantwort bleibt `partial`; bei fehlenden
+erfolgreichen Listen ist der Zustand `error`. Search-Ergebnisse sind nur für
+die angefragten vollständigen Bereiche vollständig. Teilresultate werden
+niemals als vollständige leere Suche ausgegeben. Episoden werden separat per
+`get_series_info` und nur für einen vollständigen Serienbereich angefordert;
+weder Episoden noch credentialhaltige Stream-URLs werden zwischengespeichert.
+
+Quellwechsel, Abbruch und Logout erhöhen die Epoche, leeren den RAM-Katalog
+und schließen laufende Callbacks mit `stale`/`cancelled` ab. Spätere
+Transportantworten können Zustand oder Wiedergabe nicht wiederbeleben.
+IDs verwenden nur eine validierte opake Quellkennung plus Typ und Provider-ID,
+niemals Host/URL. Der Prototyp erzeugt selbst keine Play-URL und enthält keine
+AVPlay-/M3U-Integration. Hosttests prüfen providerseitige Formabweichungen,
+späte Antworten, Logout-Fencing, Suchvollständigkeit, episodische Abrufe,
+synthetische Fehler und unveränderten M3U-Katalog/Playback-Zustand.
+
+**Cache-Optionen bleiben offen:** RAM-only ist der kleinste isolierte
+Prototyp, verliert Zustand bei Prozessende und hält vollständige Listen.
+IndexedDB würde zusätzlich Schema-, Quota-, Atomaritäts- und Migrationsreview
+erfordern und ist kein Credential-Speicher. Ein Hybrid-Cache kann kleine,
+begrenzt veraltbare Metadaten-Seiten halten, benötigt aber zuerst nachgewiesene
+Grenzen, Vollständigkeits-/Invalidierungsregeln und F12-sichere Recovery.
+Keine dieser persistenten Varianten wird in 8.3a implementiert oder
+freigegeben.
+
+Nächster Schritt: unabhängiger Review dieses Transport-/Datenvertrags und
+Entscheidung über vollständige versus providerseitig begrenzte Listensemantik
+vor jedem 8.3b Cache-/Schemaentwurf. Die 13 Hosttests belegen weder echte
+Providerkompatibilität noch TV-/Tizen-Verhalten. F12 bleibt
+Release-/Migrationsblocker; kein TV, Merge oder Release.
 
 ## 3. Gemeinsame Quellenabstraktion – Entwurf
 
