@@ -24,6 +24,7 @@
     var inFlight = 0, generation = 0, refreshOperation = null;
     var scopeBytes = { live: 0, movies: 0, series: 0 };
     var epoch = 0, status = 'idle', ready = false, complete = false;
+    var credentialRevision = null;
     var logoutInProgress = false, sourceChangeInProgress = false, invalidationDepth = 0;
     var titles = { live: [], movies: [], series: [] };
     var categories = { live: [], movies: [], series: [] };
@@ -92,6 +93,7 @@
         scopeBytes = { live: 0, movies: 0, series: 0 };
         status = nextStatus;
         ready = false;
+        credentialRevision = null;
         complete = false;
         typeComplete = { live: false, movies: false, series: false };
         if (clear) {
@@ -287,6 +289,9 @@
       invalidate('stale', true);
       status = 'loading';
       var op = begin(callback), secret = readCredentials();
+      try {
+        credentialRevision = credentials && typeof credentials.revision === 'function' ? credentials.revision() : null;
+      } catch (ignore) { credentialRevision = null; }
       if (!secret) {
         status = 'error';
         finish(op, response(op, 'error', { errorCode: 'CREDENTIAL_INVALID' }));
@@ -572,6 +577,7 @@
         sourceId: sourceId,
         epoch: epoch,
         generation: generation,
+        credentialRevision: credentialRevision,
         status: status,
         ready: ready,
         complete: complete,

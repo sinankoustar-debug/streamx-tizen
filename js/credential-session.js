@@ -10,7 +10,7 @@
     var schedule = options.setTimeout || setTimeout;
     var unschedule = options.clearTimeout || clearTimeout, timeout = options.timeoutMs;
     if (typeof timeout !== 'number' || !isFinite(timeout) || timeout < 1 || timeout > 60000) timeout = 10000;
-    var current = null, pending = null, epoch = 0, notifying = false;
+    var current = null, pending = null, epoch = 0, sessionRevision = 0, notifying = false;
     var providerReady = false, storeBlocked = false, deleteRequired = false;
     var storeOperation = null, removalCallback = null;
     function notify(callback, code, value) {
@@ -29,6 +29,7 @@
     }
     function invalidate(clear) {
       epoch += 1;
+      sessionRevision += 1;
       if (clear) current = null;
       var old = pending;
       if (!old) return;
@@ -40,6 +41,7 @@
     }
     function begin(callback, value) {
       if (pending || notifying) { notify(callback, 'CREDENTIAL_BUSY'); return null; }
+      sessionRevision += 1;
       var operation = { callback: callback, value: value, epoch: ++epoch, timer: null };
       pending = operation;
       try { operation.timer = schedule(function () { finish(operation, 'CREDENTIAL_TIMEOUT'); }, timeout); }
@@ -240,6 +242,7 @@
             return;
           }
           current = safe;
+          sessionRevision += 1;
           storeBlocked = false;
           notifyStore(operation, null, 'session');
         });
@@ -339,6 +342,7 @@
           if (pending !== operation || operation.epoch !== epoch) return;
           if (result !== true) { finish(operation, 'CREDENTIAL_FAILED'); return; }
           current = operation.value;
+          sessionRevision += 1;
           finish(operation, null, 'session');
         }
         try {
@@ -347,6 +351,7 @@
         } catch (ignore) { finish(operation, 'CREDENTIAL_FAILED'); }
       },
       read: function () { return current ? { host: current.host, user: current.user, pass: current.pass } : null; },
+      revision: function () { return sessionRevision; },
       restore: restore,
       cancel: function () {
         if (storeOperation && storeOperation.kind === 'write') {

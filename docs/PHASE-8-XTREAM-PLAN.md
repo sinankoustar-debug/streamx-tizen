@@ -642,6 +642,52 @@ Einbindung offen. Keine Playback-URL wird von der Bridge erzeugt oder
 zurückgegeben. F12 bleibt Release-/Migrationsblocker; kein TV, Merge oder
 Release.
 
+### 8.4a.2 Isolierter Play-Resolver
+
+[`js/xtream-play-resolver.js`](../js/xtream-play-resolver.js) definiert
+`create({source, credentials, lookup})` und `resolvePlay(ref, callback)`.
+Nur ein ausdrücklicher Aufruf löst einen injizierten Metadata-Lookup aus;
+Navigation und Refresh berühren den Player nicht. `ref` enthält `sourceId`,
+`epoch`, `generation`, `type` (`live`, `movies`, `episode`) und `stableId`.
+Der Lookup muss diese Werte unverändert mit einer **authoritativ geprüften**
+Provider-ID und bei VOD/Episoden einem Format beantworten. Der Resolver
+prüft Quelle, Typ, Generation, Epoche und Credential-Revision vor und nach
+dem Lookup, verwirft veraltete/duplizierte Antworten und liefert nur
+konstante Fehlercodes. Der Credential-Vertrag stellt dazu `revision()` als
+flüchtigen Zähler bereit; der SourceAdapter-Snapshot bindet die beim
+Verbindungsstart gelesene Revision an die Quelle. Bei einer geänderten
+Session muss eine neue Quellenverbindung aufgebaut werden; ein Probe- oder
+Abbruchvorgang kann dabei konservativ ebenfalls invalidieren. `cancel()`
+fencet nur den Resolver, bricht jedoch
+keinen darunterliegenden Lookup oder Transport ab.
+
+Der Resolver akzeptiert für IDs nur ASCII-Buchstaben, Ziffern, `_` und `-`,
+für VOD/Episoden nur die expliziten Formate `mp4`, `mkv`, `avi`, `m3u8`,
+`ts`, `mov`, `webm`; Live verwendet `ts`. Fehlende oder andere Formate
+scheitern bewusst, statt das ältere `mp4`-Fallback still zu übernehmen.
+Auch die Host-Syntax wird konservativ geprüft. Diese Grenzen sind keine
+Aussage über Provider- oder TV-Unterstützung und können gültige Providerdaten
+ablehnen. Die erfolgreiche Antwort enthält eine **kurzlebige**
+credentialhaltige `url` für den bestehenden Session-Vertrag; sie darf nur
+an den ausdrücklich gewählten Playback-Aufruf übergeben werden, nie in
+Cache, Logs, Fehler, Diagnostik oder persistente Daten. Der Resolver speichert
+keine solche URL. JavaScript-Strings und vom Aufrufer gehaltene Kopien sind
+nicht sicher löschbar.
+
+**Integrationsgrenze:** Der vorhandene SourceAdapter verwirft Providerformat
+und Episoden-Playbackmetadaten und bietet noch keinen authentifizierenden
+`lookup.get`-Vertrag. Die Tests injizieren ausschließlich synthetische,
+vertraute Lookup-Antworten; sie beweisen keine sichere reale Auflösung.
+Vor App-Anbindung muss eine separat überprüfte Lookup-Implementierung die
+Zugehörigkeit von Titel/Episode zur aktuellen Quelle und Generation
+nachweisen und die nicht geheimen Formate zuverlässig bereitstellen. Ebenso
+muss der Aufrufer nach asynchroner Bestätigung seine eigene Play-Intention
+und den aktuellen Scope prüfen, bevor `Session.select` den URL-haltigen
+Eintrag erhält. Die bestehende Playback-Session hält den Eintrag im RAM;
+deren Lebenszyklus und Resume-/Log-Isolation müssen vor Integration separat
+geprüft werden. 8.4a.3 behandelt Transport-Timeout/Abbruch getrennt.
+Keine echte API, kein echtes AVPlay oder Gerätetest; F12 bleibt Blocker.
+
 ## 3. Gemeinsame Quellenabstraktion – Entwurf
 
 Ein `SourceAdapter` pro M3U/Xtream liefert normalisierte, begrenzte Seiten
