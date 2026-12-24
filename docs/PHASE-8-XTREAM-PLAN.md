@@ -1,0 +1,242 @@
+# Phase 8 – Architekturplan für Xtream und sichere M3U-Recovery
+
+**Status: nur Planung, keine Implementierungs-, Schema-, Privileg-, Geräte-,
+Merge- oder Releasefreigabe.** Vorgeschlagene Version 1.5.0 ist kein
+Manifestwechsel. Betreiberpriorität: Xtream als primäre Verbindung, M3U als
+Alternative erhalten; M3U-Performance nachrangig, sichere Recovery eines
+quota-gesättigten Bestands bleibt kritisch und vorrangig vor Migration.
+Getesteter Produktstand: `4cadf0992afca9f9e40ae51f53d832738eddf7fb`
+(GQ55Q8FNG, Tizen 4.0); Planbasis `89ce409b1680b84270943e1cea8dd814c6e93415`,
+davon abweichend nur Dokumentation. PR #85 bleibt Draft.
+
+## 1. Gerätebefunde und Ist-Zustand
+
+- **F12 – zweiter M3U-Abgleich:** Betreiber meldet 76.080 aktive Einträge,
+  erfolgreichen App-Neustart und danach einen zweiten manuellen Sync mit
+  Fortschritt bis rund 76.000, anschließend `REPO_QUOTA /
+  QuotaExceededError / validate-staged`. Aktiver Katalog blieb sichtbar.
+  Spätere Diagnose: 152.161 Gesamteinträge, zwei Generationen, 486 Gruppen;
+  getrennt gemeldeter Cleanup-Fehler `REPO_QUOTA / failed-stage-cleanup`,
+  spätere Maintenance `acquire` ebenfalls Quota; Anzeige „Bereinigung offen
+  false“. Fortschritt und Gesamtzahl beweisen weder Vollständigkeit des
+  Kandidaten noch dessen Publikation. Die 68.685.098 Bytes bei 43.250
+  gezählten Einträgen sind eine **zeitlich begrenzte logische Teilschätzung**,
+  keine native Quote, physische Belegung, Flash- oder RAM-Messung.
+  [Betreiberdiagnose](https://github.com/sinankoustar-debug/streamx-tizen/pull/85#issuecomment-8027371031).
+- **F13 – Xtream/sonstige Einstellungen:** Xtream nach App-Schließen nicht
+  wiederhergestellt ist mit der RAM-only-Implementierung vereinbar; keine
+  Schlussfolgerung über IDB-Datenverlust oder Providerursache. Gemeldeter
+  weitergehender Verlust anderer Einstellungen nach Deinstallation/
+  Neuinstallation bleibt separat ungeklärt; der ursprüngliche Bestand ist
+  nicht mehr vorhanden. Ein späterer M3U-Erstimport und ein App-Neustart
+  erhielten laut Betreiber Quelle, Katalog und Einstellungen; dies beweist
+  weder allgemeine Crashbeständigkeit noch Persistenz von Xtream.
+- **F14 – Abgrenzung offen:** Eine eigenständige Definition ist in den
+  Betreiberkommentaren nicht eindeutig. Als zugehöriger Speicherbefund
+  ohne neue Fehlerdefinition: TV meldete 52.750 von
+  76.080 gelesenen Einträgen und 85.980.010 logische Bytes bei Zeitlimit.
+  Eine lineare Hochrechnung von ungefähr 124 MB pro Generation ist nur eine
+  grobe Extrapolation, keine Kapazitäts-, Belegungs- oder Erfolgsprognose.
+  Native Quote und temporärer Schreibbedarf bleiben unbekannt.
+- **F15 – Such-Back:** aus fokussierter Ergebnisliste soll Back zur aktuell
+  gewählten Suchkategorie mit sichtbarem Fokus führen, Suchtext und Playback
+  erhalten; außerhalb dieser Liste bestehende Back-Hierarchie beibehalten.
+  [Anforderung](https://github.com/sinankoustar-debug/streamx-tizen/pull/85#issuecomment-8026756824).
+
+Der bestehende [`startXtream`](../app.js#L1026-L1051) authentifiziert und
+lädt danach sechs Kategorien-/Inhaltslisten parallel; `state.xtream` und
+`state.entries` bleiben im RAM, `state.local=false`, `state.catalog=null`.
+Episoden kommen bei Auswahl per `get_series_info`
+([`app.js`](../app.js#L1068-L1077)). Xtream ist funktional unterstützt, aber
+keine dauerhafte Quelle und kein M3U-Import. Ein lokaler M3U-Katalog und
+kanonische URL sind davon getrennt: Startup prüft aktives Katalog-/URL-Paar;
+`streamx_playlist_url` ist ein optionaler Spiegel
+([`catalog-repository.js`](../js/catalog-repository.js#L1483-L1502)).
+Navigation/Resume sind separat; niemals annehmen, dass Xtream-Daten den
+gespeicherten M3U-Bestand ersetzen dürfen.
+
+## 2. Sicherheits- und API-Vorentscheidung
+
+**Kein ungeschütztes Speichern von Zugangsdaten** in localStorage, IndexedDB,
+Cache, URL-Identitäten, Metriken, Logs, Screenshots oder Fixtures. Existierende
+M3U-Quelle/Spiegel sind Bestandsverhalten, keine Freigabe zur Übernahme für
+Xtream-Credentials. Stream-URLs können selbst Credentials enthalten und sind
+wie Secrets zu behandeln; nur kurzlebig zur Wiedergabe erzeugen, nicht als
+Cache-Key oder Log speichern. Redaction muss auch Fetch-/HTTP-/native Fehler,
+Providertexte, Crashberichte und Abbruchpfade umfassen. Keine realen
+Zugangsdaten für Entwicklung oder CI.
+
+Die offizielle [Tizen-Web-Key-Manager-Dokumentation](https://github.com/Samsung/tizen-docs/blob/master/docs/application/web/guides/security/secure-key.md)
+nennt für TV Tizen **3.0+**, `tizen.keymanager` und appgebundenen Zugriff;
+sie beschreibt auch die Entfernung von App-Daten beim Löschen der App. Die
+[Samsung-TV-KeyManager-API](https://developer.samsung.com/smarttv/develop/api-references/tizen-web-device-api-references/keymanager-api.html)
+und die [WidgetData-API](https://developer.samsung.com/smarttv/develop/api-references/samsung-product-api-references/widgetdata-api.html)
+sind mögliche Web-Kandidaten; WidgetData wird als verschlüsselter lokaler
+Speicher ab Tizen 4.0 mit eigenem Samsung-Privileg beschrieben. KeyManager
+gibt abrufbare Daten an JavaScript zurück; WidgetData ist nicht automatisch
+gleichbedeutend mit Hardware-Schutz. Die aktuellen Samsung-Referenzen waren
+hier nur über Suchindexauszüge zugänglich. Sie belegen weder tatsächliche
+Verfügbarkeit noch Hardwarebindung, Rechte oder Update-Persistenz auf dem
+2018er Gerät.
+Vor einer Entscheidung sind versionierte TV-4.0-API, nötige Privilegien,
+Signatur-/Update-Verhalten, Fehler, mögliche Passwort-/PIN-Abfrage, Rückgabe
+ins JS und Lebenszyklus auf dem konkreten Gerät separat zu prüfen. Dieses
+Dokument ändert keine Berechtigung und behauptet keinen Hardware-Schutz.
+Web-Crypto oder Verschlüsselung mit einem im Paket bzw. neben den Daten
+gespeicherten Schlüssel allein ist **kein** geschützter Credential-Speicher.
+
+**Fail closed:** Ist ein geeignetes, vom Betreiber akzeptiertes sicheres
+Speichermedium nicht nachgewiesen oder gesperrt/fehlerhaft, keine stille
+Klartextpersistenz und keine Umgehung: RAM-only mit erneuter Eingabe anbieten.
+Dauerhafte Anmeldung nur nach ausdrücklicher Zustimmung und mit klarer
+Lösch-/Abmeldeoption; Schlüssel-/Credential-Verlust zeigt einen
+Wiederanmeldedialog, löscht aber keinen M3U-Katalog. Ob ein lokaler PIN nötig
+und praktikabel ist sowie HTTPS-/Netzwerk- und Providerkompatibilität sind
+offene Entscheidungen; unsicheren Transport nicht als geschützt darstellen.
+
+## 3. Gemeinsame Quellenabstraktion – Entwurf
+
+Ein `SourceAdapter` pro M3U/Xtream liefert normalisierte, begrenzte Seiten
+für Bereiche, Gruppen, Titel und Hierarchie sowie explizite Zustände
+`loading`, `partial`, `complete`, `error`, `cancelled`, `stale` und
+`offline`. Jede Antwort trägt Quellkennung, Generation/Epoche und
+Anfragekontext; Provider-IDs sind quellen- und typenbezogen, nicht globale
+Titelidentitäten. Navigation und AVPlay erhalten nur bei explizitem Play
+eine auflösbare Quelle. Späte Antworten dürfen nach Quellwechsel, neuer
+Suche, Abbruch, Logout oder Generationstausch weder UI noch aktive
+Wiedergabe überschreiben.
+
+Startup: Auswahl der letzten **gültigen** Quelle und Navigation ohne
+Autoplay; geschützte Xtream-Konfiguration bei Verfügbarkeit entsperren,
+sichtbaren Cache ggf. als vorläufig/alt markieren und bei Bedarf verbinden.
+Kein erzwungener Vollimport, kein automatisches Löschen oder Ersetzen des
+M3U-Katalogs. Unvollständige, offline oder fehlgeschlagene Ansichten dürfen
+nicht als vollständige leere Liste erscheinen. Automatische Netzwerkverbindung
+nach Neustart, Datensparregeln und expliziter Consent bleiben
+Betreiberentscheidungen; manueller zielgerichteter Refresh für Quelle,
+Bereich, Gruppe oder Titel darf andere Bereiche nicht stillschweigend
+invalidieren.
+
+### Cache-Optionen und offene Trade-offs
+
+| Variante | Eigenschaften | Grenzen / Entscheidung |
+| --- | --- | --- |
+| A: RAM-only | Bestehendes Modell, keine dauerhaften Cache-Daten; einfachster Rückfall | Reconnect/erneute Eingabe; vollständige sechs Listen können Peak-RAM/Netz belasten. |
+| B: IndexedDB-Katalog | Geräteübergreifender Prozessneustart nicht vorausgesetzt; lokale Suche über geprüften vollständigen Snapshot denkbar | Quota, Duplikation, Transaktions-/Recoveryaufwand und Datenmodell; nicht als sicherer Credential-Speicher behandeln. |
+| C: Hybrid, begrenzter IDB-Cache + RAM | Kleine Metadaten-/Seitencaches, Episoden nach Bedarf, Offline-Status; protected Credential-Referenz getrennt | Fragmentierung, Veraltung, Suchvollständigkeit und sichere Löschung sind aufwendig; Cache-Limits und Eviction brauchen eigene Schutzbeweise. |
+
+Empfehlung **C als zu prüfende Hypothese**, nicht als beschlossene
+Implementierung. Keine Cache-Speicherung credentialhaltiger Medien-URLs,
+Providerantworten ungeprüft oder URL-basierter Identitäten. Limits für Bytes,
+Datensätze, laufende Requests, Referenzen, TTL und Wiederholungen vorab
+festlegen; keine konkreten Grenzwerte ohne Messung erfinden. Cacheverlust
+darf lediglich Anzeige/Offline-Fähigkeit beeinträchtigen, nicht Quelle,
+M3U-Generation, Einstellungen oder unabhängige Resume-History.
+
+### Globale Suche und Serienvollständigkeit
+
+Suche über Live, Filme, Serien: Scope und Quellgeneration binden; stabile
+Sortierung/Entdoppelung und paginierbare Ergebnisse sicherstellen. Bei
+unvollständigem Cache oder fehlender Provider-Pagination kein „vollständig“,
+kein falsches „keine Treffer“/Ende. Eine vollständige globale Suche ist nur
+mit nachgewiesener Provider-Semantik oder abgeschlossenem vollständigem,
+generationstreuem Index zulässig; sonst sichtbare Teilmenge/Fehler mit
+gezielter Fortsetzung. Provider können Pagination, Filter oder stabile
+Reihenfolge anders implementieren: capability prüfen, nicht annehmen.
+Serientitel sind keine Episoden: on-demand-Hierarchie erst als vollständig
+kennzeichnen, wenn die betreffende Providerantwort erfolgreich und
+ausreichend vollständig ist; spätere Folgen, Gruppenüberschneidungen und
+abweichende IDs testen. Back/Fokus F15 separat ohne Retune realisieren.
+
+## 4. F12: Recovery vor Optimierung
+
+Im Ist-Stand wird nach Append der Kandidat versiegelt und vor Publish voll
+validiert ([`catalog-repository.js`](../js/catalog-repository.js#L1023-L1044)).
+Owner-Validierung verwendet auch `readwrite` und Lease-Erneuerung; ein
+Quota-Fehler in `validate-staged` beweist daher weder, dass ein reiner
+Lesezugriff noch dass eine bestimmte Datenmenge Ursache war. Fehlerbereinigung
+benötigt ebenfalls Lease-/Schreibtransaktionen. `cleanupIncomplete` gehört
+zum jeweiligen Diagnosebericht; spätere Maintenance initialisiert einen
+neuen Bericht. Das kann die unterschiedliche Anzeige erklären, ist aber ohne
+Fault-Injection **keine bewiesene Erklärung** des TV-Falls.
+
+Zuerst nur isoliertes Design und Fault-Injection für `validate-staged`,
+`failed-stage-cleanup`, `acquire`, Lease-Erneuerung, ungewisses/spätes
+Commit/Abort und parallelen Autor. Unterscheiden: ursprünglicher Syncfehler,
+Cleanupfehler, späterer Maintenancefehler und persistierter Restzustand.
+Nachweise: aktiver Katalog und kanonische URL niemals löschen oder mischen;
+aktive/vorherige Zeiger und Marker in jeder relevanten Transaktion erneut
+prüfen, Fencing bis Terminalereignis und validierter Reconciliation erhalten.
+Kein Reset, keine automatische Löschung, kein ungeprüfter Lease-Bypass,
+keine Entfernung von Vollprüfung oder atomarem Publish-Recheck und keine
+pauschale Verkleinerung des Append-Batches. Falls bei voller Quote kein
+beweisbar sicherer Fortschritt möglich ist: read-only bleiben, Diagnose und
+Recovery als blockiert melden; Löschung nur nach vorhandener expliziter
+Bestätigung und sicherem AVPlay-Stopp, niemals aktiven Bestand löschen.
+Kein Gerätetest und keine Recovery-Operation werden hier autorisiert.
+
+## 5. Vergleich und Messplan
+
+Reproduzierbare deterministische **synthetische** Kataloge: 2k, 10k, 50k,
+76.080 und 76.081 Einträge; realitätsnahe variierende Namen, Gruppen und
+Metadatengrößen ohne reale URLs/Zugangsdaten. Für gesättigte Recovery zwei
+Generationen 76.080 + 76.081 und passende große Metadaten modellieren,
+Fehlerinjektion und unvollständige Cleanup-Reste separat. Mindestens drei
+unabhängige Läufe je Größe/Variante und identische Eingaben, Raw-Daten,
+Median/p95 mit `n`, Maximum bei `n=3`, Fehler/Timeout/fehlende Werte
+ausweisen. Gleiche Anzahl ist **kein gleicher Inhalt**: Xtream-Serientitel
+und on-demand-Folgen getrennt zählen; M3U-Folgeneinträge und deren abgeleitete
+Serientitel gesondert darstellen. Gleiche Datenverteilung und zusätzlich
+realistische gemischte Verteilungen explizit dokumentieren.
+
+Erfassen: Zeit bis erste bedienbare Ansicht, vollständige Suche/Index,
+manuelle Aktualisierung, episodische Detailabfrage, tatsächliche
+Lese-/Schreibtransaktionsgrenzen und Fehler, logische serialisierte Bytes,
+Peak-Heap nur soweit verlässlich messbar, sowie Cache-Hit-/Miss- und
+Netzanfragen ohne sensitive Inhalte. Hostmodell, natives Chromium und spätere
+echte StreamX-TV-App strikt trennen. Keine Werte für TV, native Quota,
+Flashbelegung, Einsparung oder interne IDB-Queuezeit schätzen; Messung von
+UI-/Eingabelatenzen nur in separat genehmigter Messphase. Keine neuen
+6D.3b-Harness-Versuche durch diesen Plan.
+
+## 6. Phasen und Abnahmekriterien
+
+| Phase | Abhängigkeit und enges Paket | Nachweis/Abnahme vor nächster Phase |
+| --- | --- | --- |
+| 8.0 Entscheidung | Betreiber prüft Plan, Bedrohungsmodell, Credential-UX, Speicher-/Netzregeln und M3U-Recoverypriorität | Festgelegte Datenklassen und Grenzen, keine unterstellte API- oder Gerätefähigkeit. |
+| 8.1 F12-Recovery | Separater Auftrag; bestehende Tests und Modell plus 76k-Fehlerinjektion | Fehlerzuordnung, sichere Fences/Marker und unverändertes aktives Paar; kein Fortschritt erzwingen. Jede Änderung separat reviewen. |
+| 8.2 Credential-Fähigkeit | Separater Auftrag und vor jeder Geräteaktion ausdrückliche Autorisierung; offizielle versionierte API/Privilegien prüfen | Fehlende/gesperrte API, Zustimmung, Update, Löschung und Fehler auf synthetischen Daten geprüft; sonst RAM-only. Keine stillen Secret-Fallbacks. |
+| 8.3 Quellen- und Cache-Prototyp | 8.0/8.1/8.2; eigenes Design/Schema- und Migrationsreview falls erforderlich | Atomare Quellen-/Generationszustände, sichere begrenzte Reads, stale/cancel/error, M3U- und Playback-Erhalt; kein partieller Cache als vollständig. |
+| 8.4 Suche, Episoden, F15 | 8.3; Suchsemantik und Providerfähigkeiten festgelegt | 0/1/49/50/51/99/100/101, sparse/späte Treffer, Back von Ergebnisliste auf aktuellen Scope mit sichtbarem Fokus, Query und Playback unverändert; andere Back-Routen unverändert. |
+| 8.5 Integration/Messung | Separat genehmigte Änderungen, 8.1–8.4 soweit tatsächlich beauftragt | Vollständige bestehende Regressionen, ES5/offline/Manifest/Allowlist/CI; 76k-Vergleich samt Grenzen und Datenschutz; keine synthetische TV-Abnahme. |
+| 8.6 Spätere TV-Abnahme | Separat signierter Kandidat, Betreiberfreigabe und sichere Ausgangslage | Tatsächliche StreamX-App auf GQ55Q8FNG: beide Quellen, erneuter App-Start, Restore ohne Autoplay, Suche/Back, AVPlay, bewusster Refresh und quota-sicheres Verhalten. Nicht aus Labor-App/Host ableiten. |
+
+Host-Faultplan ergänzt vorhandene Tests:
+[`app-data.test.js`](../tests/app-data.test.js),
+[`navigation-paging.test.js`](../tests/navigation-paging.test.js),
+[`playback-session.test.js`](../tests/playback-session.test.js),
+[`streamx-transfer.test.js`](../tests/streamx-transfer.test.js) und
+[`storage-134.test.js`](../tests/storage-134.test.js). Zusätzlich getrennt
+synthetisch testen: App-Neustart/fehlender Schlüssel, M3U-Quelle neben
+Xtream, Schreibverweigerung, gefälschte/verspätete Callbacks, Providerfehler,
+Offline, Quota und aktive Wiedergabe. Assertions über sichere Codes und
+Zustände, niemals Roh-URLs/Providerdaten in Testausgaben.
+
+## 7. Migration, Rückweg und offene Entscheidungen
+
+Keine automatische Migration oder Überschreibung des bestehenden aktiven
+M3U-Paars. Vor jedem künftigen Schema-/Privilegwechsel ein separat zu
+prüfendes Vorwärts-/Kompatibilitäts- und Abbruchkonzept: Update mit
+bestehendem App-/Paket-ID, Quell- und Resume-Erhalt; Nachweis bei vollem
+Speicher, abgebrochenem Update, korruptem Cache und spätem Commit.
+Versionswechsel/Signierung erst nach ausdrücklicher Entscheidung. Ein
+Quell-Rollback auf den unveränderten Basisbranch ist **keine**
+Gerätedatensicherung; WGT-Downgrade und Datenbank-Rückmigration nicht
+unterstellen, niemals zur Recovery deinstallieren.
+
+Offen: geeignete TV-4.0-Credential-API und Privilegien, Consent/PIN,
+Provider-Fähigkeiten und veränderliche Inhalte, Cachebudget,
+Vollständigkeitsnachweise, sichere Recovery bei tatsächlich voller Quote,
+Migration und Auswirkungen eines App-Updates. ES5/Tizen 4.0 und vorhandene
+Abhängigkeiten beibehalten; keine EPG-Funktion. Freigabe bleibt blockiert,
+bis reale F12-Recovery und eine gesondert genehmigte Geräteabnahme belegt sind.
