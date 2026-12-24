@@ -1115,6 +1115,64 @@ RAM-only begrenzt Persistenz, verspricht aber keine sichere Löschung von
 JavaScript-Strings oder Kopien. Manifest, Schema, Privilegien und
 M3U-Standardpfade bleiben unverändert.
 
+### 8.4d.1a Redirect-Machbarkeit auf Tizen 4.0
+
+Für API-Aufrufe gibt es eine dokumentierte, präventive Browser-Option:
+Samsungs [Web-Engine-Tabelle](https://developer.samsung.com/smarttv/develop/specifications/web-engine-specifications.html)
+ordnet 2018 Tizen 4.0 WebEngine M56 zu und listet Fetch API als verfügbar;
+die [MDN-Kompatibilitätsangabe für `Request.redirect`](https://developer.mozilla.org/en-US/docs/Web/API/Request/redirect)
+nennt Chrome 46 als erste unterstützte Version und dokumentiert `follow`,
+`error` und `manual`. Das macht Fetch mit
+`redirect: "error"` zum kleinsten Kandidaten für spätere isolierte API-
+Anfragen: Fetch muss bei einer Redirect-Antwort ablehnen, statt das Ziel
+anzufragen. Das ist eine dokumentationsbasierte Kompatibilitätseinschätzung,
+kein Test des Samsung-Tizen-Builds oder des konkreten TVs.
+
+Der neue `tests/helpers/xtream-fetch-redirect-prototype.js` ist ausschließlich
+ein Hosttest-Prototyp. Er setzt `redirect: "error"` und `credentials: "omit"`
+und wird mit einem lokalen synthetischen HTTP-Server gegen normale Antwort,
+same-origin- und cross-origin-Redirects geprüft. Die Fälle tragen nur
+synthetische Query-Zugangsdaten; der Test stellt fest, dass kein Redirect-
+Ziel kontaktiert wird. Dies prüft Node.js Fetch, nicht die TV-WebEngine und
+weder CORS-/Timeout-/Abort-Lifecycle noch eine produktionsreife API.
+[`XMLHttpRequest.responseURL`](https://developer.mozilla.org/en-US/docs/Web/API/XMLHttpRequest/responseURL)
+bleibt ein nachträglicher Befund nach Redirects und `redirect: "manual"` ist
+keine verwendbare Inspektionslösung für Cross-Origin-Antworten. Die
+bestehenden Legacy-`fetch`-/XHR-Pfade wurden nicht umgeleitet oder geändert;
+sie besitzen weiterhin keine hier nachgewiesene präventive Redirect-Sperre.
+`credentials: "omit"` schließt Fetch-Cookies/HTTP-Authentifizierung aus,
+ersetzt aber keine Prüfung der URL: Xtream-Zugangsdaten als Query-Parameter
+werden weiterhin zum initial konfigurierten API-Host gesendet. Beim
+Prototyp wird kein Redirect-Ziel kontaktiert, also erhält es diese Anfrage
+nicht. CORS-Preflight ist ebenfalls keine Redirect-Prävention.
+
+Playback ist getrennt: `AVPlay.open(url)` erhält eine Medien-URL und
+AVPlay lädt sie selbst. Die geprüfte [AVPlay-Referenz](https://developer.samsung.com/smarttv/develop/api-references/samsung-product-api-references/avplay-api.html)
+beschreibt Streaming-Properties wie `COOKIE` und `USER_AGENT`, aber in der
+gesichteten Oberfläche keine Redirect-Policy. Daraus folgt kein Beweis, dass
+AVPlay Redirects unterstützt oder ablehnt; HTTP-Downgrade und Verhalten bei
+Cross-Origin-Redirects bleiben für AVPlay sowie Playlist-/Segment-URLs
+unbekannt. Fetch-Optionen für API-Anfragen kontrollieren diesen Medienpfad
+nicht. Query-/Pfad-Credentials werden beim API-Prototyp nicht an ein
+Redirect-Ziel weitergegeben, weil der Redirect blockiert wird. Für AVPlay
+ist keine entsprechende Weitergabe- oder Redaktionsgarantie belegt; keine
+echten Zugangsdaten verwenden.
+
+Vor jeder späteren API-Anbindung ist auf dem autorisierten Tizen-4.0-TV ein
+lokaler synthetischer Endpunkt mit 200, 301/302/307, same-origin,
+cross-origin und HTTPS-zu-HTTP-Location zu prüfen; der Zielserver muss
+Requests zählen. Bestätigen, dass Fetch die Redirect-Fehler ohne Zielrequest
+liefert, und Fehlerausgaben auf Secret-Leaks prüfen. Separat AVPlay nur mit
+synthetischem Inhalt und beobachtbaren HTTP-/HTTPS-Redirectzielen testen,
+einschließlich Downgrade, Cross-Origin-Request und HLS-Playlist-/Segment-
+Redirects. Source- und Zielserver sollen Requests, Pfad und Header
+protokollieren, um das Verhalten synthetischer Zugangsdaten bei
+Cross-Origin-Weitergabe getrennt festzustellen; dabei ausschließlich
+Wegwerfwerte verwenden. Vorher ist keine Geräteaktion autorisiert. Bis diese
+Nachweise vorliegen, keine echte Providerfreischaltung, kein
+Credential-URL-Playback oder AVPlay-Sicherheitsversprechen; F12 bleibt
+Release-/Migrationsblocker.
+
 ## 3. Gemeinsame Quellenabstraktion – Entwurf
 
 Ein `SourceAdapter` pro M3U/Xtream liefert normalisierte, begrenzte Seiten
