@@ -418,6 +418,83 @@ vor jedem 8.3b Cache-/Schemaentwurf. Die 13 Hosttests belegen weder echte
 Providerkompatibilität noch TV-/Tizen-Verhalten. F12 bleibt
 Release-/Migrationsblocker; kein TV, Merge oder Release.
 
+### 8.3b Isolierter Cache-/Speichervergleich
+
+Der [Hostbenchmark](../scripts/benchmark-xtream-cache.js) vergleicht drei
+Modelle, nicht die produktive App oder reale Provider: `objects` hält alle
+normalisierten Objekte im RAM, `compact` dieselben Felder als Tupel im RAM,
+`hybrid` behält maximal die ersten 900 Tupel in Live-/Film-/Serien-Reihenfolge
+als **simulierten** Cache; LRU oder echte Seitenverwaltung gibt es nicht.
+Es gibt keine IDB-Nutzung oder Persistenz. Alle Modelle nutzen deterministische,
+variierende Titel-/Gruppen-/Beschreibungstexte ohne URLs oder Credentials.
+2.000, 10.000, 50.000 und 76.080 zählen ausschließlich Xtream-Titel, verteilt
+über Live, Filme und Serientitel; zusätzlich werden je Lauf **12 separate
+on-demand Episoden** eines synthetischen Serientitels abgerufen. Episoden sind
+nicht Bestandteil der Titelzahl und nicht mit M3U-Folgeneinträgen vergleichbar.
+Die Verteilung und Größen sind Modellannahmen, keine gemessenen Providerdaten.
+
+Reproduzieren: `node --expose-gc scripts/benchmark-xtream-cache.js`.
+Jede Kombination läuft dreimal in einem neuen Node-Prozess (36 Läufe);
+[vollständige Rohdaten](PHASE-8-XTREAM-83B-RAW.json) enthalten Einzelzeiten,
+Zähler und Heap-Stichproben. Gemessen auf Linux x64, Node v24.22.1, vier
+zugewiesene CPUs (AMD EPYC 7763); keine parallele Testsuite. Zeitwerte sind
+Millisekunden, n=3; nachfolgend Median / Maximum (bei dieser Stichprobe ist
+nearest-rank-p95 gleich Maximum). Keine TV-, Browser-, UI-, DOM-, Netzwerk-
+oder IDB-Zeit; insbesondere ist „erste Seite“ kein erster bedienbarer TV-View.
+
+| Titel | Modell | Erste Modellseite ms | Vollsuche ms | Refresh ms | Gehaltener Cache, logische Bytes | Max. Heap-Stichprobe, Median Bytes |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 2.000 | objects | 14,52 / 14,62 | 0,57 / 0,95 | 8,84 / 11,15 | 485.049 | 10.010.272 |
+| 2.000 | compact | 14,82 / 16,88 | 1,49 / 1,60 | 8,24 / 9,59 | 376.383 | 10.889.016 |
+| 2.000 | hybrid | 12,49 / 15,80 | 10,12 / 15,09 | 7,74 / 8,52 | 167.598 | 10.347.792 |
+| 10.000 | objects | 41,01 / 42,51 | 1,42 / 1,49 | 47,33 / 47,59 | 2.436.067 | 23.194.688 |
+| 10.000 | compact | 43,27 / 47,10 | 3,67 / 4,14 | 40,20 / 42,58 | 1.892.735 | 25.622.176 |
+| 10.000 | hybrid | 41,95 / 44,38 | 46,30 / 46,98 | 37,50 / 39,98 | 167.341 | 23.480.216 |
+| 50.000 | objects | 227,56 / 230,57 | 4,91 / 5,41 | 180,65 / 185,89 | 12.271.094 | 148.750.648 |
+| 50.000 | compact | 220,42 / 224,46 | 14,59 / 15,64 | 178,27 / 179,30 | 9.554.428 | 156.572.384 |
+| 50.000 | hybrid | 212,10 / 217,57 | 191,71 / 191,88 | 164,38 / 171,19 | 167.341 | 173.264.680 |
+| 76.080 | objects | 329,14 / 340,55 | 6,89 / 7,19 | 304,19 / 325,74 | 18.683.452 | 114.382.704 |
+| 76.080 | compact | 333,06 / 337,74 | 10,83 / 11,11 | 316,93 / 320,29 | 14.549.772 | 123.537.520 |
+| 76.080 | hybrid | 306,12 / 312,87 | 298,09 / 299,16 | 232,87 / 256,60 | 167.341 | 154.159.016 |
+
+Die erste Seite umfasst maximal 50 Objekte. Initialisierung und Refresh
+modellieren jeweils sechs vollständige Kategorien-/Titellisten, deren
+synthetische Originalobjekte, JSON-String und geparste Kopie vorübergehend
+koexistieren; beim Refresh existieren alter und neuer Cache gleichzeitig.
+Das Modell zählt pro Initialisierung/Refresh sechs Requests, höchstens sechs
+gleichzeitig modellierte Listen und einen separaten Episode-Request. Die
+Vollsuche liest bei `objects`/`compact` den kompletten RAM-Bestand; `hybrid`
+lädt für eine vollständige Suche erneut alle sechs vollständigen Listen.
+Damit ergeben sich 13 bzw. 19 modellierte Requests für Initialisierung,
+Vollsuche, Refresh und Episoden. Eine Cache-only-Hybridsuche bleibt oberhalb
+900 Einträgen ausdrücklich `partial`; eine fehlende Providersparte bleibt
+auch nach Suche `partial`. Kein Provider-Paging, Netzwerkverkehr, Retry oder
+Provider-Vollständigkeitsbeweis ist unterstellt. Die Modell-Vollsuche zählt
+alle Treffer und gibt höchstens die ersten 50 zurück; weitere Ergebnisseiten
+werden nicht modelliert. Bei 76.080 Titeln umfasst die
+erste vollständige synthetische Antwort als ein JSON-Modell 19.594.373
+UTF-8-Bytes; insgesamt sind es 39.190.247 bzw. 58.784.620 logische Bytes.
+Dies sind keine HTTP-Wire-Messungen.
+
+Cachegrößen sind UTF-8-Längen von `JSON.stringify`, keine physische IDB-,
+Quota- oder Flashbelegung. Heap-Werte sind absolute `heapUsed`-Stichproben an
+wenigen Modellphasen, inklusive Host-/Fixture-Objekten; **kein verlässlicher
+Peak** und kein getrennt messbarer TV-RAM. Garbage Collection kann zwischen
+Stichproben laufen; insbesondere ist der kleinere 76k- gegenüber 50k-Wert
+kein Beleg für geringeren Speicherbedarf. Selbst der kleine Hybridcache
+verhindert die temporären Vollantworten nicht und garantiert keinen
+Speichervorteil zur Laufzeit. 900 ist nur eine Modellgrenze für Datensätze,
+kein bewiesenes Bytebudget oder freigegebenes Cache-Limit.
+
+Kleinster sicherer nächster Schritt: getrenntes Review der Provider-
+Vollständigkeits-/Refresh-Semantik und eines begrenzten, credentialfreien
+Cachevertrags mit expliziter Invalidierung und Bytebudget; noch keine Schema-
+oder App-Integration. CI-Lauf
+[51604764816](https://github.com/sinankoustar-debug/streamx-tizen/actions/runs/51604764816)
+steht weiterhin `action_required` mit null Jobs. KeyManager-Prozessneustart,
+echte Provider-/TV-Messungen und F12-Recovery bleiben offen; F12 blockiert
+Migration und Release. Keine TV-Aktion, kein Merge/Release.
+
 ## 3. Gemeinsame Quellenabstraktion – Entwurf
 
 Ein `SourceAdapter` pro M3U/Xtream liefert normalisierte, begrenzte Seiten
