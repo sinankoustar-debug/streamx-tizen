@@ -350,6 +350,106 @@ test('host credential leak probe parses complete URL origin and credential path 
  assert.equal(probe('{"pass":"fixture_pass_84f"}'),true);
 });
 
+test('series details load on demand with bounded seasons and episodes, explicit play and Back restore',async t=>{
+ const h=harness({beforeStart(context){
+  vm.runInContext(fs.readFileSync('scripts/xtream-live-controller-fixture.js','utf8'),context);
+ }});
+ t.after(()=>h.close());await h.settle();
+ if(!h.el('settings').classList.contains('hidden')){h.key(10009);h.up(10009);}
+ const view=h.context.__testAPI.xtreamLiveTest,fixture=h.context.__xtreamFixture;
+ h.el('xtream-live-test-open').focus();h.el('xtream-live-test-open').click();
+ await until(()=>view.snapshot()&&view.snapshot().rows.length===50,3000);
+ const requests=fixture.count();
+ assert(view.selectType('series'));assert.equal(view.snapshot().rows[0].name,'Synthetic Series 0');
+ assert.equal(fixture.count(),requests);
+ const list=h.el('xtream-live-test-items');
+ let row=rows(list)[0];row.focus();row.click();
+ await until(()=>view.snapshot()&&view.snapshot().rows[0]&&view.snapshot().rows[0].type==='episode',3000);
+ assert.equal(fixture.count(),requests+1);
+ assert.equal(view.snapshot().groups.length,2);assert.equal(view.snapshot().rows.length,50);
+ assert.equal(view.snapshot().groups[0].id,'host-test:season:0:1');
+ assert.equal(view.snapshot().rows[0].stableId,'host-test:episode:0:1:0');
+ assert(view.next());assert.equal(view.snapshot().rows.length,1);
+ assert.equal(h.document.activeElement.streamxRecord.name,'Synthetic Episode 50');
+ assert(view.previous());assert(view.selectGroup('host-test:season:0:2'));
+ row=rows(list)[0];assert.equal(row.streamxRecord.name,'Synthetic Episode 51');row.focus();row.click();
+ assert.equal(h.context.__testAPI.player.entry().stableId,'host-test:episode:0:2:51');
+ assert.equal(h.context.__testAPI.player.entry().format,'mkv');
+ assert.equal(view.visible(),false);
+ assert(view.resumeAfterPlayback());assert.equal(h.document.activeElement.streamxRecord.stableId,'host-test:episode:0:2:51');
+ assert(view.back());assert.equal(view.snapshot().rows[0].name,'Synthetic Series 0');
+ assert.equal(h.document.activeElement.streamxRecord.stableId,'host-test:series:0');
+ assert.equal(fixture.leaked(),false);
+});
+
+test('series detail Back, partial data, source change and cancel fence stale callbacks',async t=>{
+ const h=harness({beforeStart(context){
+  vm.runInContext(fs.readFileSync('scripts/xtream-live-controller-fixture.js','utf8'),context);
+ }});
+ t.after(()=>h.close());await h.settle();
+ if(!h.el('settings').classList.contains('hidden')){h.key(10009);h.up(10009);}
+ const view=h.context.__testAPI.xtreamLiveTest,controller=h.context.__testAPI.xtreamController;
+ h.el('xtream-live-test-open').click();
+ await until(()=>view.snapshot()&&view.snapshot().rows.length===50,3000);
+ view.selectType('series');
+ const list=h.el('xtream-live-test-items'),original=controller.listEpisodes,pending=[];
+ controller.listEpisodes=(id,cb)=>pending.push(cb);
+ let row=rows(list)[0];row.focus();row.click();assert(view.back());
+ pending.shift()({status:'complete',complete:true,...controller.snapshot(),seasons:[],items:[]});
+ assert.equal(view.snapshot().rows[0].name,'Synthetic Series 0');
+ row=rows(list)[0];row.focus();row.click();
+ pending.shift()({...controller.snapshot(),status:'partial',complete:false,seasons:[],items:[]});
+ assert.match(h.el('xtream-live-test-status').textContent,/unvollständige/);
+ row.focus();row.click();controller.setSource('other');
+ pending.shift()({status:'complete',complete:true,seasons:[],items:[]});
+ assert.equal(view.snapshot(),null);
+ controller.listEpisodes=original;
+});
+
+test('season windows are capped at 50 and delayed episode play is fenced on area change',async t=>{
+ const h=harness({beforeStart(context){
+  vm.runInContext(fs.readFileSync('scripts/xtream-live-controller-fixture.js','utf8'),context);
+ }});
+ t.after(()=>h.close());await h.settle();
+ if(!h.el('settings').classList.contains('hidden')){h.key(10009);h.up(10009);}
+ const view=h.context.__testAPI.xtreamLiveTest,controller=h.context.__testAPI.xtreamController;
+ h.el('xtream-live-test-open').click();
+ await until(()=>view.snapshot()&&view.snapshot().rows.length===50,3000);
+ view.selectType('series');
+ const seriesId='host-test:series:0',scope=controller.snapshot();
+ const seasons=Array.from({length:51},(_,i)=>({id:'host-test:season:0:'+i,seriesId,name:'Season '+i}));
+ const episodes=seasons.map((season,i)=>({id:'host-test:episode:0:'+i+':'+i,sourceId:'host-test',
+  type:'episode',seriesId,seasonId:season.id,name:'Episode '+i}));
+ controller.listEpisodes=(id,cb)=>cb({...scope,status:'complete',complete:true,seasons,items:episodes});
+ let row=rows(h.el('xtream-live-test-items'))[0];row.focus();row.click();
+ assert.equal(view.snapshot().groups.length,50);assert(view.groupsNext());assert.equal(view.snapshot().groups.length,1);
+ assert(view.selectGroup(seasons[50].id));assert.equal(view.snapshot().rows[0].name,'Episode 50');
+ const pending=[];
+ controller.resolvePlay=(ref,cb)=>pending.push(()=>cb(null,{type:'episode',stableId:ref.stableId,format:'mp4',url:'https://synthetic.invalid/episode'}));
+ row=rows(h.el('xtream-live-test-items'))[0];row.focus();row.click();
+ const before=h.native.calls.filter(call=>call==='open').length;
+ assert(view.selectType('movies'));pending.shift()();
+ assert.equal(h.native.calls.filter(call=>call==='open').length,before);
+});
+
+test('cancel aborts a pending series detail and late transport completion cannot restore the hierarchy',async t=>{
+ const h=harness({beforeStart(context){
+  vm.runInContext(fs.readFileSync('scripts/xtream-live-controller-fixture.js','utf8'),context);
+ }});
+ t.after(()=>h.close());await h.settle();
+ if(!h.el('settings').classList.contains('hidden')){h.key(10009);h.up(10009);}
+ const view=h.context.__testAPI.xtreamLiveTest,fixture=h.context.__xtreamFixture,controller=h.context.__testAPI.xtreamController;
+ h.el('xtream-live-test-open').click();
+ await until(()=>view.snapshot()&&view.snapshot().rows.length===50,3000);
+ view.selectType('series');fixture.hold(true);fixture.deferAbort(true);
+ const start=fixture.count(),row=rows(h.el('xtream-live-test-items'))[0];row.focus();row.click();
+ assert.equal(controller.activeTransportRequests(),1);
+ h.el('xtream-live-test-cancel').click();assert.equal(view.snapshot(),null);
+ assert.equal(controller.activeTransportRequests(),1);
+ fixture.completeFrom(start,false);assert.equal(controller.activeTransportRequests(),0);
+ assert.equal(view.snapshot(),null);
+});
+
 test('duplicate logout waits for the first result and remains fenced across Back and re-entry',async t=>{
  const source=fixture(1),{h,root,status,bridge}=await setup(t,source);
  if(!h.el('settings').classList.contains('hidden')){h.key(10009);h.up(10009);}

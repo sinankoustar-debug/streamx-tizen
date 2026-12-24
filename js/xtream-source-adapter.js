@@ -31,6 +31,7 @@
     var categories = { live: [], movies: [], series: [] };
     var typeComplete = { live: false, movies: false, series: false };
     var seriesRefs = [], episodeRecords = Object.create(null), episodeRecordBytes = 0, operations = [];
+    var episodeSeries = Object.create(null), episodeRequests = Object.create(null), episodeSerial = 0, episodeSeasonCount = 0;
 
     function validSourceId(value) {
       return typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value);
@@ -121,6 +122,9 @@
           seriesRefs = [];
           episodeRecords = Object.create(null);
           episodeRecordBytes = 0;
+          episodeSeries = Object.create(null);
+          episodeRequests = Object.create(null);
+          episodeSeasonCount = 0;
         }
         var stale = operations.slice();
         operations = [];
@@ -440,6 +444,9 @@
             if (type === 'series') seriesRefs = candidate.refs;
             episodeRecords = Object.create(null);
             episodeRecordBytes = 0;
+            episodeSeries = Object.create(null);
+            episodeRequests = Object.create(null);
+            episodeSeasonCount = 0;
             typeComplete[type] = true;
             complete = TYPES.every(function (kind) { return typeComplete[kind]; });
             status = complete ? 'complete' : 'partial';
@@ -516,12 +523,14 @@
       seriesRefs.some(function (item) { if (item.id === seriesId) { ref = item; return true; } return false; });
       if (!ref) { call(callback, response(null, 'error', { errorCode: 'XTREAM_SERIES_NOT_FOUND' })); return; }
       var op = begin(callback), secret = readCredentials(), episodeGeneration = generation;
+      var seriesKey = '$' + seriesId, requestId = ++episodeSerial;
+      episodeRequests[seriesKey] = requestId;
       if (!secret) {
         finish(op, response(op, 'error', { errorCode: 'CREDENTIAL_INVALID' }));
         return;
       }
       request(op, 'get_series_info', { series_id: ref.providerId }, secret, function (error, data) {
-        if (episodeGeneration !== generation) {
+        if (episodeGeneration !== generation || episodeRequests[seriesKey] !== requestId) {
           finish(op, response(op, 'stale', { errorCode: 'XTREAM_STALE' }));
           return;
         }
@@ -534,20 +543,27 @@
           finish(op, response(op, 'error', { errorCode: 'XTREAM_RESPONSE_INVALID' }));
           return;
         }
-        var episodes = [], records = Object.create(null), partial = false, limited = false, recordBytes = 0;
+        var episodes = [], seasons = [], records = Object.create(null), partial = false, limited = false, recordBytes = 0;
         Object.keys(episodesObject).forEach(function (season) {
           var list = field(episodesObject, season);
-          if (!Array.isArray(list)) { partial = true; return; }
+          if (!Array.isArray(list) || safeString(season, 256) === null) { partial = true; return; }
+          var safeSeriesId = safeIdPart(ref.providerId), safeSeason = safeIdPart(season);
+          if (safeSeriesId === null || safeSeason === null || seasons.length >= maxRecords) {
+            partial = true; limited = seasons.length >= maxRecords; return;
+          }
+          var seasonId = sourceId + ':season:' + safeSeriesId + ':' + safeSeason;
+          var seasonCost = 128 + 2 * (seasonId.length + season.length);
+          if (recordBytes + seasonCost > maxLogicalBytes) { partial = true; limited = true; return; }
+          recordBytes += seasonCost;
+          seasons.push({ id: seasonId, seriesId: ref.id, name: 'Staffel ' + season });
           list.forEach(function (episode) {
-            if (episodes.length >= maxRecords) { partial = true; limited = true; return; }
+            if (episodes.length + seasons.length >= maxRecords) { partial = true; limited = true; return; }
             if (!objectValue(episode)) { partial = true; return; }
             var id = safeString(field(episode, 'id'), 256);
             if (id === null) { partial = true; return; }
             var name = safeString(field(episode, 'title'), 1024);
             if (name === null) name = safeString(field(field(episode, 'info'), 'name'), 1024);
             if (name === null) { name = 'Episode ' + id; partial = true; }
-            var safeSeriesId = safeIdPart(ref.providerId);
-            var safeSeason = safeIdPart(season);
             var safeEpisodeId = safeIdPart(id);
             if (safeSeriesId === null || safeSeason === null || safeEpisodeId === null) {
               partial = true;
@@ -567,7 +583,7 @@
             records['$' + episodeStableId] = {
               stableId: episodeStableId,
               providerId: id,
-              format: safeString(field(episode, 'container_extension'), 16),
+              format: (safeString(field(episode, 'container_extension'), 16) || '').toLowerCase(),
               seriesId: ref.id,
               season: season
             };
@@ -576,24 +592,30 @@
               sourceId: sourceId,
               type: 'episode',
               seriesId: ref.id,
+              seasonId: seasonId,
               name: name,
               group: 'Staffel ' + season
             });
             recordBytes += cost;
           });
         });
-        var recordCount = Object.keys(episodeRecords).length;
-        if (!partial && (recordCount + Object.keys(records).length > maxRecords ||
-            episodeRecordBytes + recordBytes > maxLogicalBytes)) {
+        var old = episodeSeries[seriesKey], recordCount = Object.keys(episodeRecords).length;
+        if (!partial && (recordCount + episodeSeasonCount - (old ? old.keys.length + old.seasons : 0) +
+            Object.keys(records).length + seasons.length > maxRecords ||
+            episodeRecordBytes - (old ? old.bytes : 0) + recordBytes > maxLogicalBytes)) {
           partial = true;
           limited = true;
         }
         if (!partial && op.active && episodeGeneration === generation) {
+          if (old) old.keys.forEach(function (key) { delete episodeRecords[key]; });
           Object.keys(records).forEach(function (key) { episodeRecords[key] = records[key]; });
-          episodeRecordBytes += recordBytes;
+          episodeRecordBytes += recordBytes - (old ? old.bytes : 0);
+          episodeSeasonCount += seasons.length - (old ? old.seasons : 0);
+          episodeSeries[seriesKey] = { keys: Object.keys(records), bytes: recordBytes, seasons: seasons.length };
         }
         finish(op, response(op, partial ? 'partial' : 'complete', {
           items: episodes,
+          seasons: seasons,
           total: episodes.length,
           complete: !partial,
           errorCode: partial ? (limited ? 'XTREAM_LIMIT_EXCEEDED' : 'XTREAM_RESPONSE_PARTIAL') : undefined

@@ -620,7 +620,7 @@ $('detail-play').addEventListener('click',playMovieDetail);
 $('detail-back').addEventListener('click',function(){closeMovieDetail(true);});
 function leavePlayback(current,group){
  clearLogoContext();itemList.refresh();
- if(current&&current.entry&&current.entry.xtreamTest){if(current.type==='movies'&&liveTestView&&liveTestView.resumeAfterPlayback())return;$('xtream-live-test-open').focus();return;}
+ if(current&&current.entry&&current.entry.xtreamTest){if(current.type!=='live'&&liveTestView&&liveTestView.resumeAfterPlayback())return;$('xtream-live-test-open').focus();return;}
  if(movieDetail){($('detail-play').disabled?$('detail-back'):$('detail-play')).focus();return;}
  if(!current||current.type!=='live'||state.view!=='live'){if(!itemList.focusKey(state.selected&&state.selected.stableId))itemList.focus(0);return;}
  if(group===state.groupId&&itemList.focusKey(current.entry.stableId))return;
@@ -1275,7 +1275,7 @@ playback=window.StreamXPlayback.create({doc:document,video:video,player:player,v
 vod=window.StreamXVod.create({doc:document,player:player,surface:video,message:toast,settings:openSettings,
  modalActive:function(){return !$('settings').classList.contains('hidden')||!$('playback-error').classList.contains('hidden');},
  elements:{root:$('vod-controls'),title:$('vod-title'),time:$('vod-time'),progress:$('vod-progress'),fill:$('vod-fill'),play:$('vod-play'),rewind:$('vod-rewind'),forward:$('vod-forward'),audio:$('vod-audio'),text:$('vod-text'),off:$('vod-off'),format:$('vod-format'),menu:$('vod-menu'),stop:$('vod-stop'),settings:$('vod-settings'),trackStatus:$('vod-track-status'),resume:$('vod-resume'),resumeText:$('vod-resume-text'),continueButton:$('vod-continue'),restart:$('vod-restart'),cancel:$('vod-cancel')},
- menu:function(){playback.exit();},stop:function(){state.selected=null;playback.reset();leavePlayback(null,null);}
+ menu:function(){playback.exit();},stop:function(){var current=playback.current();if(!testPlayback())state.selected=null;playback.reset();leavePlayback(current&&current.entry&&current.entry.xtreamTest?current:null,null);}
 });
 $('return-playback').addEventListener('click',function(){if(playback.returnTo())vod.open();});
 $('clear-resume').addEventListener('click',function(){toast(player.clearHistory()?'Gespeicherte Filmpositionen gelöscht.':'Filmpositionen konnten nicht gelöscht werden.');});
@@ -1307,11 +1307,11 @@ if(liveTestSwitch&&liveTestSwitch.enabled===true&&window.StreamXXtreamLiveTestVi
   groupsNextButton:$('xtream-live-test-groups-next'),previousButton:$('xtream-live-test-prev'),
   nextButton:$('xtream-live-test-next'),closeButton:$('xtream-live-test-close'),
   refreshButton:$('xtream-live-test-refresh'),cancelButton:$('xtream-live-test-cancel'),logoutButton:$('xtream-live-test-logout'),
-   liveButton:$('xtream-live-test-live'),moviesButton:$('xtream-live-test-movies'),heading:$('xtream-live-test-heading'),
+   liveButton:$('xtream-live-test-live'),moviesButton:$('xtream-live-test-movies'),seriesButton:$('xtream-live-test-series'),heading:$('xtream-live-test-heading'),
    video:video,play:liveTestController?function(row,result){
     if(resetInProgress)return false;
     playIntent+=1;
-    if(row.type==='movies')liveTestView.suspendForPlayback();
+    if(row.type!=='live')liveTestView.suspendForPlayback();
     playback.start({stableId:row.stableId,type:row.type,name:row.name,group:row.group,groupId:row.groupId,
      sequence:row.sequence,format:result.format,url:result.url,xtreamTest:true},
      {type:row.type,groupId:row.groupId,catalogId:null,session:true});

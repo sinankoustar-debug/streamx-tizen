@@ -137,7 +137,7 @@ jobs:
       - name: Real Chrome production-app detail hidden-resize geometry and focus regression (sandboxed, fictional data, not TV)
         # Production app with stubbed fictional playlist; launch failure is an explicit blocker, not a skip.
         run: node scripts/check-detail-geometry.js /usr/bin/google-chrome
-      - name: Real Chrome player/settings and synthetic Xtream Live/VOD play lifecycle (sandboxed, stubbed AVPlay)
+      - name: Real Chrome player/settings and synthetic Xtream Live/VOD/Series play lifecycle (sandboxed, stubbed AVPlay)
         # Production app; launch failure is an explicit blocker, not a skip. Not TV, native AVPlay or IME evidence.
         run: node scripts/check-player-settings.js /usr/bin/google-chrome
       - name: Benchmark first usable title/poster model and navigation separately from full Series index (synthetic host, not TV)

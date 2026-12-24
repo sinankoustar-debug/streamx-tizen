@@ -159,10 +159,36 @@ test('episodes are requested on demand and normalized without URL or credentials
  assert.equal(episodes.items[0].name,'Episode Alpha');
  assert.equal(episodes.items[0].group,'Staffel 1');
  assert.equal(episodes.items[0].seriesId,series.items[0].id);
+ assert.equal(episodes.seasons[0].id,adapter.snapshot().sourceId+':season:33:1');
+ assert.equal(episodes.items[0].seasonId,episodes.seasons[0].id);
  assert.equal(episodes.items[0].url,undefined);
  const request=transport.calls.find(call=>call.action==='get_series_info');
  assert.deepEqual(request.params,{series_id:'33'});
  assert.equal(JSON.stringify(episodes).includes('fictional-pass-sentinel'),false);
+});
+
+test('series detail replacement fences older responses, retains complete records on partial data and does not accumulate duplicate cache cost',async()=>{
+ const pending=[];
+ const transport=provider({get_series_info(params,secret,callback){pending.push(callback);}});
+ const adapter=Adapter.create({credentials:credentials(),transport,sourceId:'host-A',maxLogicalBytes:8192});
+ await connect(adapter);
+ const seriesId=(await call(adapter,'listTitles','series',{})).items[0].id;
+ const first=call(adapter,'listEpisodes',seriesId),second=call(adapter,'listEpisodes',seriesId);
+ const valid={episodes:{'1':[{id:'44',title:'Episode',container_extension:'MP4'}],'2':[]}};
+ pending[1](null,valid);assert.equal((await second).status,'complete');
+ pending[0](null,{episodes:{'1':[{id:'45',title:'Outdated',container_extension:'mkv'}]}});
+ assert.equal((await first).status,'stale');
+ for(let i=0;i<4;i++){
+  const again=call(adapter,'listEpisodes',seriesId);pending[pending.length-1](null,valid);
+  const value=await again;assert.equal(value.status,'complete');assert.equal(value.seasons.length,2);
+ }
+ const partial=call(adapter,'listEpisodes',seriesId);
+ pending[pending.length-1](null,{episodes:{'1':[{id:'46',title:'Candidate'}],'2':{}}});
+ assert.equal((await partial).status,'partial');
+ const scope=adapter.snapshot();
+ const lookup=ref=>new Promise(resolve=>adapter.lookupPlay({...scope,type:'episode',seriesId,stableId:ref},(error,result)=>resolve({error,result})));
+ assert.equal((await lookup('host-A:episode:33:1:44')).result.format,'mp4');
+ assert.equal((await lookup('host-A:episode:33:1:46')).error.code,'XTREAM_PLAY_NOT_FOUND');
 });
 
 test('source switch, cancellation, and late responses are fenced',async()=>{

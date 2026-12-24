@@ -66,6 +66,20 @@
       for (i = 0; i < 53; i += 1) titles.push({ stream_id: String(i), name: (version > 1 ? 'Refreshed Movie ' : version ? 'Updated Movie ' : 'Synthetic Movie ') + i, category_id: i < 51 ? '0' : '50', container_extension: 'MKV' });
       return titles;
     }
+    if (action === 'get_series_categories') {
+      for (i = 0; i < 51; i += 1) groups.push({ category_id: String(i), category_name: 'Synthetic Series Group ' + i });
+      return groups;
+    }
+    if (action === 'get_series') {
+      for (i = 0; i < 53; i += 1) titles.push({ series_id: String(i), name: (version > 2 ? 'Refreshed Series ' : 'Synthetic Series ') + i, category_id: i < 51 ? '0' : '50' });
+      return titles;
+    }
+    if (action === 'get_series_info') {
+      var episodes = { '1': [], '2': [] };
+      for (i = 0; i < 51; i += 1) episodes['1'].push({ id: String(i), title: 'Synthetic Episode ' + i, container_extension: 'MP4' });
+      episodes['2'].push({ id: '51', title: 'Synthetic Episode 51', container_extension: 'MKV' });
+      return { episodes: episodes };
+    }
     return [];
   }
   function finish(xhr, fail) {

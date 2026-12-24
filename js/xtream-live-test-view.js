@@ -13,10 +13,11 @@
     var groupsNextButton = options.groupsNextButton, previousButton = options.previousButton;
     var nextButton = options.nextButton, closeButton = options.closeButton;
     var list = null, page = null, origin = null, viewType = 'live', suspended = false, playFocus = null;
+    var hierarchy = null, detailsPending = false;
     var status = options.status;
     var controller = options.controller, operation = 0, refreshing = false, loggingOut = false, playRevision = 0, playFailure = 0;
     var refreshButton = options.refreshButton, cancelButton = options.cancelButton, logoutButton = options.logoutButton;
-    var liveButton = options.liveButton, moviesButton = options.moviesButton;
+    var liveButton = options.liveButton, moviesButton = options.moviesButton, seriesButton = options.seriesButton;
     var formats = { mp4: true, mkv: true, avi: true, m3u8: true, ts: true, mov: true, webm: true };
 
     function message(text) { if (status) status.textContent = text; }
@@ -43,6 +44,8 @@
     function inView(node) { return !!node && root.contains(node); }
     function clearPage() {
       var owned = inView(doc.activeElement);
+      hierarchy = null;
+      detailsPending = false;
       page = null;
       list.setWindow([]);
       renderGroups([]);
@@ -94,22 +97,27 @@
     }
     function activate(button) {
       if (!currentPage() || !button.streamxRecord || page.rows.indexOf(button.streamxRecord) < 0) return;
+      if (viewType === 'series' && !hierarchy) {
+        openSeries(button.streamxRecord);
+        return;
+      }
       if (!controller || typeof controller.resolvePlay !== 'function' || typeof options.play !== 'function' ||
           page.status !== 'complete' || !page.scopeComplete) {
         message('Testansicht: Wiedergabe gesperrt.');
         return;
       }
       var row = button.streamxRecord, expected = scope(), focused = doc.activeElement, token = ++playRevision, called = false;
+      var playType = hierarchy ? 'episode' : viewType;
       message('Testansicht: Wiedergabe wird aufgelöst.');
       try {
         controller.resolvePlay({sourceId:expected.sourceId,epoch:expected.epoch,generation:expected.generation,
-          type:viewType,stableId:row.stableId}, function (error, result) {
+          type:playType,stableId:row.stableId,seriesId:row.seriesId}, function (error, result) {
           if (called) return;
           called = true;
           if (!active || token !== playRevision || doc.activeElement !== focused || !sameScope(expected, scope()) ||
               !page || page.status !== 'complete' || !page.scopeComplete ||
               !sameScope(expected, page) || page.rows.indexOf(row) < 0) return;
-          if (error || !result || result.type !== viewType || result.stableId !== row.stableId ||
+          if (error || !result || result.type !== playType || result.stableId !== row.stableId ||
               typeof result.url !== 'string' || !Object.prototype.hasOwnProperty.call(formats, result.format)) {
             message('Testansicht: Wiedergabe nicht verfügbar.');
             return;
@@ -126,7 +134,25 @@
         if (!called && active && token === playRevision) message('Testansicht: Wiedergabe nicht verfügbar.');
       }
     }
+    function showPage(value, focus, focused) {
+      page = value;
+      var owned = inView(doc.activeElement);
+      renderGroups(value.groups);
+      if (groupsPreviousButton) groupsPreviousButton.disabled = value.groupsPreviousDone;
+      if (groupsNextButton) groupsNextButton.disabled = value.groupsDone;
+      if (previousButton) previousButton.disabled = value.previousDone;
+      if (nextButton) nextButton.disabled = value.done;
+      list.setWindow(value.rows);
+      message(value.status === 'partial' || !value.scopeComplete ?
+        'Testansicht: unvollständige Daten; Wiedergabe gesperrt.' :
+        viewType === 'series' && !hierarchy ? 'Testansicht: OK öffnet Staffeln.' :
+        controller && options.play ? 'Testansicht: OK startet synthetische Wiedergabe.' :
+        'Testansicht: Wiedergabe gesperrt.');
+      if (!value.rows.length && owned) root.focus();
+      else if (focus && doc.activeElement === focused) list.focus(0);
+    }
     function load(request, focus) {
+      detailsPending = false;
       playRevision += 1;
       var token = ++revision, expected = scope(), focused = doc.activeElement, called = false;
       request.type = viewType;
@@ -149,24 +175,102 @@
             message('Testansicht: Daten nicht verfügbar.');
             return;
           }
-          page = value;
-          var owned = inView(doc.activeElement);
-          renderGroups(value.groups);
-          if (groupsPreviousButton) groupsPreviousButton.disabled = value.groupsPreviousDone;
-          if (groupsNextButton) groupsNextButton.disabled = value.groupsDone;
-          if (previousButton) previousButton.disabled = value.previousDone;
-          if (nextButton) nextButton.disabled = value.done;
-          list.setWindow(value.rows);
-          message(value.status === 'partial' || !value.scopeComplete ?
-            'Testansicht: unvollständige Daten; Wiedergabe gesperrt.' :
-            controller && options.play ? 'Testansicht: OK startet synthetische Wiedergabe.' :
-            'Testansicht: Wiedergabe gesperrt.');
-          if (!value.rows.length && owned) root.focus();
-          else if (focus && doc.activeElement === focused) list.focus(0);
+          showPage(value, focus, focused);
         });
       } catch (ignore) {
         if (!called && active && token === revision) message('Testansicht: Daten nicht verfügbar.');
       }
+    }
+    function openSeries(row) {
+      if (!controller || typeof controller.listEpisodes !== 'function' || detailsPending ||
+          page.status !== 'complete' || !page.scopeComplete) {
+        message('Testansicht: Serieninformationen nicht verfügbar.');
+        return;
+      }
+      var expected = scope(), focused = doc.activeElement, parent = page, token = ++revision, called = false;
+      detailsPending = true;
+      playRevision += 1;
+      message('Testansicht: Staffeln werden geladen.');
+      try {
+        controller.listEpisodes(row.stableId, function (result) {
+          if (called) return;
+          called = true;
+          if (!active || token !== revision || viewType !== 'series') return;
+          detailsPending = false;
+          if (!sameScope(expected, scope()) || !result || !sameScope(expected, result)) {
+            if (!sameScope(expected, scope())) clearPage();
+            message('Testansicht: Quelle geändert; erneut öffnen.');
+            return;
+          }
+          if (result.status !== 'complete' || result.complete !== true ||
+              !Array.isArray(result.seasons) || !Array.isArray(result.items) ||
+              result.seasons.length + result.items.length > 200000) {
+            message(result.status === 'partial' ? 'Testansicht: unvollständige Seriendaten; Wiedergabe gesperrt.' :
+              'Testansicht: Serieninformationen nicht verfügbar.');
+            return;
+          }
+          var groups = [], byId = Object.create(null), valid = true;
+          result.seasons.forEach(function (season) {
+            if (!season || typeof season.id !== 'string' || typeof season.name !== 'string' ||
+                season.seriesId !== row.stableId || byId['$' + season.id]) { valid = false; return; }
+            var group = { id: season.id, name: season.name, rows: [] };
+            groups.push(group);
+            byId['$' + group.id] = group;
+          });
+          result.items.forEach(function (item) {
+            var group = item && byId['$' + item.seasonId];
+            if (!group || item.type !== 'episode' || item.seriesId !== row.stableId ||
+                item.sourceId !== expected.sourceId || typeof item.id !== 'string' || typeof item.name !== 'string') {
+              valid = false; return;
+            }
+            group.rows.push({ stableId: item.id, type: 'episode', seriesId: item.seriesId,
+              name: item.name, group: group.name, groupId: group.id, sequence: group.rows.length });
+          });
+          if (!valid) { message('Testansicht: unvollständige Seriendaten; Wiedergabe gesperrt.'); return; }
+          hierarchy = { parent: parent, seriesId: row.stableId, groups: groups, scope: expected };
+          showHierarchy(0, 0, 0, doc.activeElement === focused);
+        });
+      } catch (ignore) {
+        if (!called && active && token === revision) {
+          detailsPending = false;
+          message('Testansicht: Serieninformationen nicht verfügbar.');
+        }
+      }
+    }
+    function showHierarchy(groupIndex, groupStart, rowStart, focus) {
+      var groups = hierarchy.groups, group = groups[groupIndex] || null, rows = group ? group.rows : [];
+      var shownGroups = groups.slice(groupStart, groupStart + 50);
+      var shownRows = rows.slice(rowStart, rowStart + 50);
+      var focused = doc.activeElement;
+      hierarchy.groupIndex = groupIndex;
+      hierarchy.groupStart = groupStart;
+      hierarchy.rowStart = rowStart;
+      showPage({ sourceId: hierarchy.scope.sourceId, epoch: hierarchy.scope.epoch,
+        generation: hierarchy.scope.generation, type: 'series', status: 'complete', scopeComplete: true,
+        rows: shownRows, groups: shownGroups, groupId: group && group.id,
+        done: rowStart + shownRows.length >= rows.length, previousDone: rowStart === 0,
+        groupsDone: groupStart + shownGroups.length >= groups.length, groupsPreviousDone: groupStart === 0
+      }, focus, focused);
+    }
+    function back() {
+      if (!active) return false;
+      if (detailsPending) {
+        detailsPending = false;
+        revision += 1;
+        message('Testansicht: Serienauswahl.');
+        return true;
+      }
+      if (hierarchy) {
+        var old = hierarchy;
+        hierarchy = null;
+        revision += 1;
+        playRevision += 1;
+        if (!sameScope(old.scope, scope())) { clearPage(); message('Testansicht: Quelle geändert; erneut öffnen.'); return true; }
+        showPage(old.parent, false, doc.activeElement);
+        if (!list.focusKey(old.seriesId)) root.focus();
+        return true;
+      }
+      return exit();
     }
     function enter() {
       if (!enabled || active || !bridge || typeof bridge.load !== 'function' ||
@@ -203,10 +307,11 @@
     }
     function refresh() {
       if (!active || !controller || refreshing || !currentPage()) return false;
-      var token = ++operation, called = false;
+      var token = ++operation, called = false, parent = hierarchy ? hierarchy.parent : page;
       playRevision += 1;
       refreshing = true;
       revision += 1;
+      detailsPending = false;
       message('Testansicht: aktualisiert.');
       try {
         controller.refresh(viewType, function (error, result) {
@@ -218,7 +323,8 @@
             message('Testansicht: Aktualisierung fehlgeschlagen; bisherige Daten bleiben.');
             return;
           }
-          load(page ? { groupId: page.groupId, groupAfter: page.groupAfter, after: page.after } : {}, false);
+          hierarchy = null;
+          load(parent ? { groupId: parent.groupId, groupAfter: parent.groupAfter, after: parent.after } : {}, false);
         });
       } catch (ignore) {
         if (!called && active && token === operation) {
@@ -269,6 +375,8 @@
       if (!active) return false;
       active = false;
       suspended = false;
+      hierarchy = null;
+      detailsPending = false;
       revision += 1;
       playRevision += 1;
       operation += 1;
@@ -291,26 +399,38 @@
     }
     function group(id) {
       if (!currentPage() || !page.groups.some(function (item) { return item.id === id; })) return false;
+      if (hierarchy) {
+        var index = -1;
+        hierarchy.groups.some(function (item, i) { if (item.id === id) { index = i; return true; } return false; });
+        if (index < 0) return false;
+        playRevision += 1;
+        showHierarchy(index, hierarchy.groupStart, 0, true);
+        return true;
+      }
       load({ groupId: id, groupAfter: page.groupAfter }, true);
       return true;
     }
     function next() {
       if (!currentPage() || page.done) return false;
+      if (hierarchy) { playRevision += 1; showHierarchy(hierarchy.groupIndex, hierarchy.groupStart, hierarchy.rowStart + 50, true); return true; }
       load({ groupId: page.groupId, groupAfter: page.groupAfter, after: page.nextAfter }, true);
       return true;
     }
     function previous() {
       if (!currentPage() || page.previousDone) return false;
+      if (hierarchy) { playRevision += 1; showHierarchy(hierarchy.groupIndex, hierarchy.groupStart, Math.max(0, hierarchy.rowStart - 50), true); return true; }
       load({ groupId: page.groupId, groupAfter: page.groupAfter, backward: true, before: page.previousAnchor }, true);
       return true;
     }
     function groupsNext() {
       if (!currentPage() || page.groupsDone) return false;
+      if (hierarchy) { showHierarchy(hierarchy.groupIndex, hierarchy.groupStart + 50, hierarchy.rowStart, false); return true; }
       load({ groupId: page.groupId, groupAfter: page.nextGroupAfter, after: page.after }, false);
       return true;
     }
     function groupsPrevious() {
       if (!currentPage() || page.groupsPreviousDone) return false;
+      if (hierarchy) { showHierarchy(hierarchy.groupIndex, Math.max(0, hierarchy.groupStart - 50), hierarchy.rowStart, false); return true; }
       load({ groupId: page.groupId, groupsBackward: true, groupsBefore: page.groupAfter + 1, after: page.after }, false);
       return true;
     }
@@ -323,8 +443,11 @@
       return false;
     }
     function selectType(type) {
-      if (!active || suspended || ['live', 'movies'].indexOf(type) < 0 || type === viewType) return false;
+      if (!active || suspended || ['live', 'movies', 'series'].indexOf(type) < 0 || type === viewType) return false;
+      if (refreshing) { message('Testansicht: Aktualisierung läuft.'); return false; }
       viewType = type;
+      hierarchy = null;
+      detailsPending = false;
       playRevision += 1;
       page = null;
       list.setWindow([]);
@@ -342,14 +465,18 @@
         moviesButton.classList.toggle('active', type === 'movies');
         moviesButton.setAttribute('aria-pressed', type === 'movies' ? 'true' : 'false');
       }
-      if (options.heading) options.heading.textContent = type === 'movies' ? 'Xtream Filme – Hosttest' : 'Xtream Live – Hosttest';
-      if (groupsRoot) groupsRoot.setAttribute('aria-label', type === 'movies' ? 'Synthetische Filmkategorien' : 'Synthetische Gruppen');
-      if (listRoot) listRoot.setAttribute('aria-label', type === 'movies' ? 'Synthetische Filme' : 'Synthetische Sender');
+      if (seriesButton) {
+        seriesButton.classList.toggle('active', type === 'series');
+        seriesButton.setAttribute('aria-pressed', type === 'series' ? 'true' : 'false');
+      }
+      if (options.heading) options.heading.textContent = type === 'series' ? 'Xtream Serien – Hosttest' : type === 'movies' ? 'Xtream Filme – Hosttest' : 'Xtream Live – Hosttest';
+      if (groupsRoot) groupsRoot.setAttribute('aria-label', type === 'series' ? 'Synthetische Serienkategorien' : type === 'movies' ? 'Synthetische Filmkategorien' : 'Synthetische Gruppen');
+      if (listRoot) listRoot.setAttribute('aria-label', type === 'series' ? 'Synthetische Serien' : type === 'movies' ? 'Synthetische Filme' : 'Synthetische Sender');
       load({}, false);
       return true;
     }
     function suspendForPlayback() {
-      if (!active || suspended || viewType !== 'movies') return false;
+      if (!active || suspended || viewType === 'live') return false;
       suspended = true;
       root.classList.add('hidden');
       return true;
@@ -364,7 +491,7 @@
     }
     function navigate(key) {
       if (!active || suspended) return false;
-      if (key === 'Back') return exit();
+      if (key === 'Back') return back();
       var focused = doc.activeElement;
       var groups = groupsRoot ? groupsRoot.querySelectorAll('button') : [];
       var groupIndex = -1, i;
@@ -375,13 +502,17 @@
         return true;
       }
       if (focused === closeButton) {
+        if (key === 'ArrowLeft' && seriesButton) { seriesButton.focus(); return true; }
         if (key === 'ArrowDown' && controller && refreshButton) refreshButton.focus();
         else if (key === 'ArrowDown' && groups.length) groups[0].focus();
         return true;
       }
-      if (focused === liveButton || focused === moviesButton) {
+      if (focused === liveButton || focused === moviesButton || focused === seriesButton) {
         if (key === 'ArrowLeft' && focused === moviesButton) liveButton.focus();
+        else if (key === 'ArrowLeft' && focused === seriesButton && moviesButton) moviesButton.focus();
         else if (key === 'ArrowRight' && focused === liveButton) moviesButton.focus();
+        else if (key === 'ArrowRight' && focused === moviesButton && seriesButton) seriesButton.focus();
+        else if (key === 'ArrowRight' && focused === seriesButton && closeButton) closeButton.focus();
         else if (key === 'ArrowDown' && groupsRoot && groupsRoot.querySelectorAll('button').length) groupsRoot.querySelector('button').focus();
         else if (key === 'ArrowUp' && closeButton) closeButton.focus();
         return true;
@@ -462,9 +593,10 @@
     if (nextButton) nextButton.addEventListener('click', next);
     if (groupsPreviousButton) groupsPreviousButton.addEventListener('click', groupsPrevious);
     if (groupsNextButton) groupsNextButton.addEventListener('click', groupsNext);
-    if (closeButton) closeButton.addEventListener('click', exit);
+    if (closeButton) closeButton.addEventListener('click', back);
     if (liveButton) liveButton.addEventListener('click', function () { selectType('live'); });
     if (moviesButton) moviesButton.addEventListener('click', function () { selectType('movies'); });
+    if (seriesButton) seriesButton.addEventListener('click', function () { selectType('series'); });
     if (controller && refreshButton && cancelButton && logoutButton) {
       refreshButton.parentNode.classList.remove('hidden');
       refreshButton.addEventListener('click', refresh);
@@ -472,7 +604,7 @@
       logoutButton.addEventListener('click', logout);
     }
     return {
-      enter: enter, back: exit, disable: function () { enabled = false; return exit(); },
+      enter: enter, back: back, disable: function () { enabled = false; return exit(); },
       playError: function () { playFailure += 1; if (active) message('Testansicht: Wiedergabe nicht verfügbar.'); },
       selectGroup: selectGroup, selectType: selectType, suspendForPlayback: suspendForPlayback,
       resumeAfterPlayback: resumeAfterPlayback, visible: function () { return active && !suspended; },

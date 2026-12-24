@@ -986,6 +986,30 @@ Hostname statt Host-Teilstrings; Testmeldungen prüfen weiterhin die
 Zugangsdaten selbst. Tizen-/AVPlay-Verhalten bleibt unbewiesen; F12 bleibt
 Freigabeblocker.
 
+### 8.4b.2 Synthetische Serien im Testview
+
+Der default-off Hostview zeigt Serienkategorien und Titelseiten. Erst die
+explizite Serienauswahl lädt `get_series_info`; die Staffeln erscheinen als
+Gruppen, ihre Episoden als Titelfenster mit höchstens 50 Einträgen. Stabile
+Staffel- und Episodenkennungen enthalten Quellen- und Serienkontext. Back
+stellt die Serienseite und den Serienfokus wieder her; Back oder Stop nach
+der Testwiedergabe kehrt zur Episode zurück. Nur vollständige Antworten
+liefern abspielbare Episoden; Fehler und partielle Antworten bleiben sichtbar
+und lösen keine Wiedergabe aus. Ein explizites Play benötigt den
+generationstreuen Lookup samt Serienkontext und ein freigegebenes Format.
+Refresh ersetzt den Serienbereich und verlässt die Detailansicht, ohne die
+laufende Wiedergabe neu abzustimmen. Abbruch, Logout und Quellwechsel sperren
+verspätete Ergebnisse.
+
+Die Seitengrenze begrenzt nur UI-Fenster, nicht die bereits dekodierte
+Providerantwort: `get_series_info` wird vollständig empfangen und bis zur
+bestehenden Datensatz-/logischen Bytegrenze im RAM verarbeitet; es gibt keine
+erfundene Providerpagination oder garantierte Peak-RAM-Grenze. Erneutes Laden
+derselben Serie ersetzt deren Lookupbestand statt die Kosten zu akkumulieren.
+Nur synthetischer XHR und AVPlay-Stub im Host; keine echte Anbieter-,
+KeyManager-, Schema- oder Manifestintegration. Tizen-/AVPlay-Geräteprüfung
+und F12 bleiben offen. JavaScript-Strings können nicht sicher gelöscht werden.
+
 ## 3. Gemeinsame Quellenabstraktion – Entwurf
 
 Ein `SourceAdapter` pro M3U/Xtream liefert normalisierte, begrenzte Seiten
