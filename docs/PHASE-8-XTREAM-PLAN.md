@@ -772,6 +772,69 @@ erwogen werden. Dieser Schritt enthält keinen solchen Schalter und ändert
 weder `index.html` noch `app.js`, Paket-Allowlist, M3U- oder Legacy-Xtream-
 Pfad.
 
+### 8.4a.4b Bewertung: App-Renderer-Patch noch nicht sicher klein
+
+Der angefragte Live-only-App-Patch wird in diesem Schritt **nicht** umgesetzt.
+Das ist kein pauschaler technischer Ausschluss: Die aktuelle Codebasis zeigt
+konkrete Verträge, die ein isolierter Testschalter allein nicht erfüllt:
+
+* `app.js:546-568` routet nicht-lokale Ansichten nach `renderMemory()`.
+  Dieser erzeugt Gruppen, Seitenanker und Auswahl aus `state.entries` über
+  `StreamXListData.session`; `PageBridge.load()` liefert dagegen bereits
+  begrenzte Gruppen-/Titel-Fenster und eigene Cursor/Anker. Direktes Übergeben
+  an `applySnapshot()` (`app.js:451-480`) würde zusätzlich Katalog-, Serien-,
+  Such-, Auswahl- und Published-View-Zustand ändern, den die Live-only-
+  Bridge-Antwort nicht bereitstellt.
+* Gruppen-OK mutiert die gemeinsame Navigation in `groupButton()`
+  (`app.js:437-445`); die Pager-Buttons rufen `navigatePage()` auf
+  (`app.js:1121`, Bindings bei `1149-1150`). Ein Bridge-View braucht eigene
+  Gruppen- und Titelanker, Fokuswiederherstellung und stale-Request-Fencing.
+  Aktuelles `Back`-Routing (`app.js:1278-1289`) kennt keinen separaten
+  Xtream-Test-View-Stack. Ein Zweig allein bei `render()` wäre deshalb kein
+  vollständiger, sicher rückkehrbarer View.
+* Item-Klicks gehen über `itemButton()` zu `play()` (`app.js:432-435`,
+  `app.js:723`). Ein Bridge-Titel hat absichtlich keine URL; ihn als
+  gewöhnlichen Live-Eintrag durchzureichen könnte die bestehende
+  Playback-Session mit unvollständiger Quelle verändern. Für den hier
+  geforderten Kategorien-/Titelversuch müsste Play sichtbar und explizit
+  gesperrt bleiben, bis App-seitige Absicht und Play-Auflösung verbunden
+  reviewed sind.
+* Legacy `startXtream()` ersetzt nach erfolgreichem Fetch State und Playback
+  (`app.js:1032-1050`), während Settings/Back/Logout und Fokus-Restore eigene
+  Regeln haben. Ein separat injizierter Host-Controller ist im aktuellen
+  `app.js` nicht vorhanden; eine neue versteckte globale Konfiguration,
+  deren Herkunft/Lifecycle nicht definiert ist, wäre nicht sicherer als ein
+  minimaler sauberer Test-Seam.
+* Ein Runtime-Script-Set müsste Credential-Session, SourceAdapter,
+  PageBridge, PlayResolver, TransportLifecycle und Controller in
+  Abhängigkeitsreihenfolge einbinden. `index.html` führt aktuell nur die
+  freigegebene Legacy-Reihenfolge bis `app.js` (`index.html:165-184`);
+  `prepare-release.js:5,19-22` verwirft nicht gelistete Assets, und
+  `tests/app-data.test.js` vergleicht die Script-Reihenfolge exakt.
+  `tests/release-package.test.js` prüft außerdem das gestagte Dateiset.
+  Alle Änderungen an HTML, Allowlist und Host-Fixtures wären nötig, aber
+  würden für sich noch keinen echten Fokus-/Back-/Logout-Vertrag herstellen.
+
+**Kleinster sicherer Folgeschritt:** zuerst ein isolierter App-View-Adapter
+mit ausschließlich synthetischen Live-Gruppen/Titeln und dem vorhandenen
+virtuellen Renderer entwerfen. Der Testschalter muss standardmäßig `false`
+sein und ausschließlich in Hosttests samt explizit injizierter RAM-Session
+und Fake-Transport eingeschaltet werden; kein produktiver Netzwerkaufbau.
+Der View-Adapter besitzt einen eigenen Request-Token, Cursorzustand und
+Fokus-Snapshot; Back/Disable invalidieren den Token und stellen Fokus auf
+eine weiterhin gültige Kontrolle wieder her. Titel bleiben sichtbar, aber
+Play/OK ist mit klarer Teststatusmeldung deaktiviert. M3U und Legacy-Xtream
+laufen unverändert durch die bisherige `render()`-Verzweigung.
+
+Nur wenn dieser synthetische View unabhängig die Off/On-Parität, Gruppen-/
+Seitennavigation, Back, stale Antworten, Fehler, laufendes Playback und
+Fokuswechsel belegt, folgt ein separater Review-Schritt für Script-
+Einbindung und Release-Allowlist. Erst danach kann geprüft werden, ob die
+Controller-Credentials und Xtream-Refresh-/Logout-Lifecycle-Events ohne
+Mischung mit `state.xtream` sicher anbindbar sind. Für den aktuellen Auftrag
+bleiben `index.html`, `app.js`, `scripts/prepare-release.js` und die
+Legacy-Pfade daher unverändert.
+
 ## 3. Gemeinsame Quellenabstraktion – Entwurf
 
 Ein `SourceAdapter` pro M3U/Xtream liefert normalisierte, begrenzte Seiten
