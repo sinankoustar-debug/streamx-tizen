@@ -6,7 +6,13 @@
 // Host Chrome evidence only; not Tizen/TV/AVPlay evidence. Optional argv[3]: screenshot directory.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),cp=require('node:child_process'),assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
-const browser=process.argv[2],smoke=process.argv[3]==='--smoke-2k',fetchOnly=process.argv[3]==='--fetch-only',shots=smoke||fetchOnly?null:process.argv[3];if(!browser||!path.isAbsolute(browser)||!fs.existsSync(browser))throw Error('EXPLICIT_INSTALLED_BROWSER_REQUIRED');
+const cliArgs=process.argv.slice(3),browser=process.argv[2],smoke=cliArgs[0]==='--smoke-2k',fetchOnly=cliArgs[0]==='--fetch-only',fetchBenchmark=cliArgs[0]==='--fetch-benchmark';
+const benchmarkCount=Number((cliArgs.find(x=>x.indexOf('--count=')===0)||'--count=2000').slice(8));
+const benchmarkRuns=Number((cliArgs.find(x=>x.indexOf('--runs=')===0)||'--runs=3').slice(7));
+const benchmarkOutput=(cliArgs.find(x=>x.indexOf('--output=')===0)||'').slice(9);
+const shots=smoke||fetchOnly||fetchBenchmark?null:process.argv[3];if(!browser||!path.isAbsolute(browser)||!fs.existsSync(browser))throw Error('EXPLICIT_INSTALLED_BROWSER_REQUIRED');
+if(fetchBenchmark&&(![2000,10000,50000,76080].includes(benchmarkCount)||!Number.isInteger(benchmarkRuns)||benchmarkRuns<1||benchmarkRuns>10))throw Error('INVALID_FETCH_BENCHMARK_OPTIONS');
+if(benchmarkOutput&&(!path.isAbsolute(benchmarkOutput)||!path.resolve(benchmarkOutput).startsWith(path.resolve(os.tmpdir())+path.sep)))throw Error('BENCHMARK_OUTPUT_MUST_BE_UNDER_TMPDIR');
 if(shots)fs.mkdirSync(shots,{recursive:true});
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),'streamx-player-'));
 const SEED='https://streamx-test.invalid/phase3d-seed.m3u';
@@ -14,7 +20,7 @@ const SEED='https://streamx-test.invalid/phase3d-seed.m3u';
 const SENTINEL={host:'http://sentinel-host-3d.invalid:8080',user:'sentinel_user_3d',pass:'sentinel_pass_3d',url:'https://sentinel-url-3d.invalid/get.php?username=sentinel_u&password=sentinel_p'};
 const live=Array.from({length:30},(_,i)=>'#EXTINF:-1 group-title="Synthetic Live '+(i%2)+'",Fictional Channel '+i+(i===2?' with a deliberately long synthetic name for ellipsis checks':'')+'\nhttps://streamx-test.invalid/live/'+i+'.ts');
 const movies=Array.from({length:6},(_,i)=>'#EXTINF:-1 group-title="Synthetic Movies",Fictional Movie '+i+(i===0?' with a deliberately long synthetic title that must ellipsize in the transport panel':'')+'.mp4\nhttps://streamx-test.invalid/movie/'+i+'.mp4');
-const playlist=smoke?require('./synthetic-playlist-fixture').makePlaylist(2000).replace(/ tvg-logo="[^"]*"/g,''):'#EXTM3U\n'+live.concat(movies).join('\n');
+const playlist=smoke||fetchBenchmark?require('./synthetic-playlist-fixture').makePlaylist(2000).replace(/ tvg-logo="[^"]*"/g,''):'#EXTM3U\n'+live.concat(movies).join('\n');
 // Minimal synchronous-state AVPlay recorder. Duration/position/tracks are scenario-controlled.
 const avplay=`window.__av={calls:[],duration:0,position:0,state:'NONE',listener:{}};window.webapis={avplay:{
  getState:function(){return __av.state;},open:function(u){__av.calls.push('open');__av.state='IDLE';},close:function(){__av.calls.push('close');__av.state='NONE';},
@@ -790,7 +796,111 @@ async function runFetchTransportSmoke(w,h){
   console.log('PASS Chrome default-off Fetch transport seam '+w+'x'+h+': explicit selection, RAM login, no XHR fallback, playback blocked, cancel/source/logout retain slots through body end');
  }finally{child.kill();await wait(200);}
 }
-(async()=>{if(fetchOnly){await runFetchTransportSmoke(1920,1080);return;}for(const [w,h] of (smoke?[[1920,1080]]:[[1920,1080],[1280,720]]))await run(w,h);if(!smoke){await runLiveTestView(1920,1080);for(const [w,h] of [[1920,1080],[1280,720]])await runFetchTransportSmoke(w,h);}})().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{
+async function runFetchBaseline(count,runNumber){
+ const url=stage(true,'fetch',count),child=cp.spawn(browser,['--headless=new','--disable-gpu','--enable-precise-memory-info','--no-first-run','--disable-background-networking','--disable-extensions','--no-default-browser-check','--force-device-scale-factor=1',
+  '--window-size=1920,1080','--user-data-dir='+path.join(temp,'profile-benchmark-'+runNumber),'--remote-debugging-pipe','about:blank'],{stdio:['ignore','ignore','pipe','pipe','pipe']});
+ let stderr='';child.stderr.on('data',d=>{stderr+=d;});
+ const send=cdp(child);
+ try{
+  const {targetInfos}=await send('Target.getTargets'),page=targetInfos.find(t=>t.type==='page');assert(page,'BENCHMARK_NO_PAGE '+stderr);
+  const {sessionId}=await send('Target.attachToTarget',{targetId:page.targetId,flatten:true}),s=(m,p)=>send(m,p,sessionId);
+  async function evaluate(fn,...args){const r=await s('Runtime.evaluate',{expression:'('+fn+')('+args.map(a=>JSON.stringify(a)).join(',')+')',awaitPromise:true,returnByValue:true});
+   if(r.exceptionDetails)throw Error('BENCHMARK_PAGE_EXCEPTION '+JSON.stringify(r.exceptionDetails).slice(0,600));return r.result.value;}
+  async function waitFor(fn,label,ms=120000,arg){const end=Date.now()+ms;while(Date.now()<end){if(await evaluate(fn,arg))return;await wait(25);}throw Error('BENCHMARK_TIMEOUT '+label+' '+stderr.slice(-600));}
+  async function frame(){await evaluate(function(){return new Promise(function(resolve){requestAnimationFrame(function(){requestAnimationFrame(resolve);});});});}
+  async function click(id,selector){const point=await evaluate(function(target,query){var n=target?document.getElementById(target):document.querySelector(query),r=n&&n.getBoundingClientRect();return r&&r.width&&r.height?{x:r.left+r.width/2,y:r.top+r.height/2}:null;},id,selector);assert(point,'BENCHMARK_CLICK '+(id||selector));
+   await s('Input.dispatchMouseEvent',{type:'mousePressed',x:point.x,y:point.y,button:'left',clickCount:1});await s('Input.dispatchMouseEvent',{type:'mouseReleased',x:point.x,y:point.y,button:'left',clickCount:1});}
+  async function key(code,name){for(const type of ['rawKeyDown','keyUp'])await s('Input.dispatchKeyEvent',{type: type,windowsVirtualKeyCode:code,nativeVirtualKeyCode:code,key:name,code:name});}
+  async function sample(){return evaluate(function(){var p=window.__p3d.xtreamLiveTest.snapshot(),source=window.__p3d.xtreamController.snapshot(),m=performance.memory||null,stats=window.__xtreamFixture.fetchStats(),requests=window.__xtreamFixture.fetchRequests(),byAction={};
+   requests.forEach(function(request){var key=request.action||'auth';byAction[key]=(byAction[key]||0)+1;});
+   return {elapsedMs:performance.now(),heap:{available:!!m,usedBytes:m?m.usedJSHeapSize:null,totalBytes:m?m.totalJSHeapSize:null,limitBytes:m?m.jsHeapSizeLimit:null},
+    domNodes:document.getElementsByTagName('*').length,visibleRows:document.querySelectorAll('#xtream-live-test-items button:not(.hidden)').length,
+    legacyRows:document.querySelectorAll('#items .item:not(.hidden)').length,legacyCatalogCount:window.__p3d.state.catalog&&window.__p3d.state.catalog.count,
+    catalogCounts:source&&source.counts,
+    view:p&&{type:p.type,total:p.total,rows:p.rows.length,groups:p.groups.length,groupId:p.groupId,first:p.rows[0]&&p.rows[0].name},
+    requests:requests.length,requestsByAction:byAction,body:stats,activeSlots:window.__p3d.xtreamController.activeTransportRequests()};});}
+  async function measured(name,action,condition,conditionArg){const before=await evaluate(function(){return performance.now();}),wall=process.hrtime.bigint();await action();
+   if(condition)await waitFor(condition,name,120000,conditionArg);await frame();const after=await sample();after.timing={browserMs:+(after.elapsedMs-before).toFixed(3),harnessMs:+(Number(process.hrtime.bigint()-wall)/1e6).toFixed(3)};delete after.elapsedMs;return {name:name,...after};}
+  await s('Emulation.setDeviceMetricsOverride',{width:1920,height:1080,deviceScaleFactor:1,mobile:false});
+  await s('Page.enable');const start=process.hrtime.bigint();await s('Page.navigate',{url});
+  await waitFor(function(){var p=window.__p3d;return !!(p&&p.state.local&&p.state.catalog&&p.state.catalog.count===2000&&p.view()&&p.view().rows.length>0&&!p.busy());},'2k M3U app startup');
+  await waitFor(function(){return getComputedStyle(document.getElementById('xtream-live-test-open')).display!=='none';},'test entry');
+  await frame();
+  const appSample=await sample(),appStartup={name:'appStart',timing:{harnessMs:+(Number(process.hrtime.bigint()-start)/1e6).toFixed(3),documentElapsedMs:+appSample.elapsedMs.toFixed(3)},...appSample};delete appStartup.elapsedMs;
+  await click('xtream-live-test-open');
+  await waitFor(function(){return !document.getElementById('xtream-live-test-login').classList.contains('hidden');},'login view');
+  await evaluate(function(){document.getElementById('xtream-live-test-host').value='http://example.invalid';document.getElementById('xtream-live-test-user').value='fixture_user_84f';document.getElementById('xtream-live-test-pass').value='fixture_pass_84f';});
+  const loginStart=process.hrtime.bigint();
+  await evaluate(function(){performance.mark('streamx-bench-login-start');var root=document.getElementById('xtream-live-test-items'),done=false;
+   window.__streamxBenchObserver=new MutationObserver(function(){var row=root.querySelector('button:not(.hidden)'),rect=row&&row.getBoundingClientRect();
+    if(done||!rect||!rect.width||!rect.height)return;done=true;
+    requestAnimationFrame(function(){requestAnimationFrame(function(){if(document.body.contains(row))performance.mark('streamx-bench-first-list-ready');});});
+   });window.__streamxBenchObserver.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});});
+  await click('xtream-live-test-login-button');
+  await waitFor(function(){return performance.getEntriesByName('streamx-bench-auth-accepted').length>0;},'auth accepted');
+  const authAcceptedHarness=process.hrtime.bigint();
+  await waitFor(function(){return performance.getEntriesByName('streamx-bench-first-list-ready').length>0;},'first usable Xtream DOM list');
+  const login=await sample(),loginHarnessEnd=process.hrtime.bigint();
+  login.name='login';login.timing={browserMs:+(await evaluate(function(){return performance.getEntriesByName('streamx-bench-auth-accepted')[0].startTime-performance.getEntriesByName('streamx-bench-login-start')[0].startTime;})).toFixed(3),
+   harnessMs:+(Number(authAcceptedHarness-loginStart)/1e6).toFixed(3)};
+  const firstList=JSON.parse(JSON.stringify(login));firstList.name='firstUsableDOMList';
+  firstList.timing={browserMs:+(await evaluate(function(){return performance.getEntriesByName('streamx-bench-first-list-ready')[0].startTime-performance.getEntriesByName('streamx-bench-auth-accepted')[0].startTime;})).toFixed(3),
+   harnessMs:+(Number(loginHarnessEnd-authAcceptedHarness)/1e6).toFixed(3)};
+  delete login.elapsedMs;delete firstList.elapsedMs;
+  assert(login.catalogCounts&&login.catalogCounts.live===Math.ceil(count/3),'BENCHMARK_INITIAL_TITLE_COUNT '+JSON.stringify(login.catalogCounts));
+  assert(await evaluate(function(){var r=window.__xtreamFixture.fetchRequests();return r.length===7&&r.every(function(x){return x.safe;});}),'BENCHMARK_SYNTHETIC_FETCH_ONLY');
+  const category=await measured('categoriesChange',async function(){await click(null,'#xtream-live-test-groups button:nth-child(2)');},
+   function(){var p=window.__p3d.xtreamLiveTest.snapshot();return p&&p.groupId!==null&&p.total>0&&p.rows.length>0&&p.groupId.indexOf(':category:1')>=0;});
+  const search=await measured('search',async function(){await click('xtream-live-test-search');await evaluate(function(){var e=document.getElementById('xtream-live-test-query');e.value='Synthetic';e.dispatchEvent(new Event('input',{bubbles:true}));});
+    await click('xtream-live-test-search');},function(n){var p=window.__p3d.xtreamLiveTest.snapshot();return p&&p.total===Math.ceil(n/3)&&p.rows.length>0;},count);
+  const paging=await measured('paging',async function(){await click('xtream-live-test-next');},
+   function(){var p=window.__p3d.xtreamLiveTest.snapshot();return p&&p.rows.length>0&&p.after!==null;});
+  await key(10009,'Escape');
+  const series=await measured('seriesDetails',async function(){await click('xtream-live-test-series');await waitFor(function(){var p=window.__p3d.xtreamLiveTest.snapshot();return p&&p.type==='series'&&p.rows.length>0;},'series title results');
+    await click(null,'#xtream-live-test-items button:not(.hidden)');},function(){var p=window.__p3d.xtreamLiveTest.snapshot();return p&&p.rows.length>0&&p.rows[0].type==='episode';});
+  await key(10009,'Escape');
+  await click('xtream-live-test-live');
+  await waitFor(function(){var p=window.__p3d.xtreamLiveTest.snapshot();return p&&p.type==='live'&&p.rows.length>0;},'return to Live');
+  await evaluate(function(){window.__xtreamFixture.update();window.__xtreamFixture.holdFetch(true);window.__xtreamFixture.holdBody(true);});
+  const refreshStart=process.hrtime.bigint(),refreshBrowserStart=await evaluate(function(){return performance.now();});await click('xtream-live-test-refresh');
+  await waitFor(function(){return window.__p3d.xtreamController.activeTransportRequests()>0;},'refresh slots');
+  const oldSnapshot=await sample();
+  await evaluate(function(){var e=document.getElementById('xtream-live-test-query');e.focus();e.addEventListener('input',function(){performance.mark('streamx-bench-input-during-refresh');},{once:true});});
+  const inputStart=process.hrtime.bigint(),inputBrowserStart=await evaluate(function(){return performance.now();});
+  await s('Input.insertText',{text:'x'});
+  await waitFor(function(){return performance.getEntriesByName('streamx-bench-input-during-refresh').length>0;},'input during refresh');
+  const inputBrowserEnd=await evaluate(function(){return performance.getEntriesByName('streamx-bench-input-during-refresh')[0].startTime;}),input=await evaluate(function(){return {valueLength:document.getElementById('xtream-live-test-query').value.length};});
+  const inputHarnessMs=+(Number(process.hrtime.bigint()-inputStart)/1e6).toFixed(3);
+  await evaluate(function(){window.__xtreamFixture.completeFetch();});
+  await waitFor(function(){return window.__xtreamFixture.pendingBodiesCount()>0;},'refresh body pending',15000);
+  const duringRefresh=await sample();
+  await evaluate(function(){window.__xtreamFixture.completeBodies();});
+  await waitFor(function(){return window.__p3d.xtreamController.activeTransportRequests()===0;},'refresh terminal');
+  const refresh=await sample();
+  refresh.name='refresh';refresh.timing={browserMs:+(refresh.elapsedMs-refreshBrowserStart).toFixed(3),harnessMs:+(Number(process.hrtime.bigint()-refreshStart)/1e6).toFixed(3)};
+  delete refresh.elapsedMs;
+  return {run:runNumber,count:count,viewport:'1920x1080',measurements:[appStartup,login,firstList,category,search,paging,series,refresh],
+   inputDuringRefresh:{browserMs:+(inputBrowserEnd-inputBrowserStart).toFixed(3),harnessMs:inputHarnessMs,valueLength:input.valueLength},
+   refreshOverlap:{oldSnapshot:{visibleRows:oldSnapshot.visibleRows,viewTotal:oldSnapshot.view&&oldSnapshot.view.total,catalogCounts:oldSnapshot.catalogCounts,heapUsedBytes:oldSnapshot.heap.usedBytes},
+    whileBodiesPending:{visibleRows:duringRefresh.visibleRows,viewTotal:duringRefresh.view&&duringRefresh.view.total,heapUsedBytes:duringRefresh.heap.usedBytes,
+      newBodyCopies:duringRefresh.body.bodyCopies-oldSnapshot.body.bodyCopies,newResponseUtf16Bytes:duringRefresh.body.responseUtf16Bytes-oldSnapshot.body.responseUtf16Bytes,
+      encodedRecords:duringRefresh.body.encodedRecords-oldSnapshot.body.encodedRecords,catalogCounts:duringRefresh.catalogCounts},
+    after:{visibleRows:refresh.visibleRows,viewTotal:refresh.view&&refresh.view.total,catalogCounts:refresh.catalogCounts,heapUsedBytes:refresh.heap.usedBytes}},
+   final:{requestCount:refresh.requests,bodyCopies:refresh.body.bodyCopies,responseUtf16Bytes:refresh.body.responseUtf16Bytes,
+    encodedRecords:refresh.body.encodedRecords,domNodes:refresh.domNodes,heap:refresh.heap}};
+ }finally{child.kill();await wait(200);}
+}
+async function runFetchBenchmark(){
+ const runs=[];for(let i=1;i<=benchmarkRuns;i++)runs.push(await runFetchBaseline(benchmarkCount,i));
+ const fields=['appStart','login','firstUsableDOMList','categoriesChange','search','paging','seriesDetails','refresh'];
+ const summary={};fields.forEach(function(name){const values=runs.map(function(run){const item=run.measurements.find(function(m){return m.name===name;});return name==='appStart'?item.timing.documentElapsedMs:item.timing.browserMs;}).sort(function(a,b){return a-b;});
+  summary[name]={samplesMs:values,p50Ms:values[Math.floor((values.length-1)/2)],maxMs:values[values.length-1]};});
+ const inputValues=runs.map(function(run){return run.inputDuringRefresh.browserMs;}).sort(function(a,b){return a-b;});
+ summary.inputDuringRefresh={samplesMs:inputValues,p50Ms:inputValues[Math.floor((inputValues.length-1)/2)],maxMs:inputValues[inputValues.length-1]};
+ const report={kind:'streamx-synthetic-xtream-chromium-baseline',evidence:'host Chromium only; not Tizen or TV timing; sampled heap is not peak memory',createdAt:new Date().toISOString(),count:benchmarkCount,runs:runs,summary:summary};
+ const raw=JSON.stringify(report,null,2);if(benchmarkOutput)fs.writeFileSync(benchmarkOutput,raw+'\n');console.log('FETCH_BENCHMARK_RAW '+raw);
+}
+(async()=>{if(fetchOnly){await runFetchTransportSmoke(1920,1080);return;}if(fetchBenchmark){await runFetchBenchmark();return;}for(const [w,h] of (smoke?[[1920,1080]]:[[1920,1080],[1280,720]]))await run(w,h);if(!smoke){await runLiveTestView(1920,1080);for(const [w,h] of [[1920,1080],[1280,720]])await runFetchTransportSmoke(w,h);}})().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{
  const target=fs.realpathSync(temp);assert.equal(path.dirname(target),fs.realpathSync(os.tmpdir()));assert(path.basename(target).startsWith('streamx-player-'));
  try{fs.rmSync(target,{recursive:true,force:true,maxRetries:3,retryDelay:200});}catch{console.log('Temporary isolated browser profile retained; fictional data only: '+target);}
 });

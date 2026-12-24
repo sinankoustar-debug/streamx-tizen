@@ -1232,6 +1232,35 @@ Der getrennte synthetische XHR-Playback-Smoke und unveränderte Legacy/M3U-
 Standardpfad bleiben Teil des vollständigen Harness-Laufs. Das ist
 Chromium-Hostevidenz, kein TV-/Tizen-Nachweis.
 
+### 8.5a.1 Xtream Chromium-Baseline – erster 2k-Schritt
+
+`node scripts/check-player-settings.js /usr/bin/google-chrome
+--fetch-benchmark --count=2000 --runs=3 --output=/tmp/streamx-xtream-2k.json`
+führt drei getrennte Chrome-Profile mit einer synthetischen Xtream-Quelle aus.
+Der Schalter akzeptiert 2k, 10k, 50k und 76,080 Gesamt-Titel; in diesem ersten
+Schritt wird nur 2k ausgeführt, ohne vorherige Optimierung. Das JSON enthält
+die Rohdaten sowie p50/max für App-Start, Login-Akzeptanz, erste verwendbare
+DOM-Liste, Kategorienwechsel, Suche, Paging, Seriendetails, Aktualisierung
+und Eingabe während einer laufenden Aktualisierung. Zusätzlich werden
+Anfragen, DOM-Knoten, aktuelle Katalogzahlen, geschätzte
+UTF-16-Body-Kopien und verfügbare `performance.memory`-Stichproben erfasst.
+Beim Refresh bleiben aktive alte Katalogzahlen neben den neu aufgebauten
+synthetischen Body-Größen sichtbar. Die Messung quantifiziert weder echte
+Peak-RAM-Belegung noch Browser-Paint, TV-Reaktionszeit oder Tizen-4.0-
+Verhalten. Operationszeiten enthalten die Harness-Wartebedingung und zwei
+nachfolgende Animation-Frames; Auth-Akzeptanz wird am Start des ersten
+Katalogrequests markiert. Während des angehaltenen Refresh-Bodies blieb der
+alte Controller-Katalog aktiv, während die sichtbare Ergebnisliste kurz leer
+war. Rohdaten werden außerhalb des Repositories im expliziten temporären
+Ausgabepfad gehalten.
+
+Der isolierte AVPlay-Lab-Hosttest importiert Node-internes Acorn über
+`internal/deps/acorn/acorn/dist/acorn`. Der dokumentierte CI-Befehl verwendet
+`node --expose-internals --test ...`; ein gewöhnliches `node --test` macht
+diesen internen Import nicht verfügbar und lässt genau drei Lab-Tests an der
+Modulladung scheitern. Das ist ein Host-Aufruf-/Importgrenzenproblem, kein
+AVPlay- oder Produktionscodefehler; der Test wird nicht ausgeschlossen.
+
 ## 3. Gemeinsame Quellenabstraktion – Entwurf
 
 Ein `SourceAdapter` pro M3U/Xtream liefert normalisierte, begrenzte Seiten

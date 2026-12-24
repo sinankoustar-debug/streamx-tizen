@@ -2,7 +2,8 @@
 (function () {
   'use strict';
   var held = false, deferAbort = false, requests = [], version = 0, leak = false, fetchFixtureCount = window.__STREAMX_FETCH_FIXTURE_COUNT__ || 53;
-  var fetchHeld = false, bodyHeld = false, fetchFailure = false, fetchRequests = [], pendingFetch = [], pendingBodies = [];
+  var fetchHeld = false, bodyHeld = false, fetchFailure = false, fetchRequests = [], pendingFetch = [], pendingBodies = [], authMarked = false;
+  var fetchStats = { bodyCopies: 0, responseChars: 0, responseUtf16Bytes: 0, encodedRecords: 0 };
   var user = 'fixture_user_84f', pass = 'fixture_pass_84f', host = 'http://example.invalid';
   var fixtureAuthority = /^https?:\/\/([^/?#]+)/i.exec(host)[1].toLowerCase();
   function containsFixtureCredentials(value) {
@@ -48,14 +49,18 @@
   }
   function payload(action) {
     var groups = [], titles = [], i;
-    var groupCount = fetchFixtureCount === 53 ? 51 : fetchFixtureCount;
+    var typeIndex = action.indexOf('get_live_') === 0 ? 0 : (action.indexOf('get_vod_') === 0 ? 1 : 2);
+    var titleCount = fetchFixtureCount === 53 || [49, 50, 51].indexOf(fetchFixtureCount) >= 0 ?
+      fetchFixtureCount : Math.floor(fetchFixtureCount / 3) + (typeIndex < fetchFixtureCount % 3 ? 1 : 0);
+    var groupCount = fetchFixtureCount === 53 ? 51 :
+      ([49, 50, 51].indexOf(fetchFixtureCount) >= 0 ? fetchFixtureCount : Math.min(50, titleCount));
     if (!action) return { user_info: { auth: 1 } };
     if (action === 'get_live_categories') {
       for (i = 0; i < groupCount; i += 1) groups.push({ category_id: String(i), category_name: 'Synthetic Group ' + i });
       return groups;
     }
     if (action === 'get_live_streams') {
-      for (i = 0; i < fetchFixtureCount; i += 1) titles.push({ stream_id: String(i), name: (version ? 'Updated Title ' : 'Synthetic Title ') + i, category_id: fetchFixtureCount === 53 ? (i < 51 ? '0' : '50') : (i < fetchFixtureCount - 1 ? '0' : String(fetchFixtureCount - 1)) });
+      for (i = 0; i < titleCount; i += 1) titles.push({ stream_id: String(i), name: (version ? 'Updated Title ' : 'Synthetic Title ') + i, category_id: fetchFixtureCount === 53 ? (i < 51 ? '0' : '50') : ([49, 50, 51].indexOf(fetchFixtureCount) >= 0 ? (i < fetchFixtureCount - 1 ? '0' : String(fetchFixtureCount - 1)) : String(i % groupCount)) });
       return titles;
     }
     if (action === 'get_vod_categories') {
@@ -63,7 +68,7 @@
       return groups;
     }
     if (action === 'get_vod_streams') {
-      for (i = 0; i < fetchFixtureCount; i += 1) titles.push({ stream_id: String(i), name: (version > 1 ? 'Refreshed Movie ' : version ? 'Updated Movie ' : 'Synthetic Movie ') + i, category_id: fetchFixtureCount === 53 ? (i < 51 ? '0' : '50') : (i < fetchFixtureCount - 1 ? '0' : String(fetchFixtureCount - 1)), container_extension: 'MKV' });
+      for (i = 0; i < titleCount; i += 1) titles.push({ stream_id: String(i), name: (version > 1 ? 'Refreshed Movie ' : version ? 'Updated Movie ' : 'Synthetic Movie ') + i, category_id: fetchFixtureCount === 53 ? (i < 51 ? '0' : '50') : ([49, 50, 51].indexOf(fetchFixtureCount) >= 0 ? (i < fetchFixtureCount - 1 ? '0' : String(fetchFixtureCount - 1)) : String(i % groupCount)), container_extension: 'MKV' });
       return titles;
     }
     if (action === 'get_series_categories') {
@@ -71,7 +76,7 @@
       return groups;
     }
     if (action === 'get_series') {
-      for (i = 0; i < fetchFixtureCount; i += 1) titles.push({ series_id: String(i), name: (version > 2 ? 'Refreshed Series ' : 'Synthetic Series ') + i, category_id: fetchFixtureCount === 53 ? (i < 51 ? '0' : '50') : (i < fetchFixtureCount - 1 ? '0' : String(fetchFixtureCount - 1)) });
+      for (i = 0; i < titleCount; i += 1) titles.push({ series_id: String(i), name: (version > 2 ? 'Refreshed Series ' : 'Synthetic Series ') + i, category_id: fetchFixtureCount === 53 ? (i < 51 ? '0' : '50') : ([49, 50, 51].indexOf(fetchFixtureCount) >= 0 ? (i < fetchFixtureCount - 1 ? '0' : String(fetchFixtureCount - 1)) : String(i % groupCount)) });
       return titles;
     }
     if (action === 'get_series_info') {
@@ -91,13 +96,20 @@
   function fetchResponse(action) {
     return { status: 200, headers: { get: function () { return null; } },
       text: function () {
-        var text = JSON.stringify(payload(action));
+        var data = payload(action);
+        var text = JSON.stringify(data);
+        fetchStats.bodyCopies += 1;
+        fetchStats.responseChars += text.length;
+        fetchStats.responseUtf16Bytes += text.length * 2;
+        fetchStats.encodedRecords += Array.isArray(data) ? data.length :
+          (data && data.episodes ? Object.keys(data.episodes).reduce(function (total, season) { return total + data.episodes[season].length; }, 0) : 0);
         if (!bodyHeld) return Promise.resolve(text);
         return new Promise(function (resolve) { pendingBodies.push(function () { resolve(text); }); });
       } };
   }
   function syntheticFetch(url, options) {
     var action = new URL(url).searchParams.get('action') || '';
+    if (action && !authMarked) { authMarked = true; window.performance.mark('streamx-bench-auth-accepted'); }
     fetchRequests.push({ action: action, safe: options && options.redirect === 'error' && options.credentials === 'omit' });
     return new Promise(function (resolve, reject) {
       if (fetchFailure) { fetchFailure = false; reject(new Error('synthetic failure')); return; }
@@ -123,6 +135,8 @@
     count: function () { return requests.length; },
     fetchCount: function () { return fetchRequests.length; },
     fetchRequests: function () { return fetchRequests.slice(); },
+    fetchStats: function () { return { bodyCopies: fetchStats.bodyCopies, responseChars: fetchStats.responseChars,
+      responseUtf16Bytes: fetchStats.responseUtf16Bytes, encodedRecords: fetchStats.encodedRecords }; },
     failFetch: function () { fetchFailure = true; },
     holdFetch: function (value) { fetchHeld = value; },
     holdBody: function (value) { bodyHeld = value; },
@@ -139,7 +153,7 @@
       if (xhr.onloadend) xhr.onloadend();
     }); },
     update: function () { version += 1; },
-    setCount: function (value) { if ([49, 50, 51].indexOf(value) >= 0) fetchFixtureCount = value; },
+    setCount: function (value) { if ([49, 50, 51, 2000, 10000, 50000, 76080].indexOf(value) >= 0) fetchFixtureCount = value; },
     probe: containsFixtureCredentials
   };
   window.__STREAMX_LIVE_TEST_SWITCH__ = {
