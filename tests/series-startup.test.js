@@ -1,5 +1,5 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const Series=require('../js/series-browser'),Boot=require('../js/startup-trace'),Repo=require('../js/catalog-repository'),Data=require('../js/list-data');
 const {model}=require('./helpers/idb-model'),{harness,until}=require('./helpers/app-model');
 const call=(o,name,...args)=>new Promise((resolve,reject)=>o[name](...args,(e,p)=>e?reject(e):resolve(p)));
@@ -36,3 +36,12 @@ test('Startup records module load/parse separately from execution and honest com
 test('Startup rejects private/unknown labels, bounded duplicate hooks, reversed clocks and unprovided data',()=>{let time=100;const b=Boot.create({now:()=>time});for(let i=0;i<1000;i++){b.load('https://streamx-test.invalid/synthetic');b.enter('catalog');b.leave('catalog');}b.load('app');time=50;b.enter('app');b.leave('app');const s=b.snapshot();assert.equal(s.modules.length,2);assert.equal(s.modules[1].loadAndParseMs,null);assert.equal(s.preMarkerMs,null);assert(!JSON.stringify(s).includes('https'));assert(Boot.describe(s).includes('unbekannt'));});
 test('DOM startup exposes fast consistency, background audit, preferences and first Remote response without native Open',async t=>{const h=await app(t,['Fiction S01E01']);await h.awaitStartupAudit();await h.settle();const m=h.context.StreamXMetrics.session.snapshot();for(const phase of ['avplay.controller','catalog.active','catalog.consistency','catalog.validation','app.configuration','app.preference','startup.audit','startup.background'])assert(m.totals[phase],phase);assert.equal(m.startup['catalog.validation'],undefined);assert.equal(h.native.calls.length,0);const b=h.context.StreamXBoot;assert(b.snapshot().readyFromJsMs!==null);assert.equal(b.snapshot().firstInputFromJsMs,null);h.key(40);h.up(40);assert(b.snapshot().firstInputFromJsMs!==null);h.el('settings-btn').click();h.el('settings').querySelector('[data-settings-category="storage"]').click();h.el('metrics-btn').click();assert(h.el('metrics-panel').textContent.includes('STARTUP /'));assert.equal(h.requests.length,0);});
 test('Early marker precedes stylesheet/platform; every public runtime has failure-isolated execution hooks',()=>{const html=fs.readFileSync('index.html','utf8');assert(html.indexOf('js/startup-trace.js')<html.indexOf('href="styles.css"'));assert(html.indexOf('js/startup-trace.js')<html.indexOf('$WEBAPIS'));const modules=require('../scripts/prepare-release').PUBLIC.filter(p=>p.endsWith('.js')&&p!=='js/startup-trace.js');for(const file of modules){const source=fs.readFileSync(file,'utf8');assert(source.includes('StreamXBoot.enter('),file);assert(source.includes('StreamXBoot.leave('),file);assert(source.includes('catch (streamxTraceIgnored)'),file);}});
+test('Xtream runtime execution markers bracket module evaluation exactly once',()=>{
+ for(const name of ['credential-session','xtream-source-adapter','xtream-play-resolver','xtream-transport-lifecycle','xtream-source-controller']){
+  const events=[],context=vm.createContext({StreamXBoot:{enter:id=>events.push('enter:'+id),leave:id=>events.push('leave:'+id)}});
+  context.window=context;
+  vm.runInContext(fs.readFileSync('js/'+name+'.js','utf8'),context);
+  assert.deepEqual(events,['enter:'+name,'leave:'+name],name);
+  if(name==='xtream-source-adapter'){context.StreamXXtreamSourceAdapter.create().cancel();assert.equal(events.length,2);}
+ }
+});

@@ -108,6 +108,7 @@ jobs:
           node --check scripts/benchmark-phase3c.js
           node --check scripts/check-detail-geometry.js
           node --check scripts/check-player-settings.js
+          node --check scripts/xtream-live-controller-fixture.js
       - name: Check production ES5 grammar
         run: node --expose-internals scripts/check-es5.js
       - name: Test isolated session-only credential contract
@@ -136,7 +137,7 @@ jobs:
       - name: Real Chrome production-app detail hidden-resize geometry and focus regression (sandboxed, fictional data, not TV)
         # Production app with stubbed fictional playlist; launch failure is an explicit blocker, not a skip.
         run: node scripts/check-detail-geometry.js /usr/bin/google-chrome
-      - name: Phase 3D real Chrome player overlays, VOD controls, settings layout and credential masking at 1920x1080 and 1280x720 (sandboxed, fictional data, stubbed AVPlay)
+      - name: Real Chrome player/settings and synthetic Xtream controller lifecycle (sandboxed, stubbed AVPlay)
         # Production app; launch failure is an explicit blocker, not a skip. Not TV, native AVPlay or IME evidence.
         run: node scripts/check-player-settings.js /usr/bin/google-chrome
       - name: Benchmark first usable title/poster model and navigation separately from full Series index (synthetic host, not TV)

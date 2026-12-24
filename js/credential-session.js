@@ -1,4 +1,5 @@
 /* Isolated credential contract. Platform access requires an explicitly injected provider. */
+(function () { try { if (typeof window !== 'undefined' && window.StreamXBoot) window.StreamXBoot.enter('credential-session'); } catch (streamxTraceIgnored) {} }());
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.StreamXCredentialSession = factory();
@@ -369,3 +370,4 @@
   }
   return { create: create };
 }));
+(function () { try { if (typeof window !== 'undefined' && window.StreamXBoot) window.StreamXBoot.leave('credential-session'); } catch (streamxTraceIgnored) {} }());

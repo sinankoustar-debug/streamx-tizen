@@ -13,7 +13,7 @@ function harness(options={}){return offlineHarness(options);}
 test('module scripts ordered before app; existing config order, manifest and controls retained', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]);
-  assert.deepEqual(scripts, ['js/startup-trace.js','$WEBAPIS/webapis/webapis.js','playlist-config.js','js/performance-metrics.js','js/m3u-parser.js','js/catalog.js','js/idb-store.js','js/catalog-repository.js','js/list-data.js','js/series-browser.js','js/virtual-list.js','js/xtream-page-bridge.js','js/xtream-live-test-view.js','js/catalog-browser.js','js/logo-loader.js','js/remote-controller.js','js/player-avplay.js','js/resume-store.js','js/playback-session.js','js/vod-controls.js','js/playback-ui.js','app.js']);
+  assert.deepEqual(scripts, ['js/startup-trace.js','$WEBAPIS/webapis/webapis.js','playlist-config.js','js/performance-metrics.js','js/m3u-parser.js','js/catalog.js','js/idb-store.js','js/catalog-repository.js','js/list-data.js','js/series-browser.js','js/virtual-list.js','js/xtream-page-bridge.js','js/credential-session.js','js/xtream-source-adapter.js','js/xtream-play-resolver.js','js/xtream-transport-lifecycle.js','js/xtream-source-controller.js','js/xtream-live-test-view.js','js/catalog-browser.js','js/logo-loader.js','js/remote-controller.js','js/player-avplay.js','js/resume-store.js','js/playback-session.js','js/vod-controls.js','js/playback-ui.js','app.js']);
   const xml = fs.readFileSync(path.join(root, 'config.xml'), 'utf8');
   for (const value of ['StrmX2026A.StreamX','StrmX2026A','required_version="4.0"']) assert(xml.includes(value));
   assert(!xml.includes('unlimitedstorage'));

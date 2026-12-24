@@ -2,7 +2,7 @@
    No URL/title/resource-entry enumeration, persistence or additional I/O. */
 (function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory();else{var navigationStart=null;try{navigationStart=root.performance&&root.performance.timing&&root.performance.timing.navigationStart;}catch(ignore){}root.StreamXBoot=factory().create({navigationStart:navigationStart});}}(this,function(){
  'use strict';
- var allowed=['platform','seed','performance-metrics','m3u-parser','catalog','idb-store','catalog-repository','list-data','series-browser','virtual-list','catalog-browser','logo-loader','remote-controller','player-avplay','resume-store','playback-session','vod-controls','playback-ui','app'];
+ var allowed=['platform','seed','performance-metrics','m3u-parser','catalog','idb-store','catalog-repository','list-data','series-browser','virtual-list','xtream-page-bridge','credential-session','xtream-source-adapter','xtream-play-resolver','xtream-transport-lifecycle','xtream-source-controller','xtream-live-test-view','catalog-browser','logo-loader','remote-controller','player-avplay','resume-store','playback-session','vod-controls','playback-ui','app'];
  function create(o){o=o||{};var clock=o.now||Date.now,start=clock(),rows=[],ready=null,input=null;
   function delta(a,b){var d=b-a;return typeof a==='number'&&typeof b==='number'&&isFinite(d)&&d>=0?d:null;}
   function row(id){if(allowed.indexOf(id)<0)return null;for(var i=0;i<rows.length;i++)if(rows[i].module===id)return rows[i];var r={module:id,load:null,enter:null,end:null,combined:false};rows.push(r);return r;}

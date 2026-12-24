@@ -1,7 +1,8 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const View=require('../js/xtream-live-test-view'),Bridge=require('../js/xtream-page-bridge');
-const {harness}=require('./helpers/app-model');
+const {harness,until}=require('./helpers/app-model');
+const fs=require('node:fs'),vm=require('node:vm');
 
 function fixture(count,groups=2){
  const s={sourceId:'synthetic',epoch:1,generation:1,status:'complete',ready:true,delayed:false,pending:[]};
@@ -183,4 +184,117 @@ test('remote Back exits the active app view while initial bridge response is pen
  source.pending.shift()();
  assert.equal(h.context.__testAPI.xtreamLiveTest.snapshot(),null);
  assert(h.el('xtream-live-test-view').classList.contains('hidden'));
+});
+
+test('app controller uses only injected XHR and preserves current page on refresh failure and timeout',async t=>{
+ const h=harness({beforeStart(context){
+  vm.runInContext(fs.readFileSync('scripts/xtream-live-controller-fixture.js','utf8'),context);
+ }});
+ t.after(()=>h.close());await h.settle();
+ if(!h.el('settings').classList.contains('hidden')){h.key(10009);h.up(10009);}
+ const fixture=h.context.__xtreamFixture,view=h.context.__testAPI.xtreamLiveTest;
+ assert.equal(fixture.count(),0);
+ h.el('xtream-live-test-open').focus();h.el('xtream-live-test-open').click();
+ await until(()=>view.snapshot()&&view.snapshot().rows.length===50,3000);
+ assert.equal(view.snapshot().rows[0].name,'Synthetic Title 0');
+ fixture.hold(true);const start=fixture.count();
+ h.el('xtream-live-test-refresh').click();
+ h.el('xtream-live-test-next').click();
+ assert.equal(view.snapshot().rows[0].name,'Synthetic Title 50');
+ fixture.completeFrom(start,true);
+ assert.match(h.el('xtream-live-test-status').textContent,/bisherige Daten bleiben/);
+ assert.equal(view.snapshot().rows[0].name,'Synthetic Title 50');
+ h.el('xtream-live-test-refresh').click();
+ await until(()=>/bisherige Daten bleiben/.test(h.el('xtream-live-test-status').textContent),3000);
+ assert.equal(view.snapshot().rows[0].name,'Synthetic Title 50');
+ fixture.hold(false);fixture.update();
+ h.el('xtream-live-test-refresh').click();
+ await until(()=>view.snapshot()&&view.snapshot().rows[0].name==='Updated Title 50',3000);
+ fixture.hold(true);fixture.deferAbort(true);
+ const old=fixture.count();
+ h.el('xtream-live-test-refresh').click();h.el('xtream-live-test-cancel').click();
+ assert.equal(view.snapshot(),null);
+ assert.match(h.el('xtream-live-test-status').textContent,/abgebrochen/);
+ fixture.completeFrom(old,false);
+ assert.equal(view.snapshot(),null);
+ h.key(10009);h.up(10009);
+ assert.equal(view.active(),false);
+});
+
+test('app controller is not constructed without injected XHR factory',async t=>{
+ const h=harness({beforeStart(context){
+  context.__STREAMX_LIVE_TEST_SWITCH__={enabled:true,transport:{credentials:{}}};
+ }});
+ t.after(()=>h.close());await h.settle();
+ assert(h.el('xtream-live-test-open').classList.contains('hidden'));
+ assert.equal(h.context.__testAPI.xtreamLiveTest,null);
+});
+
+test('duplicate logout waits for the first result and remains fenced across Back and re-entry',async t=>{
+ const source=fixture(1),{h,root,status,bridge}=await setup(t,source);
+ if(!h.el('settings').classList.contains('hidden')){h.key(10009);h.up(10009);}
+ const controls=h.document.createElement('div'),items=h.document.createElement('div');
+ const refresh=h.document.createElement('button'),cancel=h.document.createElement('button'),logout=h.document.createElement('button');
+ controls.appendChild(refresh);controls.appendChild(cancel);controls.appendChild(logout);
+ root.appendChild(controls);root.appendChild(items);
+ let pending,attempts=0;
+ const controller={
+  connect(cb){cb({status:'complete'});},cancel(){},
+  logout(cb){attempts++;if(attempts===1||attempts===2)pending=cb;else if(attempts===3)throw Error('synthetic');else cb({status:'error'});}
+ };
+ const view=View.create({enabled:true,bridge,source,controller,document:h.document,root,listRoot:items,status,
+  refreshButton:refresh,cancelButton:cancel,logoutButton:logout,virtualList:h.context.StreamXVirtualList});
+ h.el('search-btn').focus();view.enter();
+ logout.click();logout.click();
+ assert.equal(attempts,1);
+ assert.match(status.textContent,/meldet ab/);
+ pending({loggedOut:true});pending({loggedOut:false});
+ assert.match(status.textContent,/abgemeldet/);
+ logout.click();assert.equal(attempts,2);
+ view.back();view.enter();logout.click();
+ assert.equal(attempts,2);
+ const before=status.textContent;
+ pending({loggedOut:true});
+ assert.equal(status.textContent,before);
+ logout.click();assert.equal(attempts,3);
+ assert.match(status.textContent,/Abmeldung fehlgeschlagen/);
+ logout.click();assert.equal(attempts,4);
+ assert.match(status.textContent,/Abmeldung fehlgeschlagen/);
+});
+
+test('controller Back and logout fence late replies across re-entry and retain terminal transport slots',async t=>{
+ const h=harness({beforeStart(context){
+  vm.runInContext(fs.readFileSync('scripts/xtream-live-controller-fixture.js','utf8'),context);
+ }});
+ t.after(()=>h.close());await h.settle();
+ if(!h.el('settings').classList.contains('hidden')){h.key(10009);h.up(10009);}
+ const fixture=h.context.__xtreamFixture,view=h.context.__testAPI.xtreamLiveTest,controller=h.context.__testAPI.xtreamController;
+ const open=h.el('xtream-live-test-open');open.focus();open.click();
+ await until(()=>view.snapshot()&&view.snapshot().rows.length===50,3000);
+ fixture.hold(true);fixture.deferAbort(true);const old=fixture.count();
+ h.el('xtream-live-test-refresh').click();
+ h.el('xtream-live-test-refresh').click();
+ assert.equal(fixture.count(),old+2,'repeated refresh must not replace active operation');
+ h.key(10009);h.up(10009);
+ assert.equal(controller.activeTransportRequests(),2);
+ open.focus();open.click();
+ assert.equal(h.document.activeElement.id,'xtream-live-test-view');
+ h.key(40);h.up(40);assert.equal(h.document.activeElement.id,'xtream-live-test-cancel');
+ h.key(37);h.up(37);assert.equal(h.document.activeElement.id,'xtream-live-test-refresh');
+ h.key(38);h.up(38);assert.equal(h.document.activeElement.id,'xtream-live-test-close');
+ fixture.completeRange(old,old+2,false);
+ assert.equal(controller.activeTransportRequests(),1);
+ fixture.hold(false);fixture.deferAbort(false);
+ fixture.completeRange(old+2,old+3,false);
+ await until(()=>view.snapshot()&&view.snapshot().rows.length===50,3000);
+ assert.equal(h.document.activeElement.id,'xtream-live-test-close');
+ fixture.hold(true);fixture.deferAbort(true);const pending=fixture.count();
+ h.el('xtream-live-test-refresh').click();h.el('xtream-live-test-logout').click();
+ assert.match(h.el('xtream-live-test-status').textContent,/abgemeldet/);
+ assert.equal(controller.activeTransportRequests(),2);
+ h.key(10009);h.up(10009);open.focus();open.click();
+ assert.match(h.el('xtream-live-test-status').textContent,/Verbindung nicht verfügbar/);
+ fixture.completeFrom(pending,false);
+ assert.equal(controller.activeTransportRequests(),0);
+ assert.equal(view.snapshot(),null);
 });

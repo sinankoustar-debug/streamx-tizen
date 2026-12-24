@@ -14,6 +14,8 @@
     var nextButton = options.nextButton, closeButton = options.closeButton;
     var list = null, page = null, origin = null;
     var status = options.status;
+    var controller = options.controller, operation = 0, refreshing = false, loggingOut = false;
+    var refreshButton = options.refreshButton, cancelButton = options.cancelButton, logoutButton = options.logoutButton;
 
     function message(text) { if (status) status.textContent = text; }
     function available(node) {
@@ -138,13 +140,97 @@
       origin = doc.activeElement;
       root.classList.remove('hidden');
       initList();
-      load({}, true);
+      if (controller) {
+        root.focus();
+        connect();
+      } else load({}, true);
+      return true;
+    }
+    function connect() {
+      var token = ++operation, called = false, focusOwner = doc.activeElement;
+      message('Testansicht: verbindet.');
+      try {
+        controller.connect(function (result) {
+          if (called) return;
+          called = true;
+          if (!active || token !== operation) return;
+          if (!result || (result.status !== 'complete' && result.status !== 'partial')) {
+            message('Testansicht: Verbindung nicht verfügbar.');
+            return;
+          }
+          load({}, doc.activeElement === focusOwner);
+        });
+      } catch (ignore) {
+        if (!called && active && token === operation) message('Testansicht: Verbindung nicht verfügbar.');
+      }
+    }
+    function refresh() {
+      if (!active || !controller || refreshing || !currentPage()) return false;
+      var token = ++operation, called = false;
+      refreshing = true;
+      revision += 1;
+      message('Testansicht: aktualisiert.');
+      try {
+        controller.refresh('live', function (error, result) {
+          if (called) return;
+          called = true;
+          if (!active || token !== operation) return;
+          refreshing = false;
+          if (error || !result || result.status !== 'complete') {
+            message('Testansicht: Aktualisierung fehlgeschlagen; bisherige Daten bleiben.');
+            return;
+          }
+          load(page ? { groupId: page.groupId, groupAfter: page.groupAfter, after: page.after } : {}, false);
+        });
+      } catch (ignore) {
+        if (!called && active && token === operation) {
+          refreshing = false;
+          message('Testansicht: Aktualisierung fehlgeschlagen; bisherige Daten bleiben.');
+        }
+      }
+      return true;
+    }
+    function cancel() {
+      if (!active || !controller) return false;
+      operation += 1;
+      refreshing = false;
+      revision += 1;
+      controller.cancel();
+      clearPage();
+      message('Testansicht: abgebrochen.');
+      return true;
+    }
+    function logout() {
+      if (!active || !controller || loggingOut) return false;
+      var token = ++operation, called = false;
+      loggingOut = true;
+      refreshing = false;
+      revision += 1;
+      clearPage();
+      message('Testansicht: meldet ab.');
+      try {
+        controller.logout(function (result) {
+          if (called) return;
+          called = true;
+          loggingOut = false;
+          if (!active || token !== operation) return;
+          message(result && result.loggedOut ? 'Testansicht: abgemeldet.' : 'Testansicht: Abmeldung fehlgeschlagen.');
+        });
+      } catch (ignore) {
+        if (!called) {
+          loggingOut = false;
+          if (active && token === operation) message('Testansicht: Abmeldung fehlgeschlagen.');
+        }
+      }
       return true;
     }
     function exit() {
       if (!active) return false;
       active = false;
       revision += 1;
+      operation += 1;
+      refreshing = false;
+      if (controller) controller.cancel();
       var owned = inView(doc.activeElement), fallback = null;
       list.destroy();
       list = null;
@@ -199,8 +285,29 @@
       var focused = doc.activeElement;
       var groups = groupsRoot ? groupsRoot.querySelectorAll('button') : [];
       var groupIndex = -1, i;
+      if (focused === root) {
+        if (key === 'ArrowUp' && closeButton) closeButton.focus();
+        else if (key === 'ArrowDown' && controller && cancelButton) cancelButton.focus();
+        else if (key === 'ArrowDown' && groups.length) groups[0].focus();
+        return true;
+      }
+      if (focused === closeButton) {
+        if (key === 'ArrowDown' && controller && refreshButton) refreshButton.focus();
+        else if (key === 'ArrowDown' && groups.length) groups[0].focus();
+        return true;
+      }
+      if (controller && (focused === refreshButton || focused === cancelButton || focused === logoutButton)) {
+        if (key === 'ArrowLeft' && focused === logoutButton) cancelButton.focus();
+        else if (key === 'ArrowLeft' && focused === cancelButton) refreshButton.focus();
+        else if (key === 'ArrowRight' && focused === refreshButton) cancelButton.focus();
+        else if (key === 'ArrowRight' && focused === cancelButton) logoutButton.focus();
+        else if (key === 'ArrowDown' && groups.length) groups[0].focus();
+        else if (key === 'ArrowUp' && closeButton) closeButton.focus();
+        return true;
+      }
       for (i = 0; i < groups.length; i += 1) if (groups[i] === focused) groupIndex = i;
       if (groupIndex >= 0) {
+        if (key === 'ArrowUp' && controller && refreshButton) { refreshButton.focus(); return true; }
         if (key === 'ArrowDown' && page && page.rows.length) return list.focus(0);
         if (key === 'ArrowLeft' && groupIndex > 0) { groups[groupIndex - 1].focus(); return true; }
         if (key === 'ArrowRight' && groupIndex + 1 < groups.length) { groups[groupIndex + 1].focus(); return true; }
@@ -266,6 +373,12 @@
     if (groupsPreviousButton) groupsPreviousButton.addEventListener('click', groupsPrevious);
     if (groupsNextButton) groupsNextButton.addEventListener('click', groupsNext);
     if (closeButton) closeButton.addEventListener('click', exit);
+    if (controller && refreshButton && cancelButton && logoutButton) {
+      refreshButton.parentNode.classList.remove('hidden');
+      refreshButton.addEventListener('click', refresh);
+      cancelButton.addEventListener('click', cancel);
+      logoutButton.addEventListener('click', logout);
+    }
     return {
       enter: enter, back: exit, disable: function () { enabled = false; return exit(); },
       selectGroup: selectGroup, next: next, previous: previous, navigate: navigate,

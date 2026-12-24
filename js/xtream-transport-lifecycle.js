@@ -1,4 +1,5 @@
 /* Isolated host contract: the injected factory must return an unsent XHR-like object. */
+(function () { try { if (typeof window !== 'undefined' && window.StreamXBoot) window.StreamXBoot.enter('xtream-transport-lifecycle'); } catch (streamxTraceIgnored) {} }());
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.StreamXXtreamTransportLifecycle = factory();
@@ -96,3 +97,4 @@
   }
   return { create: create };
 }));
+(function () { try { if (typeof window !== 'undefined' && window.StreamXBoot) window.StreamXBoot.leave('xtream-transport-lifecycle'); } catch (streamxTraceIgnored) {} }());

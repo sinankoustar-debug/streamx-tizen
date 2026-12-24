@@ -1277,16 +1277,33 @@ vod=window.StreamXVod.create({doc:document,player:player,surface:video,message:t
 $('return-playback').addEventListener('click',function(){if(playback.returnTo())vod.open();});
 $('clear-resume').addEventListener('click',function(){toast(player.clearHistory()?'Gespeicherte Filmpositionen gelöscht.':'Filmpositionen konnten nicht gelöscht werden.');});
 var liveTestView=null,liveTestSwitch=window.__STREAMX_LIVE_TEST_SWITCH__;
+var liveTestController=null;
+if(liveTestSwitch&&liveTestSwitch.enabled===true&&liveTestSwitch.transport&&
+   typeof liveTestSwitch.transport.createRequest==='function'&&liveTestSwitch.transport.credentials&&
+   window.StreamXXtreamSourceController&&window.StreamXXtreamSourceAdapter&&
+   window.StreamXXtreamPageBridge&&window.StreamXXtreamPlayResolver&&window.StreamXXtreamTransportLifecycle){
+ liveTestController=window.StreamXXtreamSourceController.create({
+  Adapter:window.StreamXXtreamSourceAdapter,Bridge:window.StreamXXtreamPageBridge,
+  Resolver:window.StreamXXtreamPlayResolver,TransportLifecycle:window.StreamXXtreamTransportLifecycle,
+  credentials:liveTestSwitch.transport.credentials,createRequest:liveTestSwitch.transport.createRequest,
+  setTimeout:function(fn,ms){return window.setTimeout(fn,ms);},
+  clearTimeout:function(id){window.clearTimeout(id);},timeoutMs:liveTestSwitch.transport.timeoutMs,
+  sourceId:'host-test',pageSize:50,bridgeOptions:{pageSize:50,groupPageSize:50}
+ });
+}
 var liveTestBridge=liveTestSwitch&&liveTestSwitch.bridge;
+var liveTestSource=liveTestController||(liveTestSwitch&&liveTestSwitch.source);
+if(liveTestController)liveTestBridge=liveTestController;
 if(liveTestSwitch&&liveTestSwitch.enabled===true&&liveTestSwitch.source&&!liveTestBridge&&window.StreamXXtreamPageBridge)
  liveTestBridge=window.StreamXXtreamPageBridge.create(liveTestSwitch.source,{pageSize:50,groupPageSize:50});
 if(liveTestSwitch&&liveTestSwitch.enabled===true&&window.StreamXXtreamLiveTestView&&
-   liveTestBridge&&liveTestSwitch.source){
- liveTestView=window.StreamXXtreamLiveTestView.create({enabled:true,bridge:liveTestBridge,source:liveTestSwitch.source,
+   liveTestBridge&&liveTestSource){
+ liveTestView=window.StreamXXtreamLiveTestView.create({enabled:true,bridge:liveTestBridge,source:liveTestSource,controller:liveTestController,
   document:document,root:$('xtream-live-test-view'),listRoot:$('xtream-live-test-items'),
   groupsRoot:$('xtream-live-test-groups'),groupsPreviousButton:$('xtream-live-test-groups-prev'),
   groupsNextButton:$('xtream-live-test-groups-next'),previousButton:$('xtream-live-test-prev'),
   nextButton:$('xtream-live-test-next'),closeButton:$('xtream-live-test-close'),
+  refreshButton:$('xtream-live-test-refresh'),cancelButton:$('xtream-live-test-cancel'),logoutButton:$('xtream-live-test-logout'),
   status:$('xtream-live-test-status'),fallback:function(){return playback.context()?video:$('settings-btn');},
   virtualList:window.StreamXVirtualList});
  $('xtream-live-test-open').classList.remove('hidden');

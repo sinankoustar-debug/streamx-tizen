@@ -76,6 +76,7 @@
     <section id="xtream-live-test-view" class="xtream-live-test-view hidden" aria-label="Xtream Live Testansicht">
       <header><h2>Xtream Live – Hosttest</h2><button id="xtream-live-test-close" class="category" type="button">Zurück</button></header>
       <p id="xtream-live-test-status" role="status" aria-live="polite"></p>
+      <footer id="xtream-live-test-lifecycle" class="hidden"><button id="xtream-live-test-refresh" class="category" type="button">Test aktualisieren</button><button id="xtream-live-test-cancel" class="category" type="button">Test abbrechen</button><button id="xtream-live-test-logout" class="category" type="button">Test abmelden</button></footer>
       <div id="xtream-live-test-groups" role="group" aria-label="Synthetische Gruppen"></div>
       <footer><button id="xtream-live-test-groups-prev" class="category" type="button">Vorherige Gruppen</button><button id="xtream-live-test-groups-next" class="category" type="button">Weitere Gruppen</button></footer>
       <div id="xtream-live-test-items" class="items" aria-label="Synthetische Sender"></div>
@@ -173,6 +174,16 @@
   <script src="js/virtual-list.js"></script>
   <script>try { window.StreamXBoot.load("xtream-page-bridge"); } catch (ignore) {}</script>
   <script src="js/xtream-page-bridge.js"></script>
+  <script>try { window.StreamXBoot.load("credential-session"); } catch (ignore) {}</script>
+  <script src="js/credential-session.js"></script>
+  <script>try { window.StreamXBoot.load("xtream-source-adapter"); } catch (ignore) {}</script>
+  <script src="js/xtream-source-adapter.js"></script>
+  <script>try { window.StreamXBoot.load("xtream-play-resolver"); } catch (ignore) {}</script>
+  <script src="js/xtream-play-resolver.js"></script>
+  <script>try { window.StreamXBoot.load("xtream-transport-lifecycle"); } catch (ignore) {}</script>
+  <script src="js/xtream-transport-lifecycle.js"></script>
+  <script>try { window.StreamXBoot.load("xtream-source-controller"); } catch (ignore) {}</script>
+  <script src="js/xtream-source-controller.js"></script>
   <script>try { window.StreamXBoot.load("xtream-live-test-view"); } catch (ignore) {}</script>
   <script src="js/xtream-live-test-view.js"></script>
   <script>try { window.StreamXBoot.load("catalog-browser"); } catch (ignore) {}</script>

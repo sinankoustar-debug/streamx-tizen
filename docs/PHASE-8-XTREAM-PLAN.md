@@ -895,6 +895,51 @@ Browser-Layout oder Plattformschutz. Keine echte Xtream-Verbindung,
 KeyManager-, Credential-, Schema-, Privileg- oder Manifestintegration;
 F12 bleibt Release-/Migrationsblocker.
 
+### 8.4a.4e App-Host-Controller mit synthetischem Transport
+
+Die gebündelten Controller-Abhängigkeiten werden in Scriptreihenfolge und
+Paket-Allowlist aufgenommen. Nur der explizite, standardmäßig fehlende
+Hostschalter mit injizierter Credential-Session und `createRequest` erzeugt
+den Controller; es gibt keinen automatischen Netzwerk-Fallback. Der Host
+liefert ausschließlich synthetische XHR-ähnliche Objekte. Connect startet
+erst beim Öffnen, Bridge- und Adapter-Seiten sind auf 50 begrenzt; Play bleibt
+gesperrt. Abbrechen, Abmelden und Back invalidieren View-Callbacks vor der
+Controller-Invalidierung. Ein angefordertes Abort bestätigt keinen Transport-
+Abschluss: Slots bleiben bis zum terminalen Ereignis belegt.
+
+Ein erfolgreicher Live-Refresh veröffentlicht eine neue Generation und
+übernimmt die zuletzt navigierte Gruppe/Seite bestmöglich; Fehler oder Timeout
+erhalten die bisherige gültige Seite. Der Browser-Harness benutzt den echten
+App-Controller mit synthetischem Transport und AVPlay-Stub, nicht den Legacy-
+Xtream-Transport; keine privaten Daten oder produktiven Credentials werden
+verwendet. Er prüft Seiten, Fokus, Refresh, Cancel, Logout, Back und verspätete
+Antworten. Die bestehenden 76.080-Titel-Hostregressionen bleiben erhalten.
+Der neue Chrome-Lifecycle-Lauf ist lokal noch nicht erfolgreich bestätigt:
+ein Re-Entry/Fokus-Check schlug fehl; der anschließend angepasste Harness
+wurde noch nicht erneut ausgeführt. Die entsprechenden Controller-/Fokus-
+Fälle sind zusätzlich im Hostmodell geprüft. Dies belegt weder TV-Performance
+noch echtes Netzwerk, natives AVPlay oder Tizen-Fernbedienung. Keine Schema-,
+Manifest-, KeyManager- oder Playback-Änderung; Geräteprüfung und F12 bleiben
+offen.
+
+Die doppelte Abmeldung startet keine zweite Controller-Operation, solange die
+erste noch nicht abgeschlossen ist. Auch nach Back und erneutem Öffnen bleibt
+die ausstehende Abmeldung gesperrt; ihre verspätete Antwort darf die neue
+Ansicht nicht überschreiben.
+
+Lokale Prüflücken, ohne nachträgliche Erfolgsaussage:
+
+* `TMPDIR="$PWD/.streamx-check-scratch" /usr/bin/google-chrome --headless=new --disable-gpu --no-first-run --disable-background-networking --disable-extensions --user-data-dir="$PWD/.streamx-check-scratch/probe" --dump-dom about:blank`
+  scheiterte mit `FATAL:chrome/browser/process_singleton_posix.cc:315] Socket path too long: /home/runner/work/streamx-tizen/streamx-tizen/.streamx-check-scratch/com.google.Chrome.wYoDgf/SingletonSocket.`
+  Das war ein Pfadlängenfehler, kein nachgewiesener Sandboxfehler.
+* Der spätere Harness-Aufruf `TMPDIR="$PWD" node scripts/check-player-settings.js /usr/bin/google-chrome`
+  startete Chrome mit Sandbox, scheiterte aber vor der letzten Korrektur an
+  `AssertionError [ERR_ASSERTION]: LOADING_FOCUS_ROOT`; der aktuelle Stand
+  wurde nicht erneut im Browser geprüft.
+* `node --test tests/release-package.test.js` wurde nicht ausgeführt; die Tests
+  benötigen einen externen temporären Stagingpfad. Daher liegt für diesen
+  Einzelaufruf keine Fehlermeldung vor und es wird kein Bestehen behauptet.
+
 ## 3. Gemeinsame Quellenabstraktion – Entwurf
 
 Ein `SourceAdapter` pro M3U/Xtream liefert normalisierte, begrenzte Seiten
