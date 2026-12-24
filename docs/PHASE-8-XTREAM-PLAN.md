@@ -93,6 +93,101 @@ Wiederanmeldedialog, löscht aber keinen M3U-Katalog. Ob ein lokaler PIN nötig
 und praktikabel ist sowie HTTPS-/Netzwerk- und Providerkompatibilität sind
 offene Entscheidungen; unsicheren Transport nicht als geschützt darstellen.
 
+### 8.2a Dokumentationsprüfung: TV 4.0 Credentials
+
+**Umfang:** nur Architektur-/Quellenprüfung und Mock-Testplan; keine
+Implementierung, Manifest-, Schema- oder Privilegfreigabe. Die
+[versionierte offizielle Web-Device-Referenz für TV 4.0](https://github.com/Samsung/tizen-docs/blob/d2b660d2c0b2fb13bd6eba1b6b549ea6eb801241/docs/application/web/api/4.0/device_api/tv/tizen/keymanager.html)
+trägt explizit Profil `tv` und Version `4.0`. Sie dokumentiert Web-KeyManager
+seit 2.4. Der [offizielle TV-Leitfaden](https://github.com/Samsung/tizen-docs/blob/d2b660d2c0b2fb13bd6eba1b6b549ea6eb801241/docs/application/web/guides/security/secure-key.md)
+nennt TV 3.0+ und beschreibt Zugriff und Entfernen der Daten bei App-Löschung.
+Für WidgetData ist die Samsung-Produktreferenz selbst nicht versioniert:
+Ihr [Produkt-API-Index](https://developer.samsung.com/smarttv/develop/api-references/samsung-product-api-references.html)
+nennt ausdrücklich `read`, `write`, `remove` **seit Tizen 4.0**. Die
+[WidgetData-Methodenreferenz](https://developer.samsung.com/smarttv/develop/api-references/samsung-product-api-references/widgetdata-api.html)
+und der Index waren hier nur als Suchindexauszüge verfügbar, nicht direkt
+abrufbar; SDK-4.0-Original und Firmware-Verhalten bleiben nachzuprüfen.
+Nichts davon belegt Hardwarebindung oder Schutz vor kompromittiertem App-JS.
+
+| Merkmal | TV Web KeyManager | Samsung Product WidgetData |
+| --- | --- | --- |
+| Aufrufe | `tizen.keymanager.saveData(name, rawData, password?, success?, error?)` ist callbackbasiert; `getData(alias, password?)` liefert synchron `DOMString`; `removeData(alias)` ist synchron. `getDataAliasList` und `setPermission` existieren; keine Freigabe an andere Apps vorsehen. | `webapis.widgetdata.read(success, error?)`, `write(data, success?, error?)`, `remove(success?, error?)`; `getVersion()` vorhanden. Samsung verlangt `$WEBAPIS/webapis/webapis.js`. |
+| Rechte/Signatur | Die TV-4.0-Referenz warnt: `http://tizen.org/privilege/keymanager` seit 3.0 **nicht deklarieren**. Für diese Aufrufe ist dort kein zusätzliches Privileg genannt; Verfügbarkeit und konkrete Policy dennoch verifizieren. | Samsung nennt `http://developer.samsung.com/privilege/widgetdata`, Privilege Level **Public**. Das aktuelle [`config.xml`](../config.xml) deklariert dieses Recht nicht. Einfügen wäre eine separate Genehmigung, keine Folgerung aus diesem Plan. |
+| Limit und Fehler | `RawData` ist `DOMString`; im eingesehenen 4.0-Dokument ist kein konkretes Größenlimit angegeben. `saveData`: synchron `TypeMismatchError`, asynchron `UnknownError`; `getData`: `NotFoundError`, `TypeMismatchError`, `VerificationError` bei falschem Passwort, `UnknownError`; `removeData`: `NotFoundError`, `TypeMismatchError`, `UnknownError`. | `write` nennt höchstens 20.000 **Zeichen**, nicht Bytes; Zählung nicht-BMP-Zeichen ungeklärt. Samsung nennt `DOMStringSizeError`, `SecurityError`, `NotFoundError`, `UnknownError` sowie `TypeMismatchError` bei falschen Parametern; Zuordnung synchron/asynchron je Methode anhand des 4.0-SDK bestätigen. |
+| Lebenszyklus | Standardmäßig Zugriff für speichernde App, optional separates Passwort. Leitfaden: beim Löschen der App werden deren Daten und gewährte Rechte entfernt. Überleben von Update, App-Schließen, Signaturwechsel und Stromverlust ist für das Zielgerät nicht belegt; `saveData` nicht als atomaren Upsert annehmen. | Samsung beschreibt verschlüsselte lokale Daten. Verhalten bei Update, App-Löschung, Signaturwechsel, Schreibunterbrechung und Löschbestätigung ist nicht aus den Auszügen geklärt. |
+
+Die [Samsung-Signaturhinweise](https://developer.samsung.com/smarttv/develop/faq/privileges.html)
+verlangen für privilegierte APIs die zum Privilegniveau passende Signatur;
+WidgetData ist laut aktueller Methodenreferenz `Public`, nicht als
+Partnerrecht behauptet. Samsung verlangt für veröffentlichte Updates laut
+[Update-FAQ](https://developer.samsung.com/tv-seller-office/faq/application-update.html)
+das ursprüngliche Autor-Zertifikat; dies ist keine besondere
+KeyManager-Zusicherung. Welche Signatur- und Update-Identität das bereits
+installierte Paket akzeptiert und ob die API unter dem vorhandenen Profil
+funktioniert, ist auf der Zielkombination gesondert zu prüfen; keine
+Zertifikate exportieren. Die App-/Paket-ID und Tizen-4.0-Profil bleiben
+unverändert. Kein automatischer Wechsel zwischen Providern/Speichern.
+WidgetData-Signaturen nehmen keinen Namen/Dateipfad entgegen; atomare
+Aktualisierung, parallele Aufrufe und die genaue Typisierung des
+Read-Callback-Payloads sind offen.
+
+**Consent- und Logout-Konzept:** Standard ist nicht persistieren. Erst nach
+erfolgreicher Anmeldung eine ausdrücklich freiwillige, verständliche
+Einwilligung zur dauerhaften Speicherung anbieten; Ablehnung/Abbruch
+belässt die Sitzung nur im RAM. Erfolg erst nach bestätigtem sicherem Schreiben
+anzeigen, fehlende Berechtigung, Sperre, Fehler, Timeout und unbekanntes
+Ergebnis nicht als gespeichert ausgeben. Bei Neustart fehlenden/gesperrten
+Speicher erklären und erneute Eingabe ermöglichen; keine stille
+Herabstufung in localStorage/IDB. Optionales Passwort/PIN nur nach gesonderter
+UX-Entscheidung: nicht im Paket oder zusammen mit Credentials ablegen.
+Ausloggen invalidiert laufende Callbacks/Requests, löscht RAM-Referenzen
+bestmöglich und fordert die Entfernung im jeweiligen sicheren Speicher an.
+Scheitert oder bleibt die Entfernung unbestätigt, klar melden und erneute
+Anmeldung aus der lokalen Sitzung unterbinden; nicht fälschlich
+„dauerhaft gelöscht“ behaupten. Ein bereits gestarteter Schreibvorgang kann
+nach Logout verspätet erfolgreich sein: Entfernungsstatus bleibt bis zu dessen
+bekanntem Ausgang und einer danach bestätigten Entfernung offen; bei
+unbekanntem Ausgang keine Löschgarantie oder stillen Retry behaupten.
+M3U-Katalog/URL, Einstellungen und
+unabhängige Resume-History bleiben unberührt. JavaScript-Strings und bereits
+an AVPlay/Netz übergebene Werte lassen sich nicht garantiert überschreiben;
+Playback-Verhalten beim Logout vor Umsetzung separat entscheiden.
+
+**Isolierter Host-Mock-Testplan, noch nicht implementiert:** ausschließlich
+fiktive Platzhalter, keine Zugriffe auf echte API oder Credentials.
+(1) Fehlendes Objekt/Methode, abgewiesenes Privileg, gesperrter Speicher,
+falsches Passwort, Fehler/Timeout und übergroße Eingabe: jeweils sichere
+Statusmeldung, kein Klartextpersistenz-Fallback und kein Abbruch der
+M3U-Navigation/Wiedergabe. (2) Consent ablehnen, bestätigen, abbrechen;
+verzögertes/dupliziertes Success nach Abbruch, Logout oder Quellenwechsel
+darf keine neue Sitzung wiederherstellen und nicht als gespeichert gelten.
+(3) Synthetisches erfolgreiches Schreiben/Lesen und fehlgeschlagene oder
+verspätete Entfernung unterscheiden; speziell Schreib-Success nach Logout
+und nach vermeintlicher Entfernung durchspielen. Fehler und unbestätigte
+Outcomes dürfen nicht als Löschbestätigung erscheinen. (4) Alle Logs, Metriken,
+Fehlermeldungen, Cache- und Storage-Mocks einschließlich Medien-URLs auf
+synthetische Secret-Lecks prüfen; keine geheimen Werte in Assertions oder
+Fehlerausgaben. (5) F12-Fence/aktive M3U-Generation und kanonische URL bei
+jedem Fehler unverändert; Startup ohne Autoplay. Mocks belegen nur den
+Adaptervertrag, nicht Samsung-Sicherheit oder Lebenszyklus.
+
+**Kleinster nächster Schritt:** nach Review separat nur einen mockbaren
+RAM-only-Adaptervertrag mit obigen Negativtests beauftragen; kein API-Aufruf,
+keine Credential-Persistenz und keine Manifeständerung. Erst danach
+ausdrückliche Freigabe für konkrete Plattformanbindung und ggf. Privileg.
+Separat zu genehmigende Gerätetests: API-Präsenz/Privileg und Signatur mit
+synthetischen Werten, Consent/Logout und Fehlerpfade, App-Schließen/Öffnen,
+Update mit gleichem Autor sowie erforderlichenfalls Löschverhalten auf einer
+geeigneten isolierten Testinstallation; keine Deinstallation des
+Bestandskatalogs. Hardware-Schutz und sichere Löschung nicht ohne belastbaren
+Nachweis zusichern.
+
+**Sperren:** F12 bleibt kritisch und blockiert Migration/Release. Nach
+gescheiterter Lease kein Cleanup/Sync erzwingen, nur sichere Lesewege;
+Diagnosekorrektur „nicht geprüft“ ist separat vorzumerken, keine M3U-
+Performanceoptimierung. [CI 51587597115](https://github.com/sinankoustar-debug/streamx-tizen/actions/runs/51587597115)
+auf `fec364c` steht `action_required`, Versuch 1 mit 0 Jobs; nicht grün.
+
 ## 3. Gemeinsame Quellenabstraktion – Entwurf
 
 Ein `SourceAdapter` pro M3U/Xtream liefert normalisierte, begrenzte Seiten
