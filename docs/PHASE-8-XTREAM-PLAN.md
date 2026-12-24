@@ -1075,6 +1075,46 @@ nicht belegt ist, kein automatisches Restore oder Persistenzversprechen.
 Keine echten Provideraufrufe, keine App-/Manifest-/Schemaänderung; F12 bleibt
 Release-/Migrationsblocker. JavaScript-Strings sind nicht sicher löschbar.
 
+### 8.4c.1b Native Machbarkeit und RAM-only Host-Login
+
+Geprüft wurden Samsungs versionierte [TV-Tizen-4.0-KeyManager-Referenz](https://github.com/Samsung/tizen-docs/blob/d2b660d2c0b2fb13bd6eba1b6b549ea6eb801241/docs/application/web/api/4.0/device_api/tv/tizen/keymanager.html),
+der versionierte [IndexedDB-Leitfaden](https://github.com/Samsung/tizen-docs/blob/d2b660d2c0b2fb13bd6eba1b6b549ea6eb801241/docs/application/web/guides/w3c/storage/indexdb.md)
+und die vorhandenen Settings-/Katalogverträge. Die Referenzen belegen
+KeyManager-Methoden `saveData`, `getData`, `removeData` und Alias-Abfragen;
+der Tizen-4.0-Eintrag nennt `saveData`-Callbacks und synchrone Lese-/Lösch-
+Aufrufe. IndexedDB beschreibt `READ_WRITE`-Transaktionen und CRUD innerhalb
+einer Datenbank. Das sind API-Oberflächen, keine Belege für die nachstehenden
+stärkeren Journalgarantien oder deren Verhalten auf dem konkreten Fernseher.
+
+| Benötigte Garantie | Befund für Tizen 4.0 / vorhandene App |
+| --- | --- |
+| Atomare Marker, CAS und monotone Generation | **Nicht nachgewiesen.** KeyManager dokumentiert kein Compare-and-swap oder Journal-Transaktionsprotokoll. IndexedDB dokumentiert Transaktionen innerhalb der Datenbank; die App nutzt diese für Katalog-/`appState`-Verträge (`catalog-repository.js`), nicht als atomare gemeinsame Transaktion mit KeyManager. |
+| Markerintegrität und Schutz gegen Rollback | **Nicht nachgewiesen.** Die KeyManager-Referenz beschreibt ein sicheres Repository, aber keine kryptografische Markerprüfung, monotone nicht-zurückrollbare Generation oder Rollback-Erkennung. IndexedDB stellt dafür im bestehenden Vertrag keine Credential-Integritäts-API bereit. |
+| Konkurrenz mehrerer Instanzen / Dispatch-Fencing | **Nicht nachgewiesen.** Die dokumentierten KeyManager-Aufrufe bieten keine dokumentierte Sperre, Generation-Fence oder Exactly-once-Dispatch-Garantie. Der vorhandene IDB-Sync-Lease schützt den Katalog-Sync-Vertrag und beweist keine Sperre über KeyManager-Zugriffe und Transportoperationen hinweg. |
+| Terminales Seal, das spätere Wirkung ausschließt | **Nicht nachgewiesen.** KeyManager-Callbacks bestätigen den jeweiligen API-Aufruf, nicht den Zustand oder das endgültige Ende eines Xtream-/XHR-Transports. Es gibt keine dokumentierte gemeinsame Seal-/Abfrage-API für einen vorangegangenen Dispatch. |
+| Prozessneustart und atomare Reconciliation/Restore | **Nicht nachgewiesen.** KeyManager beschreibt Speichern und Abrufen, legt aber keine Crash-Grenzen, Update-/Neustart-Dauerhaftigkeit oder atomare Kopplung eines bestätigten Markers an Credentials fest. IndexedDB-Prozess-/Quota-/Geräteverhalten ist ebenfalls kein Beleg für Cross-Store-Reconciliation. |
+
+Der bestehende App-Vertrag speichert Playlist-Einstellungen und unabhängige
+Resume-Daten separat; Katalog-/`appState`-Schreibvorgänge sind keine
+Credential-Journale. Die Legacy-Xtream-Einstellungen und ihr bestehender
+Ladepfad wurden nicht umgeleitet. Mangels Nachweis ist native Persistenz,
+automatisches Restore und der 8.4c.1a-Journalvertrag für die Plattform
+gesperrt; es wird kein weiterer Journal-Prototyp eingeführt.
+
+Nur der weiterhin standardmäßig deaktivierte Host-Testview hat jetzt einen
+expliziten RAM-only Login. Er wird ausschließlich mit `enabled`,
+`ramOnlyLogin` und dem injizierten `synthetic`-Transport aktiviert, erzeugt
+eine frische Credential-Session ohne Provider, verlangt eine manuelle
+Anmeldung und wählt ausdrücklich den Session-Modus. Persistenz-Capability
+muss `false` sein; kein Save-/Restore-/KeyManager-/IDB-/localStorage-Pfad
+wird aufgerufen. Abmeldung invalidiert die Session und fordert beim nächsten
+Eintritt eine neue Eingabe; Prozessstart stellt nichts wieder her. Der
+synthetische Transport ist Hosttest-Injektion, kein Produktions- oder
+Providertransport. Das Kennzeichen ist keine native Sicherheitsprüfung.
+RAM-only begrenzt Persistenz, verspricht aber keine sichere Löschung von
+JavaScript-Strings oder Kopien. Manifest, Schema, Privilegien und
+M3U-Standardpfade bleiben unverändert.
+
 ## 3. Gemeinsame Quellenabstraktion – Entwurf
 
 Ein `SourceAdapter` pro M3U/Xtream liefert normalisierte, begrenzte Seiten

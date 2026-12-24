@@ -29,6 +29,19 @@ async function setup(t,source,enabled=true){
   fallback,virtualList:h.context.StreamXVirtualList};
  return {h,root,status,bridge,fallback,view:View.create(options)};
 }
+function openTestView(h){
+ const open=h.el('xtream-live-test-open');open.focus();open.click();
+ const login=h.el('xtream-live-test-login');
+ if(!login.classList.contains('hidden')){
+  assert.equal(h.context.__testAPI.xtreamCredentials.capability().persistent,false);
+  h.el('xtream-live-test-host').value='http://example.invalid';
+  h.el('xtream-live-test-user').value='fixture_user_84f';
+  h.el('xtream-live-test-pass').value='fixture_pass_84f';
+  h.el('xtream-live-test-login-button').click();
+  assert.equal(h.context.__testAPI.xtreamCredentials.read().pass,'fixture_pass_84f');
+ }
+ return h.context.__testAPI.xtreamLiveTest;
+}
 function rows(root){return root.children.filter(node=>node.tagName==='BUTTON'&&!node.disabled);}
 
 for(const count of [49,50,51,76080])test('global title search is bounded across groups and Back restores its category: '+count,async t=>{
@@ -40,7 +53,7 @@ for(const count of [49,50,51,76080])test('global title search is bounded across 
  }});
  t.after(()=>h.close());await h.settle();
  if(!h.el('settings').classList.contains('hidden')){h.key(10009);h.up(10009);}
- h.el('xtream-live-test-open').focus();h.el('xtream-live-test-open').click();
+ openTestView(h);
  const view=h.context.__testAPI.xtreamLiveTest,input=h.el('xtream-live-test-query');
  const before=h.native.calls.slice();input.value='Title';h.el('xtream-live-test-search').focus();h.el('xtream-live-test-search').click();
  assert.equal(view.snapshot().total,count);assert.equal(view.snapshot().rows.length,Math.min(count,50));
@@ -62,7 +75,7 @@ test('search reports empty, partial and stale without exposing old results',asyn
  }});
  t.after(()=>h.close());await h.settle();
  if(!h.el('settings').classList.contains('hidden')){h.key(10009);h.up(10009);}
- h.el('xtream-live-test-open').click();
+ openTestView(h);
  const view=h.context.__testAPI.xtreamLiveTest,input=h.el('xtream-live-test-query'),status=h.el('xtream-live-test-status');
  input.value='missing';h.el('xtream-live-test-search').click();
  assert.equal(view.snapshot().rows.length,0);assert.match(status.textContent,/keine Titel/);
@@ -81,7 +94,7 @@ test('controller search keeps playback on refresh and restores series search aft
  t.after(()=>h.close());await h.settle();
  if(!h.el('settings').classList.contains('hidden')){h.key(10009);h.up(10009);}
  const view=h.context.__testAPI.xtreamLiveTest,fixture=h.context.__xtreamFixture;
- h.el('xtream-live-test-open').click();
+ openTestView(h);
  await until(()=>view.snapshot()&&view.snapshot().rows.length===50,3000);
  const input=h.el('xtream-live-test-query'),list=h.el('xtream-live-test-items');
  input.value='Synthetic';h.el('xtream-live-test-search').focus();h.el('xtream-live-test-search').click();
@@ -121,7 +134,7 @@ test('pending searches cannot repaint after cancel, source change or logout',asy
  if(!h.el('settings').classList.contains('hidden')){h.key(10009);h.up(10009);}
  const view=h.context.__testAPI.xtreamLiveTest,controller=h.context.__testAPI.xtreamController;
  const open=h.el('xtream-live-test-open'),input=h.el('xtream-live-test-query'),button=h.el('xtream-live-test-search');
- async function enter(){open.focus();open.click();await until(()=>view.snapshot()&&view.snapshot().rows.length===50,3000);}
+ async function enter(){openTestView(h);await until(()=>view.snapshot()&&view.snapshot().rows.length===50,3000);}
  await enter();
  const load=controller.load,delayed=[];
  controller.load=(request,callback)=>load(request,(error,result)=>delayed.push(()=>callback(error,result)));
@@ -136,6 +149,36 @@ test('pending searches cannot repaint after cancel, source change or logout',asy
  controller.load=(request,callback)=>load(request,(error,result)=>delayed.push(()=>callback(error,result)));
  button.click();h.el('xtream-live-test-logout').click();delayed.shift()();
  assert.equal(view.snapshot(),null);assert.match(h.el('xtream-live-test-status').textContent,/abgemeldet/);
+});
+
+test('default-off host login is explicit RAM-only and logout never restores it',async t=>{
+ const h=harness({beforeStart(context){
+  vm.runInContext(fs.readFileSync('scripts/xtream-live-controller-fixture.js','utf8'),context);
+ }});
+ t.after(()=>h.close());await h.settle();
+ if(!h.el('settings').classList.contains('hidden')){h.key(10009);h.up(10009);}
+ const view=h.context.__testAPI.xtreamLiveTest,credentials=h.context.__testAPI.xtreamCredentials;
+ const fixture=h.context.__xtreamFixture;
+ assert.equal(view.active(),false);assert.equal(credentials.read(),null);
+ assert.equal(credentials.capability().persistent,false);assert.equal(fixture.count(),0);
+ h.el('xtream-live-test-open').click();
+ assert(!h.el('xtream-live-test-login').classList.contains('hidden'));
+ assert(h.el('xtream-live-test-content').classList.contains('hidden'));
+ assert.equal(h.document.activeElement.id,'xtream-live-test-host');assert.equal(fixture.count(),0);
+ openTestView(h);
+ await until(()=>view.snapshot()&&view.snapshot().rows.length===50,3000);
+ assert.equal(credentials.capability().persistent,false);
+ assert.equal(h.el('xtream-live-test-pass').value,'');
+ assert.equal(fixture.leaked(),false);assert.equal(fixture.count()>0,true);
+ h.el('xtream-live-test-logout').click();
+ assert.equal(credentials.read(),null);
+ assert(!h.el('xtream-live-test-login').classList.contains('hidden'));
+ assert(h.el('xtream-live-test-content').classList.contains('hidden'));
+ const requests=fixture.count();
+ h.key(10009);h.up(10009);h.el('xtream-live-test-open').click();
+ assert.equal(credentials.read(),null);assert.equal(fixture.count(),requests);
+ assert(!h.el('xtream-live-test-login').classList.contains('hidden'));
+ assert.equal(fixture.leaked(),false);
 });
 
 test('default-off leaves legacy UI untouched; enabled entry, play block and Back preserve playback',async t=>{
@@ -256,7 +299,7 @@ test('enabled app host switch uses its own DOM, remote Back, pages and groups wi
  const video=h.el('video').src,pauses=h.el('video').pauseCalls,native=h.native.calls.slice();
  const open=h.el('xtream-live-test-open');assert(!open.classList.contains('hidden'));
  open.focus();
- open.click();assert(!h.el('xtream-live-test-view').classList.contains('hidden'));
+ openTestView(h);assert(!h.el('xtream-live-test-view').classList.contains('hidden'));
  const testRows=()=>h.el('xtream-live-test-items').children.filter(node=>node.tagName==='BUTTON'&&!node.disabled);
  assert.equal(h.context.__testAPI.xtreamLiveTest.snapshot().rows.length,50);assert(testRows().length<=40);
  assert.equal(h.el('xtream-live-test-groups').children.length,50);
@@ -284,7 +327,7 @@ test('remote Back exits the active app view while initial bridge response is pen
  }});
  t.after(()=>h.close());await h.settle();
  if(!h.el('settings').classList.contains('hidden')){h.key(10009);h.up(10009);}
- const open=h.el('xtream-live-test-open');open.focus();open.click();
+ const open=h.el('xtream-live-test-open');openTestView(h);
  assert.equal(h.context.__testAPI.xtreamLiveTest.active(),true);
  assert.equal(source.pending.length,1);
  h.key(10009);h.up(10009);
@@ -303,7 +346,7 @@ test('app controller uses only injected XHR and preserves current page on refres
  if(!h.el('settings').classList.contains('hidden')){h.key(10009);h.up(10009);}
  const fixture=h.context.__xtreamFixture,view=h.context.__testAPI.xtreamLiveTest;
  assert.equal(fixture.count(),0);
- h.el('xtream-live-test-open').focus();h.el('xtream-live-test-open').click();
+ openTestView(h);
  await until(()=>view.snapshot()&&view.snapshot().rows.length===50,3000);
  assert.equal(view.snapshot().rows[0].name,'Synthetic Title 0');
  fixture.hold(true);const start=fixture.count();
@@ -346,7 +389,7 @@ test('explicit synthetic play uses the existing player and fences delayed resolv
  t.after(()=>h.close());await h.settle();
  if(!h.el('settings').classList.contains('hidden')){h.key(10009);h.up(10009);}
  const view=h.context.__testAPI.xtreamLiveTest,controller=h.context.__testAPI.xtreamController;
- const open=h.el('xtream-live-test-open');open.focus();open.click();
+ const open=h.el('xtream-live-test-open');openTestView(h);
  await until(()=>view.snapshot()&&view.snapshot().rows.length===50,3000);
  const items=h.el('xtream-live-test-items'),first=rows(items)[0],selected=h.state.selected;
  const resolve=controller.resolvePlay,delayed=[];
@@ -381,7 +424,7 @@ test('playback failures are sanitized and late play after logout or Back is igno
  t.after(()=>h.close());await h.settle();
  if(!h.el('settings').classList.contains('hidden')){h.key(10009);h.up(10009);}
  const view=h.context.__testAPI.xtreamLiveTest,controller=h.context.__testAPI.xtreamController;
- const open=h.el('xtream-live-test-open');open.focus();open.click();
+ const open=h.el('xtream-live-test-open');openTestView(h);
  await until(()=>view.snapshot()&&view.snapshot().rows.length===50,3000);
  const items=h.el('xtream-live-test-items'),row=rows(items)[0];
  row.focus();row.click();
@@ -393,7 +436,7 @@ test('playback failures are sanitized and late play after logout or Back is igno
  const calls=h.native.calls.filter(x=>x==='open').length;
  view.back();delayed.shift()();
  assert.equal(h.native.calls.filter(x=>x==='open').length,calls);
- open.focus();open.click();await until(()=>view.snapshot()&&view.snapshot().rows.length===50,3000);
+ openTestView(h);await until(()=>view.snapshot()&&view.snapshot().rows.length===50,3000);
  const again=rows(items)[0];again.focus();again.click();
  h.el('xtream-live-test-logout').click();delayed.shift()();
  assert.equal(h.native.calls.filter(x=>x==='open').length,calls);
@@ -464,7 +507,7 @@ test('series details load on demand with bounded seasons and episodes, explicit 
  t.after(()=>h.close());await h.settle();
  if(!h.el('settings').classList.contains('hidden')){h.key(10009);h.up(10009);}
  const view=h.context.__testAPI.xtreamLiveTest,fixture=h.context.__xtreamFixture;
- h.el('xtream-live-test-open').focus();h.el('xtream-live-test-open').click();
+ openTestView(h);
  await until(()=>view.snapshot()&&view.snapshot().rows.length===50,3000);
  const requests=fixture.count();
  assert(view.selectType('series'));assert.equal(view.snapshot().rows[0].name,'Synthetic Series 0');
@@ -496,7 +539,7 @@ test('series detail Back, partial data, source change and cancel fence stale cal
  t.after(()=>h.close());await h.settle();
  if(!h.el('settings').classList.contains('hidden')){h.key(10009);h.up(10009);}
  const view=h.context.__testAPI.xtreamLiveTest,controller=h.context.__testAPI.xtreamController;
- h.el('xtream-live-test-open').click();
+ openTestView(h);
  await until(()=>view.snapshot()&&view.snapshot().rows.length===50,3000);
  view.selectType('series');
  const list=h.el('xtream-live-test-items'),original=controller.listEpisodes,pending=[];
@@ -520,7 +563,7 @@ test('season windows are capped at 50 and delayed episode play is fenced on area
  t.after(()=>h.close());await h.settle();
  if(!h.el('settings').classList.contains('hidden')){h.key(10009);h.up(10009);}
  const view=h.context.__testAPI.xtreamLiveTest,controller=h.context.__testAPI.xtreamController;
- h.el('xtream-live-test-open').click();
+ openTestView(h);
  await until(()=>view.snapshot()&&view.snapshot().rows.length===50,3000);
  view.selectType('series');
  const seriesId='host-test:series:0',scope=controller.snapshot();
@@ -546,7 +589,7 @@ test('cancel aborts a pending series detail and late transport completion cannot
  t.after(()=>h.close());await h.settle();
  if(!h.el('settings').classList.contains('hidden')){h.key(10009);h.up(10009);}
  const view=h.context.__testAPI.xtreamLiveTest,fixture=h.context.__xtreamFixture,controller=h.context.__testAPI.xtreamController;
- h.el('xtream-live-test-open').click();
+ openTestView(h);
  await until(()=>view.snapshot()&&view.snapshot().rows.length===50,3000);
  view.selectType('series');fixture.hold(true);fixture.deferAbort(true);
  const start=fixture.count(),row=rows(h.el('xtream-live-test-items'))[0];row.focus();row.click();
@@ -596,7 +639,7 @@ test('controller Back and logout fence late replies across re-entry and retain t
  t.after(()=>h.close());await h.settle();
  if(!h.el('settings').classList.contains('hidden')){h.key(10009);h.up(10009);}
  const fixture=h.context.__xtreamFixture,view=h.context.__testAPI.xtreamLiveTest,controller=h.context.__testAPI.xtreamController;
- const open=h.el('xtream-live-test-open');open.focus();open.click();
+ const open=h.el('xtream-live-test-open');openTestView(h);
  await until(()=>view.snapshot()&&view.snapshot().rows.length===50,3000);
  fixture.hold(true);fixture.deferAbort(true);const old=fixture.count();
  h.el('xtream-live-test-refresh').click();
@@ -604,7 +647,7 @@ test('controller Back and logout fence late replies across re-entry and retain t
  assert.equal(fixture.count(),old+2,'repeated refresh must not replace active operation');
  h.key(10009);h.up(10009);
  assert.equal(controller.activeTransportRequests(),2);
- open.focus();open.click();
+ openTestView(h);
  assert.equal(h.document.activeElement.id,'xtream-live-test-view');
  h.key(40);h.up(40);assert.equal(h.document.activeElement.id,'xtream-live-test-cancel');
  h.key(37);h.up(37);assert.equal(h.document.activeElement.id,'xtream-live-test-refresh');
@@ -620,7 +663,9 @@ test('controller Back and logout fence late replies across re-entry and retain t
  assert.match(h.el('xtream-live-test-status').textContent,/abgemeldet/);
  assert.equal(controller.activeTransportRequests(),2);
  h.key(10009);h.up(10009);open.focus();open.click();
- assert.match(h.el('xtream-live-test-status').textContent,/Verbindung nicht verfügbar/);
+ assert(!h.el('xtream-live-test-login').classList.contains('hidden'));
+ assert.equal(h.context.__testAPI.xtreamCredentials.read(),null);
+ assert.match(h.el('xtream-live-test-status').textContent,/RAM-Sitzung/);
  fixture.completeFrom(pending,false);
  assert.equal(controller.activeTransportRequests(),0);
  assert.equal(view.snapshot(),null);

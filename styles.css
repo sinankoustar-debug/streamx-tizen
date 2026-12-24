@@ -542,6 +542,11 @@ button:focus,input:focus {
 }
 .xtream-live-test-view header > button,.xtream-live-test-view footer > button { margin-left:12px }
 .xtream-live-test-view h2 { margin:0 auto 0 0 }
+#xtream-live-test-login { display:flex;flex-direction:column;align-items:flex-start;max-width:760px }
+#xtream-live-test-login > * { margin-bottom:8px }
+#xtream-live-test-content { display:flex;flex:1;flex-direction:column;min-height:0 }
+#xtream-live-test-content nav { display:flex;flex-shrink:0 }
+#xtream-live-test-login input { width:100%;max-width:680px }
 #xtream-live-test-groups { display:flex;overflow:auto;flex-shrink:0 }
 #xtream-live-test-groups > button { margin-right:8px }
 #xtream-live-test-items { flex:1;min-height:0 }

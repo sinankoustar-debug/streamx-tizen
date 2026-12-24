@@ -1280,15 +1280,17 @@ vod=window.StreamXVod.create({doc:document,player:player,surface:video,message:t
 $('return-playback').addEventListener('click',function(){if(playback.returnTo())vod.open();});
 $('clear-resume').addEventListener('click',function(){toast(player.clearHistory()?'Gespeicherte Filmpositionen gelöscht.':'Filmpositionen konnten nicht gelöscht werden.');});
 var liveTestView=null,liveTestSwitch=window.__STREAMX_LIVE_TEST_SWITCH__;
-var liveTestController=null;
-if(liveTestSwitch&&liveTestSwitch.enabled===true&&liveTestSwitch.transport&&
-   typeof liveTestSwitch.transport.createRequest==='function'&&liveTestSwitch.transport.credentials&&
-   window.StreamXXtreamSourceController&&window.StreamXXtreamSourceAdapter&&
+var liveTestController=null,liveTestCredentials=null;
+if(liveTestSwitch&&liveTestSwitch.enabled===true&&liveTestSwitch.ramOnlyLogin===true&&
+   liveTestSwitch.transport&&liveTestSwitch.transport.synthetic===true&&
+   typeof liveTestSwitch.transport.createRequest==='function'&&
+   window.StreamXCredentialSession&&window.StreamXXtreamSourceController&&window.StreamXXtreamSourceAdapter&&
    window.StreamXXtreamPageBridge&&window.StreamXXtreamPlayResolver&&window.StreamXXtreamTransportLifecycle){
+ liveTestCredentials=window.StreamXCredentialSession.create();
  liveTestController=window.StreamXXtreamSourceController.create({
   Adapter:window.StreamXXtreamSourceAdapter,Bridge:window.StreamXXtreamPageBridge,
   Resolver:window.StreamXXtreamPlayResolver,TransportLifecycle:window.StreamXXtreamTransportLifecycle,
-  credentials:liveTestSwitch.transport.credentials,createRequest:liveTestSwitch.transport.createRequest,
+  credentials:liveTestCredentials,createRequest:liveTestSwitch.transport.createRequest,
   setTimeout:function(fn,ms){return window.setTimeout(fn,ms);},
   clearTimeout:function(id){window.clearTimeout(id);},timeoutMs:liveTestSwitch.transport.timeoutMs,
   sourceId:'host-test',pageSize:50,bridgeOptions:{pageSize:50,groupPageSize:50}
@@ -1308,6 +1310,9 @@ if(liveTestSwitch&&liveTestSwitch.enabled===true&&window.StreamXXtreamLiveTestVi
   nextButton:$('xtream-live-test-next'),closeButton:$('xtream-live-test-close'),
   refreshButton:$('xtream-live-test-refresh'),cancelButton:$('xtream-live-test-cancel'),logoutButton:$('xtream-live-test-logout'),
    liveButton:$('xtream-live-test-live'),moviesButton:$('xtream-live-test-movies'),seriesButton:$('xtream-live-test-series'),heading:$('xtream-live-test-heading'),
+  credentials:liveTestCredentials,loginRoot:$('xtream-live-test-login'),contentRoot:$('xtream-live-test-content'),
+  hostInput:$('xtream-live-test-host'),userInput:$('xtream-live-test-user'),passInput:$('xtream-live-test-pass'),
+  loginButton:$('xtream-live-test-login-button'),
    searchInput:$('xtream-live-test-query'),searchButton:$('xtream-live-test-search'),
    groupNavigation:$('xtream-live-test-group-navigation'),pagesRoot:$('xtream-live-test-pages'),
    video:video,play:liveTestController?function(row,result){

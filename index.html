@@ -74,14 +74,24 @@
       <div id="overlay-status" role="status"></div>
     </section>
     <section id="xtream-live-test-view" class="xtream-live-test-view hidden" aria-label="Xtream Hosttest">
-      <header><h2 id="xtream-live-test-heading">Xtream Live – Hosttest</h2><button id="xtream-live-test-live" class="category active" type="button" aria-pressed="true">Live TV</button><button id="xtream-live-test-movies" class="category" type="button" aria-pressed="false">Filme</button><button id="xtream-live-test-series" class="category" type="button" aria-pressed="false">Serien</button><button id="xtream-live-test-close" class="category" type="button">Zurück</button></header>
-      <div><label for="xtream-live-test-query">Titelsuche</label> <input id="xtream-live-test-query" type="text"> <button id="xtream-live-test-search" class="category" type="button">Suchen</button></div>
+      <header><h2 id="xtream-live-test-heading">Xtream Live – Hosttest</h2><button id="xtream-live-test-close" class="category" type="button">Zurück</button></header>
+      <div id="xtream-live-test-login" class="hidden" role="group" aria-label="Nur RAM-Login für synthetischen Testtransport">
+        <p>Nur für den synthetischen Hosttransport. Keine echte Providerverbindung; Anmeldung bleibt nur im Arbeitsspeicher, keine Wiederherstellung.</p>
+        <label for="xtream-live-test-host">Synthetischer Host</label><input id="xtream-live-test-host" type="url" autocomplete="off">
+        <label for="xtream-live-test-user">Synthetischer Benutzer</label><input id="xtream-live-test-user" type="text" autocomplete="off">
+        <label for="xtream-live-test-pass">Synthetisches Passwort</label><input id="xtream-live-test-pass" type="password" autocomplete="off">
+        <button id="xtream-live-test-login-button" class="primary" type="button">Nur im RAM anmelden</button>
+      </div>
+      <div id="xtream-live-test-content" class="hidden">
+        <nav aria-label="Synthetische Bereiche"><button id="xtream-live-test-live" class="category active" type="button" aria-pressed="true">Live TV</button><button id="xtream-live-test-movies" class="category" type="button" aria-pressed="false">Filme</button><button id="xtream-live-test-series" class="category" type="button" aria-pressed="false">Serien</button></nav>
+        <div><label for="xtream-live-test-query">Titelsuche</label> <input id="xtream-live-test-query" type="text"> <button id="xtream-live-test-search" class="category" type="button">Suchen</button></div>
+        <footer id="xtream-live-test-lifecycle" class="hidden"><button id="xtream-live-test-refresh" class="category" type="button">Test aktualisieren</button><button id="xtream-live-test-cancel" class="category" type="button">Test abbrechen</button><button id="xtream-live-test-logout" class="category" type="button">Test abmelden</button></footer>
+        <div id="xtream-live-test-group-navigation"><div id="xtream-live-test-groups" role="group" aria-label="Synthetische Gruppen"></div>
+        <footer><button id="xtream-live-test-groups-prev" class="category" type="button">Vorherige Gruppen</button><button id="xtream-live-test-groups-next" class="category" type="button">Weitere Gruppen</button></footer></div>
+        <div id="xtream-live-test-items" class="items" aria-label="Synthetische Titel"></div>
+        <footer id="xtream-live-test-pages"><button id="xtream-live-test-prev" class="category" type="button">Vorherige Seite</button><button id="xtream-live-test-next" class="category" type="button">Nächste Seite</button></footer>
+      </div>
       <p id="xtream-live-test-status" role="status" aria-live="polite"></p>
-      <footer id="xtream-live-test-lifecycle" class="hidden"><button id="xtream-live-test-refresh" class="category" type="button">Test aktualisieren</button><button id="xtream-live-test-cancel" class="category" type="button">Test abbrechen</button><button id="xtream-live-test-logout" class="category" type="button">Test abmelden</button></footer>
-      <div id="xtream-live-test-group-navigation"><div id="xtream-live-test-groups" role="group" aria-label="Synthetische Gruppen"></div>
-      <footer><button id="xtream-live-test-groups-prev" class="category" type="button">Vorherige Gruppen</button><button id="xtream-live-test-groups-next" class="category" type="button">Weitere Gruppen</button></footer></div>
-      <div id="xtream-live-test-items" class="items" aria-label="Synthetische Titel"></div>
-      <footer id="xtream-live-test-pages"><button id="xtream-live-test-prev" class="category" type="button">Vorherige Seite</button><button id="xtream-live-test-next" class="category" type="button">Nächste Seite</button></footer>
     </section>
     <section id="playback-info" class="playback-info hidden" aria-label="Wiedergabeinformation"><p id="playback-details"></p><p>Oben: Wiedergabesteuerung</p></section>
     <section id="vod-controls" class="vod-controls hidden" aria-label="Wiedergabesteuerung">

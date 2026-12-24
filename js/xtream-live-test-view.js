@@ -9,6 +9,9 @@
     var enabled = options.enabled === true, active = false, revision = 0;
     var bridge = options.bridge, source = options.source, doc = options.document;
     var root = options.root, listRoot = options.listRoot || options.root;
+    var contentRoot = options.contentRoot, loginRoot = options.loginRoot, credentials = options.credentials;
+    var hostInput = options.hostInput, userInput = options.userInput, passInput = options.passInput;
+    var loginButton = options.loginButton, loginRevision = 0;
     var groupsRoot = options.groupsRoot, groupsPreviousButton = options.groupsPreviousButton;
     var groupsNextButton = options.groupsNextButton, previousButton = options.previousButton;
     var nextButton = options.nextButton, closeButton = options.closeButton;
@@ -39,6 +42,17 @@
     }
     function scope() {
       try { return source.snapshot(); } catch (ignore) { return null; }
+    }
+    function hasCredentials() {
+      try { return !credentials || !!credentials.read(); } catch (ignore) { return false; }
+    }
+    function showLogin(show) {
+      if (loginRoot) loginRoot.classList.toggle('hidden', !show);
+      if (contentRoot) contentRoot.classList.toggle('hidden', show);
+      if (show) {
+        message('Nur RAM-Sitzung; gespeicherte Anmeldung wird nicht wiederhergestellt.');
+        if (hostInput) hostInput.focus();
+      }
     }
     function sameScope(a, b) {
       return !!a && !!b && a.sourceId === b.sourceId &&
@@ -343,12 +357,59 @@
       root.classList.remove('hidden');
       initList();
       if (controller) {
-        root.focus();
-        connect();
+        if (hasCredentials()) {
+          showLogin(false);
+          root.focus();
+          connect();
+        } else showLogin(true);
       } else load({}, true);
       return true;
     }
+    function login() {
+      if (!active || !credentials || typeof credentials.write !== 'function' ||
+          !hostInput || !userInput || !passInput || !loginButton) return false;
+      var value = { host: hostInput.value.trim(), user: userInput.value.trim(), pass: passInput.value };
+      if (!value.host || !value.user || !value.pass) {
+        message('Synthetische Testdaten vollständig eingeben.');
+        if (hostInput) hostInput.focus();
+        return false;
+      }
+      var token = ++loginRevision, called = false;
+      message('RAM-Sitzung wird vorbereitet.');
+      function reject() {
+        if (!called) return;
+        try { credentials.logout(function () {}); } catch (ignore) {}
+        if (active && token === loginRevision) message('RAM-Anmeldung nicht verfügbar.');
+      }
+      try {
+        credentials.write(value, true, function (error, stored) {
+          if (called) return;
+          called = true;
+          if (!active || token !== loginRevision) { reject(); return; }
+          var capability;
+          try { capability = credentials.capability(); } catch (ignore) { capability = null; }
+          if (error || stored !== 'session' || !capability || capability.persistent !== false) {
+            reject();
+            return;
+          }
+          credentials.requestPersistence('session', function (sessionError, mode) {
+            if (!active || token !== loginRevision) { reject(); return; }
+            if (sessionError || mode !== 'session') { reject(); return; }
+            hostInput.value = '';
+            userInput.value = '';
+            passInput.value = '';
+            showLogin(false);
+            root.focus();
+            connect();
+          });
+        });
+      } catch (ignore) {
+        message('RAM-Anmeldung nicht verfügbar.');
+      }
+      return true;
+    }
     function connect() {
+      if (!hasCredentials()) { showLogin(true); return; }
       var token = ++operation, called = false, focusOwner = doc.activeElement;
       message('Testansicht: verbindet.');
       try {
@@ -423,7 +484,11 @@
           called = true;
           loggingOut = false;
           if (!active || token !== operation) return;
-          message(result && result.loggedOut ? 'Testansicht: abgemeldet.' : 'Testansicht: Abmeldung fehlgeschlagen.');
+          if (result && result.loggedOut) {
+            clearPage();
+            showLogin(true);
+            message('Testansicht: abgemeldet. Nur RAM-Sitzung; gespeicherte Anmeldung wird nicht wiederhergestellt.');
+          } else message('Testansicht: Abmeldung fehlgeschlagen.');
         });
       } catch (ignore) {
         if (!called) {
@@ -445,6 +510,7 @@
       revision += 1;
       playRevision += 1;
       operation += 1;
+      loginRevision += 1;
       refreshing = false;
       if (controller) controller.cancel();
       var owned = inView(doc.activeElement), fallback = null;
@@ -572,12 +638,21 @@
       var groupIndex = -1, i;
       if (focused === root) {
         if (key === 'ArrowUp' && closeButton) closeButton.focus();
+        else if (key === 'ArrowDown' && loginRoot && !loginRoot.classList.contains('hidden') && hostInput) hostInput.focus();
         else if (key === 'ArrowDown' && controller && cancelButton) cancelButton.focus();
         else if (key === 'ArrowDown' && groups.length) groups[0].focus();
         return true;
       }
+      if (loginRoot && !loginRoot.classList.contains('hidden') && loginRoot.contains(focused)) {
+        var loginFields = [hostInput, userInput, passInput, loginButton], loginIndex = loginFields.indexOf(focused);
+        if (key === 'ArrowDown' && loginIndex >= 0 && loginIndex + 1 < loginFields.length) loginFields[loginIndex + 1].focus();
+        else if (key === 'ArrowUp' && loginIndex > 0) loginFields[loginIndex - 1].focus();
+        else if (key === 'ArrowUp' && closeButton) closeButton.focus();
+        return true;
+      }
       if (focused === closeButton) {
         if (key === 'ArrowLeft' && seriesButton) { seriesButton.focus(); return true; }
+        if (key === 'ArrowDown' && loginRoot && !loginRoot.classList.contains('hidden') && hostInput) hostInput.focus();
         if (key === 'ArrowRight' && searchInput) { searchInput.focus(); return true; }
         if (key === 'ArrowDown' && controller && refreshButton) refreshButton.focus();
         else if (key === 'ArrowDown' && groups.length) groups[0].focus();
@@ -706,6 +781,7 @@
       cancelButton.addEventListener('click', cancel);
       logoutButton.addEventListener('click', logout);
     }
+    if (loginButton) loginButton.addEventListener('click', login);
     return {
       enter: enter, back: back, disable: function () { enabled = false; return exit(); },
       playError: function () { playFailure += 1; if (active) message('Testansicht: Wiedergabe nicht verfügbar.'); },

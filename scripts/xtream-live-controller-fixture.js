@@ -45,8 +45,6 @@
       return setItem.apply(this, arguments);
     };
   }
-  var credentials = window.StreamXCredentialSession.create();
-  credentials.write({ host: host, user: user, pass: pass }, true, function () {});
   function payload(action) {
     var groups = [], titles = [], i;
     if (!action) return { user_info: { auth: 1 } };
@@ -117,6 +115,7 @@
     probe: containsFixtureCredentials
   };
   window.__STREAMX_LIVE_TEST_SWITCH__ = {
-    enabled: true, transport: { credentials: credentials, createRequest: createRequest, timeoutMs: 1000 }
+    enabled: true, ramOnlyLogin: true,
+    transport: { synthetic: true, createRequest: createRequest, timeoutMs: 1000 }
   };
 }());
