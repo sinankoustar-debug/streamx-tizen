@@ -548,8 +548,8 @@
           var list = field(episodesObject, season);
           if (!Array.isArray(list) || safeString(season, 256) === null) { partial = true; return; }
           var safeSeriesId = safeIdPart(ref.providerId), safeSeason = safeIdPart(season);
-          if (safeSeriesId === null || safeSeason === null || seasons.length >= maxRecords) {
-            partial = true; limited = seasons.length >= maxRecords; return;
+          if (safeSeriesId === null || safeSeason === null || seasons.length + episodes.length >= maxRecords) {
+            partial = true; limited = seasons.length + episodes.length >= maxRecords; return;
           }
           var seasonId = sourceId + ':season:' + safeSeriesId + ':' + safeSeason;
           var seasonCost = 128 + 2 * (seasonId.length + season.length);
@@ -600,9 +600,8 @@
           });
         });
         var old = episodeSeries[seriesKey], recordCount = Object.keys(episodeRecords).length;
-        if (!partial && (recordCount + episodeSeasonCount - (old ? old.keys.length + old.seasons : 0) +
-            Object.keys(records).length + seasons.length > maxRecords ||
-            episodeRecordBytes - (old ? old.bytes : 0) + recordBytes > maxLogicalBytes)) {
+        if (!partial && (recordCount + episodeSeasonCount + Object.keys(records).length + seasons.length > maxRecords ||
+            episodeRecordBytes + recordBytes > maxLogicalBytes)) {
           partial = true;
           limited = true;
         }

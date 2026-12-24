@@ -1006,6 +1006,8 @@ Providerantwort: `get_series_info` wird vollständig empfangen und bis zur
 bestehenden Datensatz-/logischen Bytegrenze im RAM verarbeitet; es gibt keine
 erfundene Providerpagination oder garantierte Peak-RAM-Grenze. Erneutes Laden
 derselben Serie ersetzt deren Lookupbestand statt die Kosten zu akkumulieren.
+Alter Bestand und neuer Kandidat müssen währenddessen gemeinsam innerhalb der
+logischen Grenzen bleiben; sonst bleibt der alte Bestand erhalten.
 Nur synthetischer XHR und AVPlay-Stub im Host; keine echte Anbieter-,
 KeyManager-, Schema- oder Manifestintegration. Tizen-/AVPlay-Geräteprüfung
 und F12 bleiben offen. JavaScript-Strings können nicht sicher gelöscht werden.

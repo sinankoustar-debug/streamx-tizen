@@ -191,6 +191,25 @@ test('series detail replacement fences older responses, retains complete records
  assert.equal((await lookup('host-A:episode:33:1:46')).error.code,'XTREAM_PLAY_NOT_FOUND');
 });
 
+test('series detail candidate and existing lookup records share the temporary record budget',async()=>{
+ const pending=[];
+ const adapter=Adapter.create({credentials:credentials(),sourceId:'host-A',maxRecords:7,
+  transport:provider({get_series_info(params,secret,callback){pending.push(callback);}})});
+ await connect(adapter);
+ const seriesId=(await call(adapter,'listTitles','series',{})).items[0].id;
+ const data={episodes:{'1':[{id:'44',title:'One',container_extension:'mp4'}],
+  '2':[{id:'45',title:'Two',container_extension:'mp4'}]}};
+ const first=call(adapter,'listEpisodes',seriesId);pending.shift()(null,data);
+ assert.equal((await first).status,'complete');
+ const second=call(adapter,'listEpisodes',seriesId);pending.shift()(null,data);
+ const result=await second;
+ assert.equal(result.status,'partial');assert.equal(result.errorCode,'XTREAM_LIMIT_EXCEEDED');
+ const scope=adapter.snapshot();
+ const lookup=await new Promise(resolve=>adapter.lookupPlay({...scope,type:'episode',seriesId,
+  stableId:'host-A:episode:33:1:44'},(error,value)=>resolve({error,value})));
+ assert.equal(lookup.error,null);assert.equal(lookup.value.providerId,'44');
+});
+
 test('source switch, cancellation, and late responses are fenced',async()=>{
  const pending=[];
  const transport={request(action,params,secret,callback){pending.push({action,callback});}};
