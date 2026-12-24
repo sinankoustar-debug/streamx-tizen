@@ -8,17 +8,19 @@
     options = options || {};
     var Adapter = options.Adapter, Bridge = options.Bridge, Resolver = options.Resolver;
     var Lifecycle = options.TransportLifecycle, credentials = options.credentials;
+    var injectedTransport = options.transport || null, playbackDisabled = options.disablePlayback === true;
     if (!Adapter || typeof Adapter.create !== 'function' ||
         !Bridge || typeof Bridge.create !== 'function' ||
         !Resolver || typeof Resolver.create !== 'function' ||
         !Lifecycle || typeof Lifecycle.create !== 'function' || !credentials) return null;
-    var transport = Lifecycle.create({
+    var transport = injectedTransport || Lifecycle.create({
       createRequest: options.createRequest,
       setTimeout: options.setTimeout,
       clearTimeout: options.clearTimeout,
       timeoutMs: options.timeoutMs,
       maxRequests: options.maxRequests
     });
+    if (!transport || typeof transport.request !== 'function') return null;
     var source = Adapter.create({
       credentials: credentials,
       transport: transport,
@@ -63,7 +65,13 @@
       bridge.clear();
       source.logout(callback);
     }
-    function resolvePlay(ref, callback) { resolver.resolvePlay(ref, callback); }
+    function resolvePlay(ref, callback) {
+      if (playbackDisabled) {
+        try { callback({ code: 'XTREAM_PLAYBACK_DISABLED' }); } catch (ignore) {}
+        return;
+      }
+      resolver.resolvePlay(ref, callback);
+    }
     return {
       connect: connect,
       load: load,
@@ -74,7 +82,10 @@
       logout: logout,
       resolvePlay: resolvePlay,
       snapshot: source.snapshot,
-      activeTransportRequests: transport.activeCount
+      activeTransportRequests: function () {
+        try { return typeof transport.activeCount === 'function' ? transport.activeCount() : 0; }
+        catch (ignore) { return 0; }
+      }
     };
   }
   return { create: create };
