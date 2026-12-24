@@ -60,6 +60,8 @@ jobs:
           node --check js/resume-store.js
           node --check js/credential-session.js
           node --check tests/credential-session.test.js
+          node --check tests/helpers/credential-keymanager-prototype.js
+          node --check tests/credential-keymanager-prototype.test.js
           node --check js/playback-session.js
           node --check js/vod-controls.js
           node --check js/m3u-parser.js
@@ -95,7 +97,7 @@ jobs:
       - name: Check production ES5 grammar
         run: node --expose-internals scripts/check-es5.js
       - name: Test isolated session-only credential contract
-        run: node --test tests/credential-session.test.js
+        run: node --test tests/credential-session.test.js tests/credential-keymanager-prototype.test.js
       - name: Fetch published integrity reference for shallow checkout
         run: git fetch --no-tags --depth=1 origin 370c03b7ff53053d9ec2b7fea79923726c36b881
       - name: Test parser, catalog, app data and Phase 4D playback presentation

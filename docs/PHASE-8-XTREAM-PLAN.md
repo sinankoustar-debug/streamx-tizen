@@ -233,6 +233,78 @@ Lebenszyklus, UI-Consent und F12-Isolation erstellen; tatsächliche App- und
 Plattformanbindung, Persistenz und Privilegien benötigen separate Freigaben.
 F12 bleibt Migrations-/Releaseblocker; kein TV/Merge/Release.
 
+### 8.2c Host-Review geschützter Provider
+
+Der ausschließlich unter [`tests/helpers`](../tests/helpers/credential-keymanager-prototype.js)
+liegende ES5-Versuch umschließt den vorhandenen RAM-Vertrag und erhält nur
+ein injiziertes Host-Mockobjekt. Weder App noch WGT laden ihn; er greift auf
+keine echte Plattform zu. Er modelliert die oben verlinkte TV-4.0-Referenz
+getrennt nach `saveData(name, data, null, success, error)`,
+`getData({name}, null)` und `removeData({name})`. Die Daten und der Alias
+in den Tests sind synthetisch. Der Mock-Probe nutzt `getDataAliasList()`;
+ein Erfolg beweist keine Schreibberechtigung, Schutzwirkung oder
+Gerätefähigkeit. `capability().persistent` bleibt **false**.
+
+Für den Versuch sind `requestPersistence(true, callback)`, `restore(callback)`
+und `logout(callback)` zusätzliche Host-Schnittstellen, **kein kompatibler
+Ersatz** für den Vertrag aus 8.2b: Dessen `requestPersistence(callback)`
+hat keinen Persistenz-Consent, `read()` ist synchron und `logout()` kann
+keinen Löschstatus melden. Eine spätere Vertragsänderung samt UX benötigt
+gesonderten Entwurf und Review. Der Mock erlaubt einen simulierten Schreib-
+versuch nur nach erfolgreichem Probe und explizitem Persistenz-Consent.
+Rückmeldungen sind feste Codes ohne native Fehlertexte; kein Fallback auf
+localStorage, IDB oder andere Speicher. Ein gescheiterter Schreibversuch
+blockiert weitere Restore-/Schreibversuche bis zur angeforderten Löschung.
+
+Bei Logout/Cancel während eines Mock-Speicherns bleibt die Löschung bis zum
+terminalen Save-Callback ausstehend; erst danach folgt `removeData`. Ein
+Löschfehler ergibt `CREDENTIAL_DELETE_UNCONFIRMED` und hält die Sperre;
+ein ausdrücklicher erneuter Logout kann sie erst nach erfolgreichem
+Mock-Remove aufheben. Logout leert den RAM auch bei bereits wartendem Cancel.
+Nach zehn Sekunden meldet der Host-Versuch `CREDENTIAL_TIMEOUT` bzw. bei
+wartendem Logout `CREDENTIAL_DELETE_UNCONFIRMED`: Ein nie eintreffender
+Callback lässt die Entfernung unbestätigt und den Prototyp gesperrt. Es gibt
+keinen stillen Timeout-Erfolg und keine vorzeitige Löschung; ein späterer
+terminaler Callback löst den wartenden Remove-Versuch aus. Ein synchroner
+`removeData`-Aufruf lässt sich durch einen JS-Timer nicht unterbrechen. Die
+Objektidentität verwirft verspätete und doppelte Callback-Ergebnisse, kann
+aber keine externen Seiteneffekte rückgängig machen.
+
+**Grenzen:** Der Host-Mock nimmt an, dass ein terminaler Callback den
+Schreibvorgang abschließt und keine späteren Nebenwirkungen mehr auftreten;
+die Referenz belegt damit keine tatsächliche Race- oder Absturzsicherheit.
+Ein synchron zurückkehrendes `removeData` ist im Mock ein Erfolg, kein Beweis
+für dauerhafte Löschung. Ein fehlgeschlagenes Remove, ein App-Absturz oder
+Neustart lässt die tatsächliche Speicherlage unbekannt. Die Sperre existiert
+nur im RAM einer Instanz; Parallelität anderer Instanzen, Replace/Upsert,
+Atomarität, Recovery und Credential-Passwortschutz sind nicht gelöst. Ein
+`NotFoundError` wird konservativ nicht als erfolgreicher Logout gewertet.
+Ein explizites `restore()` lädt den Mock-Wert in die Sitzung; ein späteres
+RAM-`write` ändert die gespeicherte Kopie nicht automatisch. Nach einem
+fehlgeschlagenen Save erfolgt Cleanup nur nach explizitem Logout, nicht
+durch ein nachträgliches Cancel.
+Keine Geheimnisse oder Fehlertexte aus echten APIs protokollieren.
+
+**WidgetData separat:** Samsungs oben verlinkter Index und die aktuelle
+Methodenreferenz sind hier nur als Suchauszüge verfügbar, nicht als
+nachprüfbare versionierte 4.0-SDK-Datei. Der dokumentierte `read`-Beispiel-
+Callback bekommt zwar Daten, die separate
+[Callback-Definition](https://developer.samsung.com/smarttv/develop/api-references/samsung-product-api-references/webapi-api.html)
+beschreibt `onsuccess()` ohne Argumente. Payloadtyp, Nebenläufigkeit,
+Abbruch und Löschbeständigkeit sind ungeklärt; darum kein erfundener
+WidgetData-Provider und keine Privilegänderung. Erst SDK-Vertrag, Rechte,
+Signatur und Verhalten getrennt verifizieren. Nichts belegt Hardwareschutz.
+
+[`credential-keymanager-prototype.test.js`](../tests/credential-keymanager-prototype.test.js)
+deckt getrennte Consent-, fehlende/gesperrte Mock-, Read-/Write-/Remove-,
+späte Callback-, Logout-/Cancel- und synthetische M3U-Isolation ab. Der
+bestehende RAM-Vertrag und sein Fencing bleiben unverändert. Hosttests
+belegen keine echten API-Aufrufe oder TV-Sicherheit. F12 bleibt unverändert
+Migrations-/Releaseblocker; Lease-Fehler nicht umgehen. Der PR-Lauf
+[51594509594](https://github.com/sinankoustar-debug/streamx-tizen/actions/runs/51594509594)
+auf `9577ba8` steht `action_required` mit 0 Jobs, nicht grün. Keine TV-Aktion,
+kein Merge/Release.
+
 ## 3. Gemeinsame Quellenabstraktion – Entwurf
 
 Ein `SourceAdapter` pro M3U/Xtream liefert normalisierte, begrenzte Seiten
