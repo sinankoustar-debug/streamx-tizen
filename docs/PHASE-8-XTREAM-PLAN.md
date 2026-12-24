@@ -1173,6 +1173,35 @@ Nachweise vorliegen, keine echte Providerfreischaltung, kein
 Credential-URL-Playback oder AVPlay-Sicherheitsversprechen; F12 bleibt
 Release-/Migrationsblocker.
 
+### 8.4d.2b Isolierter Fetch-API-Transportvertrag
+
+`tests/helpers/xtream-fetch-api-transport.js` adaptiert den bestehenden
+`request(action, params, secret, callback)`-Vertrag auf den isolierten
+Fetch-Lifecycle. Erlaubt sind nur synthetische Hosts (`localhost`,
+Loopback oder `.invalid`), dieselbe konfigurierte Origin und eine feste
+Allowlist aus Authentifizierung, sechs Katalogaktionen und
+`get_series_info`. HTTPS ist Standard; HTTP ist nur bei expliziter
+Testfreigabe zulässig. Query-Werte werden URL-komponentenkodiert. Fehler
+werden auf feste Codes reduziert.
+
+Der Controller akzeptiert für Hosttests einen injizierten Transport und kann
+die Play-Auflösung vor dem Resolver deaktivieren. Die Regressionen decken
+Auth/Katalog, On-Demand-Seriendetails, Refresh ohne Play/Retune, partielle
+Providerfehler, Origin-/Portgrenzen, Abbruch, Logout, Quellwechsel und
+verspätete Antworten ab; belegte Fetch-Slots bleiben bis zum terminalen
+Fetch-/Body-Ergebnis belegt. Es entstehen keine Playback-URLs. Das Modul ist
+nicht in `app.js`, HTML oder Release-Allowlist eingebunden und öffnet keine
+echte Providerverbindung.
+
+Der Zeichenlimit-Check läuft nach `response.text()` und begrenzt daher nicht
+garantiert den Peak-RAM. Node-/Chrome-Hosttests belegen weder Fetch-
+Redirectverhalten noch Lifecycle auf dem Samsung-Tizen-4.0-Build. Vor einer
+separat genehmigten Produktintegration müssen Redirect-Fehler, keine
+Zielrequests bei Downgrade/Cross-Origin-Weiterleitung und sichere Fehler
+weiterhin auf dem autorisierten TV geprüft werden. Keine echte Provider-,
+KeyManager-, Manifest-, Schema- oder Playback-Integration ist freigegeben;
+F12 bleibt Release-/Migrationsblocker.
+
 ## 3. Gemeinsame Quellenabstraktion – Entwurf
 
 Ein `SourceAdapter` pro M3U/Xtream liefert normalisierte, begrenzte Seiten
