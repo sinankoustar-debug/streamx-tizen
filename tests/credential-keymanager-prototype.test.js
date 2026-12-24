@@ -303,6 +303,14 @@ test('explicit RAM-only operation never touches provider persistence methods', (
   assert.deepEqual([writes, reads, removes], [0, 0, 1]);
 });
 
+test('documented missing KeyManager alias counts as confirmed absence on logout', () => {
+  const mock = platform(), session = create(mock);
+  probe(session);
+  assert.deepEqual(calls(cb => session.logout(cb)), [[null, undefined]]);
+  assert.equal(mock.deletes(), 1);
+  assert.deepEqual(session.capability(), { session: true, persistent: true });
+});
+
 test('provider exceptions are sanitized and mocks receive only the documented method arguments', () => {
   const mock = platform(), provider = KeyManagerProvider.create(mock);
   let result;
