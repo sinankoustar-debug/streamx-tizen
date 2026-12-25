@@ -129,11 +129,18 @@ dargestellt werden. Es gibt keine Freigabe zur Löschung der App-Datenbank,
 **Kleinster möglicher Diagnoseplan, nur nach separater Owner-Freigabe:**
 
 1. Zunächst auf dem TV einen synthetischen, anders benannten Test-DB prüfen:
-   Feature-Detection der verfügbaren IDB-Factory, Erzeugen/Schließen einer
-   Verbindung sowie getrenntes Erfassen von `versionchange`, `blocked`,
-   `error` und `success`. Kein echter Provider, keine URL und keine
-   Zugangsdaten. Das testet API-/Ereignisverhalten, nicht App-DB-Quota oder
-   Flash-Reclamation.
+   Feature-Detection der verfügbaren IDB-Factory und eine minimale Probe mit
+   derselben Schema-Version/Store-Struktur, aber ausschließlich synthetischen
+   Werten. Die Test-DB damit öffnen, einen kleinen Datensatz
+   schreiben/lesen/löschen, die Verbindung schließen und die DB löschen; nach
+   bestätigtem Löschabschluss dieselbe synthetische DB mit gleicher
+   Version/Store-Struktur wieder öffnen und die kleine Schreib-/Leseprobe
+   wiederholen. Bei zwei kontrollierten Verbindungen
+   getrennt `versionchange`, `blocked`, späteres `success`, `error` und
+   Terminalabschluss erfassen; kein Timeout als Abbruch werten. Kein echter
+   Provider, keine URL und keine Zugangsdaten. Das testet nur grundlegende
+   API-, Schema- und Schreibereignisse, nicht Quota-Verhalten der App-DB,
+   dauerhafte Quota-Freigabe oder Flash-Reclamation.
 2. Für den eigentlichen Quota-Fall zuerst nur einen vollständigen App-Neustart
    als eigene, genehmigte TV-Probe erwägen: Reset muss terminal bestätigt und
    reconciled sein; anschließend Start-/Quotafehler messen, ohne Sync
