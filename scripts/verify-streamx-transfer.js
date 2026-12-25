@@ -1,6 +1,6 @@
 'use strict';
 // Exercise the packaged UI handlers with the repository's in-memory host adapters.
-const {harness}=require('../tests/helpers/app-model');
+const {harness,until}=require('../tests/helpers/app-model');
 const {model}=require('../tests/helpers/idb-model');
 const {DATABASE_NAME}=require('../js/catalog-repository');
 const assert=require('node:assert/strict');
@@ -18,22 +18,23 @@ function playlist(g){
  return lines.join('\n')+'\n';
 }
 async function run(){
- let h, generation=0, deletes=0;
- db.onRequest=r=>{if(r.store==='catalogEntries'&&r.method==='delete'&&r.key.lower)deletes++;};
+ let h, generation=0, clears=0;
+ db.onRequest=r=>{if(r.store==='catalogEntries'&&r.method==='clear')clears++;};
  function open(){return harness({db,store,waitMs:300000,fetch:async()=>({ok:true,text:async()=>playlist(++generation)})});}
  try {
   h=open(); await h.settle();
   const ids=[];
   for(let n=1;n<=3;n++){
-   if(h.el('settings').classList.contains('hidden'))h.el('settings-btn').click();
    const url='https://playlist.invalid/'+n;
-   h.start(url);await h.settle();
-   if(n===3){
-    assert.equal(generation,2);
-    assert.match(h.el('settings-status').textContent,/Ältere Sicherung/);
-    assert.equal(deletes,0);
-    h.start(url);await h.settle();
+   if(n>1){
+    if(h.el('settings').classList.contains('hidden'))h.el('settings-btn').click();
+    h.start(url);await h.settle();assert.equal(generation,n-1);assert.match(h.el('settings-status').textContent,/Katalog löschen/);
+    h.el('settings').querySelector('[data-settings-category="storage"]').click();h.pointer(h.el('catalog-reset'));h.el('reset-yes').click();
+    await until(()=>h.context.location.reloaded,300000);
+    h.close();h=open();await h.settle();assert.equal(h.requests.length,0);assert.equal(h.state.catalog,null);
+    assert.equal(db.inspect(DATABASE_NAME,'catalogEntries').length,0);
    }
+   h.start(url);await h.settle();
    assert.equal(h.state.catalog?.count,count,h.el('settings-status').textContent);
    assert.equal(h.state.activeUrl,url);
    assert.deepEqual({...h.state.catalog.counts},{live:30000,movies:15000,series:5000});
@@ -41,11 +42,12 @@ async function run(){
    console.log('PASS StreamX UI import',n,'50,000 entries');
   }
   assert.equal(new Set(ids).size,3);
-  assert.equal(deletes,200);
+  assert.equal(clears,2);
   const remaining=db.inspect(DATABASE_NAME,'catalogEntries');
-  assert.equal(remaining.length,100000);
-  for(const id of ids.slice(1))assert.equal(remaining.filter(r=>r.catalogId===id).length,count);
-  console.log('PASS 200 bounded ranges, active and fallback each contain 50,000 entries');
+  assert.equal(remaining.length,count);
+  assert.equal(remaining.filter(r=>r.catalogId===ids[2]).length,count);
+  assert.equal(db.inspect(DATABASE_NAME,'appState').find(s=>s.key==='active').previousCatalogId,null);
+  console.log('PASS separate confirmed resets, one active generation and no backup');
   h.close();h=open();await h.settle();
   assert.equal(h.requests.length,0);
   assert.equal(h.state.catalog.catalogId,ids[2]);
