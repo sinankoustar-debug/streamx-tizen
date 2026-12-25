@@ -1,8 +1,49 @@
 # StreamX 1.4.4 RC2 — interne Build- und TV-Testvorbereitung
 
+## Nachtrag: TV-Befund und offene Analyse
+
+Der Nutzer meldet für ein WGT aus `f6bf06467f8a2e839ad39f42c929f3ceec00ec50`
+mit SHA-256 `696E77C168F51ED83E237F90C7180D1580E330B0FC025D47E8C5230C8C194D8E`:
+Test A 9/9, Start 6 s; Reset von 76.080 Einträgen, einer Generation und
+243 Gruppen in 86 s mit Erfolgsmeldung und anschließend `active none`,
+`total0`, `count0`, `gen0`, `groups0`, `idle OK`, `cleanup false`.
+Der folgende manuelle Import scheiterte sofort mit
+`REPO_QUOTA / QuotaExceededError / acquire`; die Quelle blieb erhalten.
+F12 ist damit logisch bestanden, der Reset-Import-End-to-End-Test aber
+**blockiert**. Dies ist eine Nutzermeldung, keine unabhängige Verifikation.
+
+Separater F14-Befund: Die logische Größenmessung blieb auch bei leerem
+Katalog wegen Zeitlimits unvollständig. Die Reset-Leereprüfung und diese
+gebatchte Schätzung sind verschiedene Vorgänge. Auch eine vollständige
+Schätzung belegt weder native Quota noch tatsächliche Speicherbelegung oder
+physische Flash-Freigabe. Die Ursache des Zeitlimits ist nicht nachgewiesen.
+Auch leer liest die Schätzung nacheinander Metadaten, Einträge und eine
+abschließende Prüfung; das Repository hat standardmäßig 20 s Gesamtzeit,
+die UI zusätzlich ein eigenes Limit von 25 s.
+
+Die `acquire`-Transaktion liest in `appState` den Lease und versucht einen
+Lease-`put`; Download und Kataloganlage folgen erst nach ihrem Erfolg. Eine
+Quota-Zuordnung in dieser Phase allein beweist weder den exakten nativen
+Fehlerort noch, warum Speicher fehlt. Ein nach Reset weiter bestehender
+nativer Quota-Druck ist eine mögliche, unbestätigte Erklärung. Synthetische
+Fehlerinjektion bildet die native Quota und Reclamation nicht nach.
+
+Nächster sicherer Schritt ist eine getrennte Diagnose mit terminalem
+Transaktionsstatus und Zeitmessung je Lese-/Schreibphase, ohne URL oder
+Credentials zu protokollieren. Close/Reopen ist nur eine zu prüfende,
+nicht garantierte Option nach gesichertem Abschluss und Reconciliation;
+es darf keinen unsicheren Abschluss, Fence oder fremden Lease umgehen.
+Keine automatische Wiederholung oder Löschung. Eine Datenbankneuanlage wäre
+destruktiv und benötigt eine gesonderte Nutzerentscheidung sowie ein
+geprüftes Schutzkonzept für Einstellungen, Quelle und Resume; sie ist nicht
+freigegeben. Quelle und Einstellungen liegen in `appState`, Resume separat
+in Local Storage; eine DB-Neuanlage würde `appState` ebenfalls betreffen.
+Kein TV-Versuch, Merge oder Release aus diesem Analyseauftrag.
+
 ## Status und gepinnte Quelle
 
-RC2 ist ein Kandidat, keine TV-Abnahme oder Release-Freigabe. Kein WGT wurde
+Zum Zeitpunkt der ursprünglichen Vorbereitung: RC2 ist ein Kandidat, keine
+TV-Abnahme oder Release-Freigabe. Damals wurde kein WGT
 für RC2 gebaut oder signiert und nichts wurde auf einem Fernseher installiert.
 Nicht mergen, taggen, veröffentlichen oder automatisch deinstallieren.
 

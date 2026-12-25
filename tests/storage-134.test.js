@@ -59,6 +59,40 @@ test('R1 quota at lease acquisition: no download, active/source kept, exact subp
  assert.equal((await call(r,'getConfiguration',{})).activeUrl,url);
 });
 
+test('post-reset acquire quota preserves empty catalog and preferences across reopen until explicit retry',async t=>{
+ const {db,r}=await seed(t,30),entry=(await call(r,'query',{type:'live'})).items[0];
+ await call(r,'setLiveGroup',entry.groupId);await resetCall(r);
+ const before=STORES.map(s=>db.inspect(NAME,s));let loads=0,attempts=0,writes=[];
+ db.onRequest=(i,tx)=>{
+  if(tx.mode==='readwrite'&&['put','add','delete','clear'].includes(i.method))writes.push([i.store,i.method,i.key]);
+  if(i.store==='appState'&&i.method==='put'&&i.key==='syncLease'){attempts++;return 'QuotaExceededError';}
+  return null;
+ };
+ await assert.rejects(call(r,'sync',{sourceUrl:url,singleCatalog:true,load(){loads++;}}),{code:'REPO_QUOTA',nativeName:'QuotaExceededError',subphase:'acquire',store:'appState'});
+ assert.equal(attempts,1);assert.equal(loads,0);assert.deepEqual(writes,[['appState','put','syncLease']]);
+ assert.deepEqual(STORES.map(s=>db.inspect(NAME,s)),before);assert.equal(lease(db),null);
+ r.close();const next=Repo.create({indexedDB:db,keyRange:db.keyRange});t.after(()=>next.close());
+ assert.equal(await call(next,'getActive'),null);assert.equal((await call(next,'getConfiguration',{})).seedUrl,url);
+ assert.equal(await call(next,'claimBootstrap'),false);assert.equal(attempts,1);assert.equal(loads,0);
+ assert.deepEqual(STORES.map(s=>db.inspect(NAME,s)),before);
+ db.onRequest=null;
+ const result=await call(next,'sync',{sourceUrl:url,text:make(3),singleCatalog:true});
+ assert.equal(result.catalog.count,3);assert.equal(generations(db),1);
+ assert.deepEqual(db.inspect(NAME,'appState').find(v=>v.key==='preferences'),before[0].find(v=>v.key==='preferences'));
+});
+
+test('empty storageInfo completes normally and reports a delayed read as deadline without changing stores',async t=>{
+ const {db,r}=await seed(t,3);await resetCall(r);const before=STORES.map(s=>db.inspect(NAME,s));
+ const empty=await call(r,'storageInfo');
+ assert.deepEqual({status:empty.status,complete:empty.complete,entries:empty.entries,groups:empty.groups,generations:empty.generations,bytes:empty.bytes},
+  {status:'complete',complete:true,entries:0,groups:0,generations:0,bytes:0});
+ r.close();const delayed=Repo.create({indexedDB:db,keyRange:db.keyRange,storageInfoDeadlineMs:5});t.after(()=>delayed.close());
+ await call(delayed,'init');db.delayRequest=()=>30;
+ const timed=await call(delayed,'storageInfo');db.delayRequest=null;
+ assert.equal(timed.status,'deadline');assert.equal(timed.complete,false);
+ assert.deepEqual(STORES.map(s=>db.inspect(NAME,s)),before);
+});
+
 test('R2 quota renewing the lease during active validation reports validate-active',async t=>{
  const {db,r,old}=await seed(t);let puts=0;
  db.onRequest=i=>i.method==='put'&&i.key==='syncLease'&&++puts===2?'QuotaExceededError':null;
