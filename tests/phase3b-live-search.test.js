@@ -21,6 +21,40 @@ const nav=h=>h.context.__testAPI;
 const press=(h,key=13)=>{h.key(key);h.up(key);};
 const opens=h=>h.native.calls.filter(c=>c==='open').length;
 const selectionWrites=h=>h.calls.methods.setSelection||0;
+const browser=require('../js/catalog-browser');
+const groupStep=(source,request)=>new Promise((resolve,reject)=>browser.searchGroupStep(source,request,(e,p)=>e?reject(e):resolve(p)));
+test('F18.1 group continuation finds late entry matches without retaining prior groups',async()=>{
+ const db=model(),r=R.create({indexedDB:db,keyRange:db.keyRange});
+ const lines=[];
+ for(let i=0;i<1002;i++)lines.push('#EXTINF:-1 group-title="Neutral",'+(i===1001?'Target':'Other')+' '+i+'\nhttps://streamx-test.invalid/live/'+i+'.ts');
+ lines.push('#EXTINF:-1 group-title="Target group",Other\nhttps://streamx-test.invalid/live/end.ts');
+ await call(r,'sync',{sourceUrl:'https://streamx-test.invalid/source',text:lines.join('\n')});
+ const catalogId=(await call(r,'getMetadata')).catalogId;
+ let cursor={groupAfter:-1,entryAfter:-1},matches=[],rounds=0;
+ while(true){
+  const p=await groupStep(r,{type:'live',catalogId,search:'target',cursor});
+  assert(p.scanned<=1000);
+  if(p.group)matches.push(p.group);
+  rounds++;
+  if(p.done)break;
+  assert(rounds<10);cursor=p.cursor;
+ }
+ assert(rounds>=3);assert.deepEqual(matches.map(g=>g.name),['Neutral','Target group']);
+ assert.notEqual(matches[0].id,matches[1].id);r.close();
+});
+test('F18.1 group continuation pages 51 distinct hit IDs and rejects stale replies',async()=>{
+ const groups=Array.from({length:51},(_,i)=>({id:'group-'+i,name:'Same name',firstSequence:i,count:1}));
+ const source={getGroups(o,cb){const group=groups.find(g=>g.firstSequence>o.afterSequence);cb(null,{catalogId:'c',items:group?[group]:[],done:!group||group.firstSequence===50});},
+  query(o,cb){cb(null,{catalogId:'c',items:[{groupId:o.groupId}],scanned:1,afterSequence:groups.find(g=>g.id===o.groupId).firstSequence,done:true});}};
+ let cursor={groupAfter:-1,entryAfter:-1},found=[];
+ for(let i=0;i<51;i++){const p=await groupStep(source,{type:'live',catalogId:'c',search:'match',cursor});found.push(p.group.id);cursor=p.cursor;if(i<50)assert.equal(p.done,false);else assert.equal(p.done,true);}
+ assert.equal(new Set(found).size,51);
+ let reply,current=true;
+ const delayed={getGroups(o,cb){reply=cb;},query(){assert.fail('stale request queried entries');}};
+ const pending=groupStep(delayed,{type:'live',catalogId:'c',search:'match',cursor:{groupAfter:-1,entryAfter:-1},current:()=>current});
+ current=false;reply(null,{catalogId:'c',items:[groups[0]],done:false});
+ await assert.rejects(pending,e=>e.code==='REPO_STALE_PAGE');
+});
 function holdQueries(h,match){
  const query=h.repo.query,held=[];
  h.repo.query=(o,cb)=>match(o)?held.push({o,reply(error){if(error)cb(error);else query(o,cb);}}):query(o,cb);

@@ -67,7 +67,28 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
     }
     try { resolve(); } catch (ignore) { finish({ code: 'REPO_PREPARE_FAILED' }); }
   }
-  return { load: load };
+  function searchGroupStep(source,request,callback) {
+    var cursor=request.cursor||{groupAfter:-1,entryAfter:-1};
+    function current(){return !request.current||request.current();}
+    function finish(error,value){if(callback){var cb=callback;callback=null;cb(error,value);}}
+    if(!current()){finish({code:'REPO_STALE_PAGE'});return;}
+    source.getGroups({type:request.type,catalogId:request.catalogId,afterSequence:cursor.groupAfter,limit:1},function(error,page){
+      if(!current()){finish({code:'REPO_STALE_PAGE'});return;}
+      if(error){finish(error);return;}
+      if(page.catalogId!==request.catalogId){finish({code:'REPO_STALE_PAGE'});return;}
+      var group=page.items[0];
+      if(!group){finish(null,{group:null,cursor:cursor,done:page.done,scanned:0});return;}
+      source.query({type:request.type,catalogId:request.catalogId,groupId:group.id,search:request.search,afterSequence:cursor.entryAfter,limit:1,scanLimit:1000},function(bad,entries){
+        if(!current()){finish({code:'REPO_STALE_PAGE'});return;}
+        if(bad){finish(bad);return;}
+        if(entries.catalogId!==request.catalogId){finish({code:'REPO_STALE_PAGE'});return;}
+        var found=entries.items.length>0,finished=found||entries.done;
+        if(!finished&&entries.afterSequence<=cursor.entryAfter){finish({code:'REPO_STALE_PAGE'});return;}
+        finish(null,{group:found?group:null,cursor:finished?{groupAfter:group.firstSequence,entryAfter:-1}:{groupAfter:cursor.groupAfter,entryAfter:entries.afterSequence},done:finished&&page.done,scanned:entries.scanned});
+      });
+    });
+  }
+  return { load: load, searchGroupStep: searchGroupStep };
 }));
 
 try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoot.leave("catalog-browser"); } catch (streamxTraceIgnored) {}
