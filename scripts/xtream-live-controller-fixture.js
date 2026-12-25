@@ -3,7 +3,7 @@
   'use strict';
   var held = false, deferAbort = false, requests = [], version = 0, leak = false, fetchFixtureCount = window.__STREAMX_FETCH_FIXTURE_COUNT__ || 53;
   var minimalFetchFixture = window.__STREAMX_FETCH_FIXTURE_MINIMAL__ === true;
-  var fetchHeld = false, bodyHeld = false, fetchFailure = false, fetchRequests = [], pendingFetch = [], pendingBodies = [], authMarked = false;
+  var fetchHeld = false, bodyHeld = false, fetchFailure = false, oversizedFetchAction = null, fetchRequests = [], pendingFetch = [], pendingBodies = [], authMarked = false;
   var fetchStats = { bodyCopies: 0, responseChars: 0, responseUtf16Bytes: 0, encodedRecords: 0, byAction: {} };
   var user = 'fixture_user_84f', pass = 'fixture_pass_84f', host = 'http://example.invalid';
   var fixtureAuthority = /^https?:\/\/([^/?#]+)/i.exec(host)[1].toLowerCase();
@@ -107,6 +107,10 @@
   function fetchResponse(action) {
     return { status: 200, headers: { get: function () { return null; } },
       text: function () {
+        if (oversizedFetchAction === action) {
+          oversizedFetchAction = null;
+          return Promise.resolve('x'.repeat(2097153));
+        }
         var data = payload(action);
         var text = JSON.stringify(data);
         var actionName = action || 'auth';
@@ -159,6 +163,7 @@
     fetchRequests: function () { return fetchRequests.slice(); },
     fetchStats: function () { return JSON.parse(JSON.stringify(fetchStats)); },
     failFetch: function () { fetchFailure = true; },
+    oversizedFetch: function (action) { oversizedFetchAction = action; },
     holdFetch: function (value) { fetchHeld = value; },
     holdBody: function (value) { bodyHeld = value; },
     completeFetch: function () { pendingFetch.splice(0).forEach(function (finishFetch) { finishFetch(); }); },

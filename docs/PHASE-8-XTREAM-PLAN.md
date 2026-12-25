@@ -1405,13 +1405,30 @@ bei fehlendem Header und darf wegen der Body-Terminierung auch nicht zum
 vorzeitigen Freigeben eines Slots führen. Kategorienpartitionierung wäre erst
 nach einer separat belegten Provider-Capability denkbar; die vorhandene
 öffentliche `category_id`-Beschreibung ist dafür nur ein Kandidat, kein
-Vertrag. **Vorgeschlagener nächster Patch 8.5b.2:** das 2-Mi-Limit unverändert
-lassen und den festen Oversize-Fehler ohne Geheimnisse bis zur Xtream-UI
-durchreichen, damit der sichere Erstaufbau-/Refresh-Fehler verständlich
-angezeigt und mit bestehenden Datenbestand-/Fencing-Regeln getestet wird.
-Größere Providerlisten, Chunking oder konfigurierbare Budgets benötigen eine
-separate Entscheidung und belegt begrenzte Providerpartitionierung; hier
-wurde kein Produktcode geändert.
+Vertrag. **8.5b.2 umgesetzt:** das 2-Mi-Limit blieb unverändert. Nur der feste Code
+`XTREAM_FETCH_TOO_LARGE` wird durch Adapter und UI erhalten; andere
+Transportfehler bleiben generisch. Ein übergroßer initialer Endpoint lässt
+den Login fail-closed mit verständlicher, geheimnisfreier Meldung offen.
+Ein fehlgeschlagener Bereichsrefresh meldet den Größenfehler, ohne die
+vorherige Generation, Such-/Navigationsansicht oder Wiedergabe zu ersetzen.
+Hosttests prüfen alle sechs initialen Listenendpunkte, Auth, Seriendetails,
+Refresh-Erhaltung sowie späte Body-Terminierung und Slotbesitz.
+
+**Vorschlag für eine getrennte Folgedesign-Prüfung (keine Implementierung):**
+Initiale Listen könnten pro Scope (Live, VOD, Series) sequenziell statt mit
+sechs gleichzeitig gestarteten Requests geladen werden. Das begrenzt
+gleichzeitig aufgelöste Bodies, senkt aber nicht die Größe eines einzelnen
+Titellisten-Bodys und ändert daher nicht dessen Oversize-Fehler. Ein späterer
+Testview-Prototyp dürfte Kategorienfilter nur nach explizitem
+Provider-Capability-Nachweis verwenden. Der Nachweis müsste für jeden
+Endpoint-Typ klären, dass Filter vollständig und stabil sind, inklusive
+ungefilterter/partitionierter ID-Abgleiche, fehlender und unbekannter
+Kategorien sowie Duplikaten. Bis dies belegt und die vollständige Abdeckung
+atomar nachweisbar ist, bleibt der ungefilterte Pfad maßgeblich; ein nur
+teilweise gefiltertes Ergebnis darf nicht als vollständig angezeigt werden.
+Keine Annahme zu Cursor-/Offset-Paging oder Chunking. Das Design benötigt
+separate Entscheidung und Tests, bevor eine Capability oder ein Providerpfad
+hinzugefügt wird.
 
 Der isolierte AVPlay-Lab-Hosttest importiert Node-internes Acorn über
 `internal/deps/acorn/acorn/dist/acorn`. Der dokumentierte CI-Befehl verwendet

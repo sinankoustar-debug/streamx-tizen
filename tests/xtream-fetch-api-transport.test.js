@@ -29,17 +29,20 @@ function fixture(action) {
 }
 function harness(options={}) {
  const requests=[],timers=[],pending=options.pending||{};
+ let oversize=options.oversize||null;
  const credentials=Session.create();
  credentials.write(SECRET,true,function(){});
  const lifecycle=Lifecycle.create({
   baseUrl:BASE,allowHttp:options.allowHttp===true,URL,timeoutMs:100,maxRequests:6,
-  maxResponseChars:4096,
+  maxResponseChars:options.maxResponseChars||4096,
   setTimeout(fn){const timer={fn};timers.push(timer);return timer;},
   clearTimeout(timer){timer.cleared=true;},
   fetch(url,init){
    const call={url,init,fetch:deferred()};requests.push(call);
    const parsed=new URL(url),action=parsed.searchParams.get('action')||'';
    if(pending[action])return call.fetch.promise;
+   if(oversize===action)return Promise.resolve({status:200,headers:{get(){return null;}},
+    text(){return Promise.resolve('x'.repeat((options.maxResponseChars||4096)+1));}});
    const mode=options.failure&&options.failure(action);
    if(mode==='reject')return Promise.reject(new Error('fictional credential leak'));
    const status=mode==='http'?503:200;
@@ -63,7 +66,8 @@ function harness(options={}) {
   await settle();
   return result;
  }
- return {controller,credentials,lifecycle,transport,requests,timers,pending,settle,connect};
+ return {controller,credentials,lifecycle,transport,requests,timers,pending,settle,connect,
+  oversize(action){oversize=action;}};
 }
 function call(target,name,...args) {
  return new Promise(resolve=>target[name](...args,resolve));
@@ -152,6 +156,59 @@ test('Fetch rejection, HTTP failure and invalid JSON expose only fixed partial-s
   assert(!JSON.stringify(result).includes('private response'));
   await h.settle();
   assert.equal(h.controller.activeTransportRequests(),0);
+ }
+});
+
+test('oversized initial endpoint responses stay incomplete and expose only a safe size code',async()=>{
+ for(const action of ['get_live_categories','get_live_streams','get_vod_categories',
+  'get_vod_streams','get_series_categories','get_series']){
+  const h=harness({oversize:action,maxResponseChars:256});
+  const result=await h.connect();
+  assert.equal(result.status,'error',action);
+  assert.equal(result.complete,false,action);
+  assert.equal(result.errorCode,'XTREAM_FETCH_TOO_LARGE',action);
+  assert.equal(h.controller.snapshot().status,'error',action);
+  const page=await call(h.controller,'load',{type:action.indexOf('vod')>=0?'movies':
+   (action.indexOf('series')>=0?'series':'live')});
+  assert.notEqual(page.status,'complete',action);
+  assert(!JSON.stringify(result).includes('fictional'));
+  assert.equal(h.controller.activeTransportRequests(),0);
+ }
+});
+
+test('oversized authentication and on-demand series detail retain the fixed safe error',async()=>{
+ const auth=harness({oversize:'',maxResponseChars:32}),authResult=await auth.connect();
+ assert.equal(authResult.status,'error');
+ assert.equal(authResult.errorCode,'XTREAM_FETCH_TOO_LARGE');
+ assert.equal(auth.controller.snapshot().status,'error');
+
+ const detail=harness();await detail.connect();
+ const series=await callPair(detail.controller,'load',{type:'series'});
+ detail.oversize('get_series_info');
+ const result=await call(detail.controller,'listEpisodes',series.result.rows[0].stableId);
+ assert.equal(result.status,'error');
+ assert.equal(result.errorCode,'XTREAM_FETCH_TOO_LARGE');
+ assert(!JSON.stringify(result).includes(SECRET.pass));
+ assert.equal(detail.controller.activeTransportRequests(),0);
+});
+
+test('oversized refresh endpoint preserves generation, counts and complete old search data',async()=>{
+ for(const action of ['get_live_categories','get_live_streams']){
+  const h=harness();await h.connect();
+  const before=h.controller.snapshot();
+  const oldPage=await callPair(h.controller,'load',{type:'live'});
+  h.oversize(action);
+  const refresh=await callPair(h.controller,'refresh','live');
+  assert.equal(refresh.error.code,'XTREAM_FETCH_TOO_LARGE',action);
+  assert.equal(refresh.result.status,'error',action);
+  assert.equal(refresh.result.errorCode,'XTREAM_FETCH_TOO_LARGE',action);
+  assert.equal(h.controller.snapshot().generation,before.generation,action);
+  assert.deepEqual(h.controller.snapshot().counts,before.counts,action);
+  const retained=await callPair(h.controller,'load',{type:'live'});
+  assert.equal(retained.result.status,'complete',action);
+  assert.equal(retained.result.total,oldPage.result.total,action);
+  assert.equal(retained.result.rows[0].id,oldPage.result.rows[0].id,action);
+  assert.equal(h.controller.activeTransportRequests(),0,action);
  }
 });
 

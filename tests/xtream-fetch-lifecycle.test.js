@@ -131,6 +131,23 @@ test('HTTP status, malformed JSON and bounded response size settle only after bo
  assert(!JSON.stringify(out).includes('private'));
 });
 
+test('oversized late body reports a fixed error and releases its slot only at body termination',async()=>{
+ const h=harness({maxResponseChars:8}),out=[];
+ h.lifecycle.request('https://synthetic.invalid:8443/api?token=fictional',error=>out.push(error));
+ const large=ok('{"larger":true}');
+ h.calls[0].fetch.resolve(large.response);
+ await Promise.resolve();
+ assert.equal(h.lifecycle.activeCount(),1);
+ h.lifecycle.request('https://synthetic.invalid:8443/second',error=>out.push(error));
+ assert.deepEqual(out,[{code:'XTREAM_FETCH_BUSY'}]);
+ assert.equal(h.lifecycle.activeCount(),1);
+ large.finish();
+ await Promise.resolve();await Promise.resolve();
+ assert.deepEqual(out,[{code:'XTREAM_FETCH_BUSY'},{code:'XTREAM_FETCH_TOO_LARGE'}]);
+ assert.equal(h.lifecycle.activeCount(),0);
+ assert(!JSON.stringify(out).includes('fictional'));
+});
+
 test('response budget counts UTF-16 code units after text completion while Content-Length is compared as bytes',async()=>{
  const text=JSON.stringify('😀'.repeat(49));
  assert.equal(text.length,100);

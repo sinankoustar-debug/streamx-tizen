@@ -88,6 +88,11 @@
         try { request.handle.cancel(); } catch (ignore) {}
       });
     }
+    function safeTransportError(error) {
+      var code = null;
+      try { code = error && typeof error.code === 'string' ? error.code : error; } catch (ignore) {}
+      return code === 'XTREAM_FETCH_TOO_LARGE' ? code : 'XTREAM_PROVIDER_ERROR';
+    }
     function invalidateOtherOperations(except) {
       var stale = operations.filter(function (op) { return op !== except && op.active; });
       stale.forEach(function (op) {
@@ -166,7 +171,7 @@
         var index = op.requests.indexOf(pendingRequest);
         if (index >= 0) op.requests.splice(index, 1);
         if (!op.active || op.epoch !== epoch) return;
-        callback(error ? 'XTREAM_PROVIDER_ERROR' : null, data);
+        callback(error ? safeTransportError(error) : null, data);
       }
       try {
         if (!op.active || op.epoch !== epoch) return;
@@ -258,11 +263,14 @@
         partial: partial.value, limit: exceeded };
     }
     function startLists(op, secret, callback) {
-      var pending = 6, failures = 0, successes = 0, payloads = {};
+      var pending = 6, failures = 0, successes = 0, tooLarge = false, payloads = {};
       TYPES.forEach(function (type) {
         REQUESTS[type].forEach(function (action, index) {
           request(op, action, {}, secret, function (error, data) {
-            if (error) failures += 1;
+            if (error) {
+              failures += 1;
+              if (error === 'XTREAM_FETCH_TOO_LARGE') tooLarge = true;
+            }
             else {
               successes += 1;
               payloads[action] = data;
@@ -295,13 +303,14 @@
             });
             ready = true;
             complete = TYPES.every(function (kind) { return typeComplete[kind]; });
-            status = !any && (failures || malformed) ? 'error' :
+            status = tooLarge || (!any && (failures || malformed)) ? 'error' :
               (complete ? 'complete' : 'partial');
             callback({
               status: status,
               complete: complete,
-              errorCode: limited ? 'XTREAM_LIMIT_EXCEEDED' : (status === 'error' ? 'XTREAM_PROVIDER_ERROR' :
-                (status === 'partial' ? 'XTREAM_RESPONSE_PARTIAL' : undefined)),
+              errorCode: tooLarge ? 'XTREAM_FETCH_TOO_LARGE' :
+                (limited ? 'XTREAM_LIMIT_EXCEEDED' : (status === 'error' ? 'XTREAM_PROVIDER_ERROR' :
+                (status === 'partial' ? 'XTREAM_RESPONSE_PARTIAL' : undefined))),
               counts: { live: titles.live.length, movies: titles.movies.length, series: titles.series.length },
               failedRequests: failures,
               successfulRequests: successes
@@ -337,7 +346,7 @@
       request(op, '', {}, secret, function (error, data) {
         if (error) {
           status = 'error';
-          finish(op, response(op, 'error', { errorCode: 'XTREAM_PROVIDER_ERROR' }));
+          finish(op, response(op, 'error', { errorCode: safeTransportError(error) }));
           return;
         }
         if (!objectValue(data)) {
@@ -420,7 +429,7 @@
       pair.forEach(function (action) {
         if (!op.active) return;
         request(op, action, {}, secret, function (error, data) {
-          if (error) { fail('XTREAM_PROVIDER_ERROR'); return; }
+          if (error) { fail(safeTransportError(error)); return; }
           if (!Array.isArray(data)) { fail('XTREAM_RESPONSE_INVALID'); return; }
           if (data.length > maxRecords) { fail('XTREAM_LIMIT_EXCEEDED'); return; }
           received[action] = data;
@@ -535,7 +544,7 @@
           return;
         }
         if (error) {
-          finish(op, response(op, 'error', { errorCode: 'XTREAM_PROVIDER_ERROR' }));
+          finish(op, response(op, 'error', { errorCode: safeTransportError(error) }));
           return;
         }
         var episodesObject = field(data, 'episodes');

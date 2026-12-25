@@ -27,6 +27,10 @@
     var formats = { mp4: true, mkv: true, avi: true, m3u8: true, ts: true, mov: true, webm: true };
 
     function message(text) { if (status) status.textContent = text; }
+    function responseTooLarge(error, result) {
+      return !!((error && error.code === 'XTREAM_FETCH_TOO_LARGE') ||
+        (result && result.errorCode === 'XTREAM_FETCH_TOO_LARGE'));
+    }
     function available(node) {
       if (!node || !doc.body.contains(node)) return false;
       while (node && node !== doc.body) {
@@ -418,6 +422,11 @@
           called = true;
           if (!active || token !== operation) return;
           if (!result || (result.status !== 'complete' && result.status !== 'partial')) {
+            if (responseTooLarge(null, result)) {
+              showLogin(true);
+              message('Eine Katalogantwort ist zu groß. Anmeldung nicht abgeschlossen.');
+              return;
+            }
             message('Testansicht: Verbindung nicht verfügbar.');
             return;
           }
@@ -442,6 +451,10 @@
           if (!active || token !== operation) return;
           refreshing = false;
           if (error || !result || result.status !== 'complete') {
+            if (responseTooLarge(error, result)) {
+              message('Eine Katalogantwort ist zu groß; bisherige Daten bleiben erhalten.');
+              return;
+            }
             message('Testansicht: Aktualisierung fehlgeschlagen; bisherige Daten bleiben.');
             return;
           }
