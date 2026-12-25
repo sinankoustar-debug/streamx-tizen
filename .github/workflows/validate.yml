@@ -85,6 +85,8 @@ jobs:
           node --check js/xtream-category-ram-cache.js
           node --check js/xtream-category-on-demand.js
           node --check tests/xtream-category-on-demand.test.js
+          node --check js/xtream-fetch-slot-pool.js
+          node --check tests/xtream-fetch-slot-pool.test.js
           node --check scripts/benchmark-xtream-category-capability.js
           node --check tests/xtream-source-adapter.test.js
           node --check tests/xtream-page-bridge.test.js
@@ -141,6 +143,8 @@ jobs:
         run: node --test tests/xtream-transport-lifecycle.test.js
       - name: Test isolated Fetch lifecycle contract
         run: node --test tests/xtream-fetch-lifecycle.test.js
+      - name: Test isolated Fetch slot pool contract
+        run: node --test tests/xtream-fetch-slot-pool.test.js
       - name: Test isolated Fetch redirect policy prototype
         run: node --test tests/xtream-fetch-redirect-prototype.test.js
       - name: Test Fetch API transport composed with Xtream controller

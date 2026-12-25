@@ -1659,6 +1659,41 @@ Provideranfrage durch Agent/CI, keine Manifest-/Schema-/KeyManager-Änderung
 und keine echte App-Umschaltung. Tizen 4.0, physisches TV und AVPlay sind
 weiter nicht geprüft; F12 bleibt Releaseblocker.
 
+### 8.5c.2a.1 Isolierter Fetch-Slot-Pool-Vertrag
+
+`js/xtream-fetch-slot-pool.js` definiert einen ES5-Host-/Browser-fähigen,
+aber noch nicht eingebundenen Pool. Eine Instanz besitzt eine explizite
+Kapazität von 1–6 und kann von mehreren origin-gebundenen Lifecycles geteilt
+werden. `acquire()` liefert nur ein opakes Identitäts-Token ohne URL-, Origin-,
+Credential- oder Sessiondaten; bei voller/ungültiger Kapazität wird
+fail-closed `null` zurückgegeben. `release(token)` gibt nur ein aktuell von
+dieser Poolinstanz vergebenes Token frei. Doppelte, unbekannte, fremde und
+verspätete Releases ändern den Zustand nicht. Es gibt keine Ablaufzeit,
+Warteschlange oder automatische Reclamation.
+
+Der Pool kennt Fetch/Body nicht und gibt bei Cancel, Timeout, Logout,
+Quell-/Originwechsel oder Viewabbau **nicht** implizit frei. Ein Integrator
+darf `release` nur beim bestätigten terminalen Ereignis des nativen Fetch-
+und Body-Lifecycles aufrufen. Bleibt ein Body ohne terminalen Abschluss
+hängen, bleibt die Kapazität belegt (fail-closed). Ein synchroner Fehler vor
+dem Start jeglicher nativer Fetch-Arbeit ist ein terminaler Setupfehler und
+kann vom späteren Lifecycle-Adapter explizit freigegeben werden; dieser Pool
+implementiert diese Lifecycle-Bindung nicht. Optionale `onChange`-Diagnostik
+läuft nach der Zustandsänderung, darf reentrant aufrufen und kann die
+Buchhaltung durch Werfen nicht verändern.
+
+`tests/xtream-fetch-slot-pool.test.js` deckt geteilte Kapazität über
+verschiedene synthetische Origins, Reentry, Caller-Cancel/Timeout/Logout/
+Originwechsel ohne Freigabe, fehlendes Terminal, bestätigtes Ende,
+Synchron-Throw vor Fetchstart, doppeltes/fremdes/veraltetes Token,
+Callback-Exceptions und Browser-Global-Laden ab. Diese Tests sind ein
+Vertragstest, keine Integration in `xtream-fetch-lifecycle.js`; Controller,
+UI, Script-Reihenfolge und Release-Allowlist bleiben unangetastet. Nächster
+separater Schritt ist die explizite Lifecycle-Bindung, mit Tests für
+echte Fetch-/Body-Terminalereignisse über Origin- und Sessionwechsel, bevor
+ein Controller den Pool verwendet. Keine reale Provideranfrage, kein TV,
+Merge oder Release.
+
 Der isolierte AVPlay-Lab-Hosttest importiert Node-internes Acorn über
 `internal/deps/acorn/acorn/dist/acorn`. Der dokumentierte CI-Befehl verwendet
 `node --expose-internals --test ...`; ein gewöhnliches `node --test` macht
