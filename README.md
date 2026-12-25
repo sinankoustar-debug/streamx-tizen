@@ -25,6 +25,8 @@ and materialized in RAM; they do not use the persistent M3U catalog. F14:
 storage information can be slow on large catalogs. Its figures are logical
 serialized-size estimates, not native quota, physical usage or flash recovery.
 Both require further physical-TV assessment; neither is addressed by F15.
+The pinned internal 1.4.4 RC1 build instructions, CI blocker and TV checklist
+are in [the RC1 preparation record](docs/STREAMX-1.4.4-RC1.md).
 
 **StreamX 1.4.0 — owner-approved consolidated TV acceptance candidate.**
 Phase 2 and Phase 3 development and host validation are complete at `fb872147`.
