@@ -62,10 +62,21 @@ async function measure(implementation,items,label){
   assert(seasonPage.items.length>0&&seasonPage.items[0].uiSeason,'SERIES_SEASON_MISSING');
   view.open(seasonPage.items[0]);start=now();
   const episodePage=await query(view,request),episodeMs=elapsed(start);
-  assert(episodePage.items.length===100&&episodePage.items[0].uiEpisode,label+'_EPISODES_MISSING_'+episodePage.items.length);
+  assert.equal(episodePage.items.length,label==='1.3.2'?100:50,label+'_FIRST_EPISODE_PAGE_SIZE');
+  let page=episodePage,episodes=[];
+  while(true){
+   assert(page.items.every(item=>item.uiEpisode),label+'_EPISODE_TYPE');
+   episodes.push(...page.items);
+   assert(episodes.length<=100,label+'_EPISODES_EXCEEDED');
+   if(page.done)break;
+   assert(page.items.length>0&&page.afterSequence>request.afterSequence,label+'_EPISODE_PAGE_STALLED');
+   request.afterSequence=page.afterSequence;
+   page=await query(view,request);
+  }
+  assert.deepEqual(episodes.map(item=>item.sequence),Array.from({length:100},(_,i)=>1700+i),label+'_EPISODES_MISSING_OR_OUT_OF_ORDER');
   return {seriesIndexAndFirstSearchMs:seriesMs,seriesFirstPageMs:seriesFirstPageMs,firstSeasonMs:seasonMs,firstEpisodePageMs:episodeMs,seriesIndexLogicalBytes:view.stats().logicalBytes,
    recordsIndexed:view.stats().records,seriesRows:seriesPage.items.length,
-   episodeRows:episodePage.items.length,repositoryQueries:adapter.stats().queries,entryReads:adapter.stats().entryReads};
+   episodeRows:episodePage.items.length,episodeTotalRows:episodes.length,repositoryQueries:adapter.stats().queries,entryReads:adapter.stats().entryReads};
  }finally{view.reset();}
 }
 function summary(values,key){
