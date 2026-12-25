@@ -12,6 +12,26 @@ Der folgende manuelle Import scheiterte sofort mit
 F12 ist damit logisch bestanden, der Reset-Import-End-to-End-Test aber
 **blockiert**. Dies ist eine Nutzermeldung, keine unabhängige Verifikation.
 
+Die unmittelbar nach dem fehlgeschlagenen Sync gemeldete Diagnose lautet:
+
+- `active none`, `total/count/gen/groups 0`, `logical 0 bytes`, jedoch
+  unvollständig wegen Zeitlimits.
+- Letzter Sync: `REPO_QUOTA / REPO_QUOTA / QuotaExceededError / acquire /
+  9 ms`, Bereinigungsfehler `–`, entfernt `0`.
+- Letzter Speicherstatus: `failed / REPO_QUOTA`, Schreibblock `250`,
+  Fehlerphase `maintenance`, Fehler `acquire / 9 ms`,
+  Bereinigungsfehler `–`, Lease-Freigabe `ok`, entfernte Generationen und
+  Datensätze `0`, Bereinigung offen `false`.
+- Native Quota, physische Belegung, Flash und RAM: unbekannt.
+
+Der letzte Sync und der zuletzt angezeigte Speicherstatus sind getrennte
+Berichte: Nach einem Sync-Fehler kann die App die Speicherpflege starten, die
+einen eigenen Lease-Acquire versucht. `250` bezeichnet die nächste
+Schreibblockgröße und belegt keinen begonnenen Import. `Lease-Freigabe ok`
+meldet eine fehlerfreie separate Freigabetransaktion; sie kann auch ohne
+vorhandenen passenden Lease erfolgreich sein und beweist keinen erfolgreichen
+Acquire. Die zwei angezeigten Zeiten belegen nicht denselben Vorgang.
+
 Separater F14-Befund: Die logische Größenmessung blieb auch bei leerem
 Katalog wegen Zeitlimits unvollständig. Die Reset-Leereprüfung und diese
 gebatchte Schätzung sind verschiedene Vorgänge. Auch eine vollständige
