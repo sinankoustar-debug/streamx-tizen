@@ -1495,6 +1495,69 @@ separater Autorisierung, dokumentiertem Capability-Vertrag und
 providerbezogenen Datenschutz-/Sicherheitsprüfungen wäre weitere Erprobung
 möglich. Keine Pagination, Filterunterstützung oder Chunking angenommen.
 
+### 8.5b.4 Isolierte synthetische Kategorie-Capability
+
+`tests/helpers/xtream-category-capability-prototype.js` ist ein reines
+Hostmodell, nicht mit App, Controller oder WGT verbunden. Es fragt je Scope
+zuerst Kategorien und dann je Kategorie sequenziell Titel über den bestehenden
+Fetch-Lifecycle ab; höchstens 100 Kategorien und 100.000 Titel sind zugelassen.
+Es prüft IDs, Zuordnung, Duplikate und die Gleichheit einer **synthetischen**
+Revision. Fehlende/abweichende Daten, falsche Kategoriezuordnung, ignorierte
+Filter, Überschreitung und Änderungen werden mit einem bekannten Host-Orakel
+getestet. Ohne dieses Orakel ist das Ergebnis unbewiesen; selbst mit passendem
+Orakel bleibt `complete: false`. Es findet kein Generationstausch statt.
+Tests halten alte synthetische Titel und Generation bei Fehler, Abbruch,
+Timeout und Logout sichtbar; späte Bodies halten den Slot bis zur tatsächlichen
+Terminierung und können keinen weiteren Request auslösen. Dies modelliert
+keinen produktiven Katalog oder App-Lifecycle.
+
+Reproduzierbar: `node scripts/benchmark-xtream-category-capability.js`.
+Ein Node-Hostlauf verwendet dieselben repräsentativen 8.5b.1-Metadaten für
+76.080 Titel, je 25.360 pro Scope und gleichmäßig 50 Kategorien pro Scope.
+Beide Varianten verwenden dieselben vorerzeugten Datensätze, synthetische
+`{revision, items}`-Antworten, keinen Content-Length-Header und das
+unveränderte Lifecycle-Limit von 2.097.152 UTF-16-Code-Units pro Body.
+Ungefiltert sind Kategorien und Titelliste je Scope separat angefragt;
+gefiltert wird jede Kategorie einzeln abgefragt:
+
+| Scope | Ungefilterter Titel-Body, Code-Units | Größter gefilterter Body, Code-Units | Gefilterte Requests |
+| --- | ---: | ---: | ---: |
+| Live | 6.656.675 | 133.227 | 51 |
+| Movies | 11.536.905 | 230.793 | 51 |
+| Series | 8.442.985 | 168.939 | 51 |
+
+Ungefiltert: 6 Requests, insgesamt 26.648.690 Code-Units / 27.384.580
+UTF-8-Bytes, alle drei Titellisten `XTREAM_FETCH_TOO_LARGE`; 268,9 ms.
+Gefiltert: 153 Requests und 153 `text()`-Aufrufe, insgesamt 26.655.305
+Code-Units / 27.391.195 UTF-8-Bytes; alle drei Scopes stimmen mit dem
+synthetischen Orakel überein, gelten aber nicht als vollständig; Generation 7
+bleibt unverändert; 714,9 ms. Die Messung enthält In-Memory-Filterung,
+Stringify, Parse und Validierung, aber keine Netzwerklatenz, kein TV und
+keinen Peak-Speichernachweis. Ein einzelner Lauf ist kein Performancebeweis.
+Die gleichmäßige Verteilung ist günstig: Schon eine einzelne übergroße
+Kategorie scheitert am unveränderten Limit. `response.text()` materialisiert
+den Body vor der Prüfung; Anzahl der Aufrufe ist kein Nachweis für Peak-RAM.
+
+Das im Modell erfundene Revisionsfeld und das vollständige Fixture-Orakel sind
+kein Nachweis für reale Provider. Ein späterer Einsatz erfordert separat
+nachgewiesene Filterunterstützung je Provider und Scope, einen stabilen
+Snapshotvertrag und vollständigen Abgleich von Kategorien, IDs und
+Metadaten inklusive nicht zugeordneter, fehlender und überlappender Daten;
+ein selbst zu großer ungefilterter Vergleich beweist dies nicht. Es werden
+weder Pagination noch atomare Provider-Snapshots angenommen. Bei fehlendem
+Nachweis, ignoriertem Filter oder einem zu großen Teilbereich müsste die alte
+Generation erhalten und ein behebbarer Fehler sichtbar bleiben; kein stiller
+unbegrenzter Download und keine Limit-Erhöhung. Ein separat spezifizierter,
+begrenzt lesbarer Export oder nachgewiesener Providervertrag wäre eine
+mögliche Alternative, ist hier aber nicht implementiert.
+
+Vor einer separat zu genehmigenden nativen Integration und TV-Abnahme bleiben
+Datenschutz-/Credential- und Redirect-Prüfung, Tizen-4.0-Fetch und tatsächliche
+Body-/Slot-Terminierung, Fernbedienungsfokus und AVPlay auf dem Zielgerät
+offen. Ein signiertes WGT und physischer TV-Test bedürfen gesonderter
+Freigabe; F12 bleibt Blocker. Keine Providerfreischaltung, kein TV, Merge oder
+Release.
+
 Der isolierte AVPlay-Lab-Hosttest importiert Node-internes Acorn über
 `internal/deps/acorn/acorn/dist/acorn`. Der dokumentierte CI-Befehl verwendet
 `node --expose-internals --test ...`; ein gewöhnliches `node --test` macht

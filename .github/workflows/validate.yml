@@ -79,6 +79,10 @@ jobs:
           node --check tests/helpers/xtream-sequential-scope-prototype.js
           node --check tests/xtream-sequential-scope-prototype.test.js
           node --check scripts/benchmark-xtream-sequential-scope.js
+          node --check tests/helpers/xtream-category-capability-prototype.js
+          node --check tests/helpers/xtream-category-synthetic-provider.js
+          node --check tests/xtream-category-capability-prototype.test.js
+          node --check scripts/benchmark-xtream-category-capability.js
           node --check tests/xtream-source-adapter.test.js
           node --check tests/xtream-page-bridge.test.js
           node --check tests/xtream-play-resolver.test.js
@@ -142,6 +146,10 @@ jobs:
         run: |
           node --test tests/xtream-sequential-scope-prototype.test.js
           node --expose-gc scripts/benchmark-xtream-sequential-scope.js > "$RUNNER_TEMP/streamx-sequential-scope.json"
+      - name: Test and measure synthetic category capability
+        run: |
+          node --test tests/xtream-category-capability-prototype.test.js
+          node scripts/benchmark-xtream-category-capability.js > "$RUNNER_TEMP/streamx-category-capability.json"
       - name: Test composed Xtream source controller
         run: node --test tests/xtream-source-controller.test.js
       - name: Test Xtream view, global title search and search Back
