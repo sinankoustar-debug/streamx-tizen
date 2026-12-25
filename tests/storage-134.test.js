@@ -336,6 +336,42 @@ test('single catalog 76080 to reset to 76081 synthetic entries', {timeout:300000
  assert.equal(db.inspect(NAME,'appState').find(v=>v.key==='active').previousCatalogId,null);
 });
 
+test('reset-specific default deadline does not change ordinary transaction timers',async t=>{
+ const scheduled=[];let recording=false;
+ const {r}=await seed(t,20,{setTimeout(fn,ms){if(recording)scheduled.push(ms);return setTimeout(fn,ms);}});
+ recording=true;await resetCall(r);recording=false;
+ assert(scheduled.includes(120000));assert(!scheduled.includes(15000));
+ scheduled.length=0;recording=true;await call(r,'getActive');recording=false;
+ assert(scheduled.includes(15000));assert(!scheduled.includes(120000));
+});
+
+test('reset-specific deadline permits delayed clear beyond the ordinary deadline',async t=>{
+ const {db,r}=await seed(t,20,{timeoutMs:40,resetTimeoutMs:500});
+ const before=db.inspect(NAME,'appState').find(v=>v.key==='preferences');
+ let delayed=false,ticks=0;
+ db.delayRequest=req=>{if(!delayed&&req.testMethod==='clear'&&req.source.name==='catalogEntries'){delayed=true;return 100;}return 0;};
+ const timer=setInterval(()=>ticks++,10);
+ try { await resetCall(r); } finally {clearInterval(timer);db.delayRequest=null;}
+ assert(delayed);assert(ticks>0);
+ assert.equal(db.inspect(NAME,'catalogEntries').length,0);assert.equal(db.inspect(NAME,'catalogMeta').length,0);
+ assert.deepEqual(db.inspect(NAME,'appState').find(v=>v.key==='preferences'),before);
+ const diagnostic=r.getStorageDiagnostics().resetTerminal;
+ assert.equal(diagnostic.terminal,'complete');assert.equal(diagnostic.timedOut,false);
+ assert(diagnostic.elapsedMs>=40);
+});
+
+test('reset-specific timeout requests native abort during delayed clear',async t=>{
+ const {db,r,old}=await seed(t,20,{timeoutMs:500,resetTimeoutMs:30});
+ let delayed=false;
+ db.delayRequest=req=>{if(!delayed&&req.testMethod==='clear'&&req.source.name==='catalogEntries'){delayed=true;return 100;}return 0;};
+ await assert.rejects(resetCall(r),{code:'REPO_TRANSACTION_TIMEOUT',subphase:'reset'});
+ db.delayRequest=null;
+ assert(delayed);assert.equal((await call(r,'getActive')).catalog.catalogId,old);
+ assert.equal(db.inspect(NAME,'catalogEntries').length,20);
+ const diagnostic=r.getStorageDiagnostics().resetTerminal;
+ assert.equal(diagnostic.terminal,'abort');assert.equal(diagnostic.timedOut,true);
+});
+
 test('R6 failed lease release: warning and diagnostics; own orphaned lease is reclaimed without waiting for expiry',async t=>{
  let now=1000;const {db,r}=await seed(t,200,{now:()=>now});
  db.onRequest=i=>i.store==='appState'&&i.method==='delete'&&i.key==='syncLease'?'UnknownError':null;
@@ -665,6 +701,9 @@ async function lateReset(t,commit){
  assert.equal(h.state.catalog,null);assert.equal(h.items().length,0);
  assert(!h.el('settings-status').textContent.includes('bisherige Katalog bleibt verfügbar'));
  assert.equal(h.repo.getStorageDiagnostics().recoveryRequired,true);
+ assert.equal(h.repo.getStorageDiagnostics().resetTerminal.terminal,'pending');
+ assert.equal(h.repo.getStorageDiagnostics().resetTerminal.timedOut,true);
+ h.el('metrics-btn').click();assert.match(h.el('metrics-panel').textContent,/Reset-Terminal: pending.*Timeout ausgelöst: true/);h.el('metrics-btn').click();
  const syncs=h.calls.methods.sync;h.start(url+'-c');assert.equal(h.calls.methods.sync,syncs);
  held.deliver();return {db,h};
 }
@@ -675,6 +714,8 @@ test('F1 late reset commit: browsing cleared, source/settings retained, no reloa
  assert.equal(db.inspect(NAME,'catalogEntries').length,0);assert.equal(h.store.get('streamx_playlist_url'),url+'-a');
  assert.equal((await call(h.repo,'getConfiguration',{})).playlistUrl||url+'-a',url+'-a');
  assert.equal(h.repo.getStorageDiagnostics().recoveryRequired,false);
+ assert.equal(h.repo.getStorageDiagnostics().resetTerminal.terminal,'complete');
+ h.el('metrics-btn').click();assert.match(h.el('metrics-panel').textContent,/Reset-Terminal: complete/);h.el('metrics-btn').click();
  const syncs=h.calls.methods.sync||0;await wait(50);assert.equal(h.calls.methods.sync||0,syncs);
 });
 test('F1 late reset abort: persisted catalog re-adopted, nothing deleted',async t=>{
@@ -682,6 +723,8 @@ test('F1 late reset abort: persisted catalog re-adopted, nothing deleted',async 
  await until(()=>/nicht übernommen/.test(h.el('settings-status').textContent));await h.settle();
  assert(h.state.catalog);assert(h.items().length>0);assert(db.inspect(NAME,'catalogEntries').length>0);
  assert.equal(h.state.activeUrl,url+'-a');assert.equal(h.repo.getStorageDiagnostics().recoveryRequired,false);
+ assert.equal(h.repo.getStorageDiagnostics().resetTerminal.terminal,'abort');
+ h.el('metrics-btn').click();assert.match(h.el('metrics-panel').textContent,/Reset-Terminal: abort/);h.el('metrics-btn').click();
 });
 test('F1 repository: recovery fences sync/reset/cleanup until reconciliation and reports onReconciled once per outcome',async t=>{
  const db=model(),seen=[];let publishing=false;

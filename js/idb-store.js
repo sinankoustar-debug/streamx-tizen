@@ -129,9 +129,10 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
         };
       } catch (e) { finish(safeError(e, 'REPO_OPEN_FAILED')); }
     }
-    function run(names, mode, body, callback) {
+    function run(names, mode, body, callback, runOptions) {
       var tx, finished = false, reason = null, result, timer, watchdog, startEpoch = epoch, requests = 0, timedOut = false, pendingOutcome = false;
       var began = now(), measured, nativeStart;
+      var transactionTimeout = runOptions && runOptions.timeoutMs || timeout;
       // A readwrite transaction whose native outcome is still unknown fences all
       // further mutations. Reads continue; the native terminal event lifts it.
       if (uncertain && mode !== 'readonly') { callback(error('REPO_STORAGE_UNCERTAIN')); return { abort: function () {} }; }
@@ -163,6 +164,9 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
             options.metrics.observe('db.native.' + mode + (finished ? '.late.' : '.') + kind, elapsed);
           }
         } catch (ignore) { /* Optional diagnostic only. */ }
+        if (runOptions && runOptions.onNative && (kind === 'complete' || kind === 'abort' || kind === 'timeout')) {
+          try { runOptions.onNative(kind, Math.max(0, now() - began), timedOut); } catch (ignoreNative) { /* Diagnostic hook only. */ }
+        }
       }
       try {
         if (!db) throw error('REPO_NOT_OPEN');
@@ -194,7 +198,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
             }
             finish(e);
           }, grace);
-        }, timeout);
+        }, transactionTimeout);
         var api = {
           store: function (name) { return tx.objectStore(name); },
           fail: abort,

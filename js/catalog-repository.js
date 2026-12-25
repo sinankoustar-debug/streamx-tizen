@@ -44,7 +44,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
     var now = options.now || Date.now;
     var schedule = options.setTimeout || setTimeout, unschedule = options.clearTimeout || clearTimeout;
     var leaseMs = options.leaseMs || 120000, downloadMs = options.downloadTimeoutMs || 60000;
-    var resetting = false, auditEpoch = 0, provisional = null;
+    var resetting = false, auditEpoch = 0, provisional = null, resetDiagnostic = null;
     var op = null, fresh = false, verified = null, bulkUnavailable = false;
     var smallWrites = false, lastSync = null, storageReport = newReport('idle');
     // Tokens of finished local owners whose lease delete failed or whose
@@ -1306,6 +1306,8 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
       if (resetting || op) { callback(err('REPO_SYNC_BUSY')); return; }
       if (fenced()) { callback(err('REPO_STORAGE_UNCERTAIN')); return; }
       auditEpoch++;if(provisional)verified=null;provisional=null;resetting = true;stopInfo();
+      resetDiagnostic = { terminal: 'pending', elapsedMs: null, timedOut: false };
+      var diagnostic = resetDiagnostic;
       function report(phase){if(onProgress)onProgress(phase);}
       function finish(error) {
         resetting = false;
@@ -1357,7 +1359,11 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
               });
             });
           });
-        },function(error,result){if(!error)orphanTokens={};finish(error,result);});
+        },function(error,result){if(!error)orphanTokens={};finish(error,result);},
+        { timeoutMs: options.resetTimeoutMs || options.timeoutMs || 120000, onNative: function (kind, elapsed, timedOut) {
+          diagnostic.timedOut = timedOut;
+          if (kind !== 'timeout') { diagnostic.terminal = kind; diagnostic.elapsedMs = elapsed; }
+        } });
       });
     }
     // Bounded logical-size estimate: at most INFO_BATCH cursor records per
@@ -1469,7 +1475,8 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
         return {nextWriteBatch:smallWrites?50:250,lastSync:lastSync && JSON.parse(JSON.stringify(lastSync)),lastRemoval:lastRemoval && {ms:lastRemoval.ms,batches:lastRemoval.batches,rows:lastRemoval.rows},failurePhase:storageReport.failurePhase || null,phase:storageReport.phase,code:storageReport.code,removedGenerations:storageReport.removedGenerations,removedRecords:storageReport.removedRecords,cleanupIncomplete:storageReport.cleanupIncomplete,quotaBytes:null,usedBytes:null,
           failure:storageReport.failure,cleanupFailure:storageReport.cleanupFailure,releaseFailure:storageReport.releaseFailure,leaseReleased:storageReport.leaseReleased,
           uncertainTransactions:o.uncertain,lateCommits:o.lateCommits,lateAborts:o.lateAborts,
-          recoveryRequired:!!recovery,recoveryFailure:recoveryFailure};
+          recoveryRequired:!!recovery,recoveryFailure:recoveryFailure,
+          resetTerminal:resetDiagnostic && {terminal:resetDiagnostic.terminal,elapsedMs:resetDiagnostic.elapsedMs,timedOut:resetDiagnostic.timedOut}};
       },
       cleanup: function (callback) {
         if (op || resetting) { callback(err('REPO_SYNC_BUSY')); return; }

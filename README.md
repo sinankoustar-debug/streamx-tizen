@@ -16,6 +16,13 @@ an already claimed bootstrap marker; a changed source or unclaimed marker still
 requires a write. Lease checking, both clears, pointer deletion and empty
 verification remain in one transaction. Model fault injection does not establish
 native quota behaviour, successful reset on a full TV, or physical reclamation.
+The reset transaction has a provisional 120-second deadline, independent of
+the normal transaction deadline. Timeout requests an abort; only a native
+terminal event establishes the transaction outcome. The in-session storage
+diagnostic reports the observed reset terminal event, elapsed time and whether
+the timeout fired; pending means no terminal event has been observed. These
+limits are not tuned or validated on the TV. The pinned RC1 source predates
+this change and does not include it.
 UI tests no longer expect a successful replacement while an old catalog plays:
 that operation is refused without download; a confirmed reset stops playback
 before a separate manual import.

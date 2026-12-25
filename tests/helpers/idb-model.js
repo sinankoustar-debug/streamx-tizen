@@ -20,7 +20,7 @@ function names(values){return Object.assign(values,{contains(v){return this.inde
 function model(options={}) {
   const databases=new Map(), queue=[]; let busy=false;
   const metrics={transactions:0,commits:0,aborts:0,requests:0,maxWriteRecords:0,cursorVisits:0,cursorVisitsByStore:{},readObjectsByStore:{catalogMeta:0,catalogEntries:0,appState:0},serializedBytes:0,bulkRequests:0,bulkRecords:0,maxBulkRecords:0};
-  const factory={keyRange,metrics,onRequest:null,beforeCommit:null,afterCommit:null,openFault:null,blocked:false};
+  const factory={keyRange,metrics,onRequest:null,delayRequest:null,beforeCommit:null,afterCommit:null,openFault:null,blocked:false};
   function pump(){if(busy||!queue.length)return;busy=true;const tx=queue.shift();tx.started=true;tx.pump();}
   function transaction(db,storeNames,mode,upgrade,done){
     const tx={db,mode,error:null,started:false,finished:false,allowed:true,pending:[],changes:new Map(),unique:new Map(),oncomplete:null,onabort:null,onerror:null};
@@ -74,13 +74,15 @@ function model(options={}) {
       if(!tx.pending.length){if(!tx.commitQueued){tx.commitQueued=true;queueMicrotask(()=>{tx.commitQueued=false;if(!tx.finished&&!tx.pending.length)tx.commit();else tx.pump();});}return;}
       if(tx.dispatching)return;tx.dispatching=true;
       const {work,req}=tx.pending.shift();
-      queueMicrotask(()=>{
+      const dispatch=()=>{
         if(tx.finished){tx.dispatching=false;return;}
         tx.allowed=true;
         try {metrics.requests++;req.result=work();if(req.onsuccess)req.onsuccess({target:req});}
         catch(e){req.error=e;if(req.onerror)req.onerror({target:req});if(!tx.finished&&tx.onerror)tx.onerror({target:req});tx.error=e;if(!tx.finished)tx.abort();}
         finally{tx.allowed=false;tx.dispatching=false;if(!tx.finished)tx.pump();}
-      });
+      };
+      const delay=factory.delayRequest&&factory.delayRequest(req);
+      if(delay>0)setTimeout(dispatch,delay);else queueMicrotask(dispatch);
     };
     function source(name,indexName){
       const schema=db.stores.get(name),spec=indexName&&schema.indexes.get(indexName);
@@ -170,7 +172,7 @@ function model(options={}) {
       }
       // Like native requests, expose the store/index that issued them.
       const origin=indexName?{name:indexName,objectStore:{name}}:{name};
-      for(const method of ['get','count','clear','add','put','delete','openCursor']){const call=store[method];store[method]=function(...args){const req=call.apply(this,args);req.source=origin;return req;};}
+      for(const method of ['get','count','clear','add','put','delete','openCursor']){const call=store[method];store[method]=function(...args){const req=call.apply(this,args);req.source=origin;req.testMethod=method;return req;};}
       return store;
     }
     tx.objectStore=name=>{if(!db.stores.has(name)||(!upgrade&&!storeNames.includes(name)))throw named('NotFoundError');return source(name);};
