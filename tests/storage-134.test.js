@@ -169,6 +169,18 @@ test('single catalog import after explicit reset preserves settings and creates 
  assert.deepEqual(db.inspect(NAME,'appState').find(v=>v.key==='preferences'),saved);
 });
 
+test('single catalog does not download when stage completion is delayed past lease expiry',async t=>{
+ let clock=1000,armed=false,loads=0;const db=model();
+ const r=Repo.create({indexedDB:db,keyRange:db.keyRange,now:()=>clock});t.after(()=>r.close());
+ db.onRequest=i=>{if(i.store==='catalogEntries'&&i.method==='count')armed=true;return null;};
+ db.afterCommit=()=>{if(armed){armed=false;clock+=120001;}};
+ await assert.rejects(call(r,'sync',{sourceUrl:url,singleCatalog:true,load(){loads++;}}),{code:'REPO_LEASE_LOST'});
+ db.onRequest=null;db.afterCommit=null;
+ assert.equal(loads,0);assert.equal(await call(r,'getActive'),null);
+ await assert.rejects(call(r,'sync',{sourceUrl:url,text:make(1),singleCatalog:true}),{code:'REPO_CATALOG_NOT_EMPTY'});
+ await resetCall(r);assert.equal((await call(r,'sync',{sourceUrl:url,text:make(1),singleCatalog:true})).catalog.count,1);
+});
+
 test('single catalog import refuses after aborted or quota-failed reset',async t=>{
  const {db,r,old}=await seed(t,20);let loads=0;
  for(const fault of ['UnknownError','QuotaExceededError']){

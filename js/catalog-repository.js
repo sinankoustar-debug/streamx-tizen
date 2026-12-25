@@ -749,7 +749,10 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
               if (metaCount) throw err('REPO_CATALOG_NOT_EMPTY');
               api.request(api.store('catalogEntries').count(),function (entryCount) {
                 if (entryCount) throw err('REPO_CATALOG_NOT_EMPTY');
-                createStage();
+                lease(api,owner,function (currentLease) {
+                  owner.stageLeaseUntil = currentLease.expiresAt;
+                  createStage();
+                });
               });
             });
           });
@@ -990,7 +993,11 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
           if (e2) { fail(owner,e2); return; }
           if (owner.singleCatalog) {
             owner.step = 'stage';
-            stage(owner,function (stageError) { if (stageError) fail(owner,stageError); else load(); });
+            stage(owner,function (stageError) {
+              if (stageError) fail(owner,stageError);
+              else if (owner.stageLeaseUntil <= now()) fail(owner,err('REPO_LEASE_LOST'));
+              else load();
+            });
             return;
           }
           owner.step = 'validate-active';
