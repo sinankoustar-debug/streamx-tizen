@@ -121,13 +121,17 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
    back:function(){if(!path)return false;if(path.season!==null)path.season=null;else path=null;return true;},depth:function(){return path?path.season===null?1:2:0;},
    reference:function(row){return {sequence:row.uiReference===undefined?row.sequence:row.uiReference,level:row.uiSeries?'series':row.uiSeason?'season':row.uiEpisode||episode(row)?'episode':'entry',season:row.uiSeason?row.seasonNumber:path&&path.season!==null?path.season:(episode(row)||{}).season};},
    restore:function(request,saved,cb){var serial=++requestSerial;lastSearch=(request.search||'').trim().toLowerCase();path=null;build(request,function(error,data){if(serial!==requestSerial){cb({code:'REPO_STALE_PAGE'});return;}if(error){cb(error);return;}
-    var entry=saved.entry,info=episode(entry),name=entry?info?entry.groupId+'|'+info.key:'direct:'+entry.sequence:null,found=null,at=-1,i;
-    for(i=0;i<data.series.length;i++)if(name?data.series[i].key===name:saved.seriesDigest&&data.series[i].digest===saved.seriesDigest){found=data.series[i];at=i;break;}
+    var entry=saved.entry,info=episode(entry),name=entry?info?entry.groupId+'|'+info.key:'direct:'+entry.sequence:null,found=null,seriesAt=0,i;
+    for(i=0;i<data.series.length;i++){if(name?data.series[i].key===name:saved.seriesDigest&&data.series[i].digest===saved.seriesDigest){found=data.series[i];break;}
+     if(!lastSearch&&(!request.groupId||data.series[i].groupId===request.groupId))seriesAt++;}
     if(!found){cb(null,null);return;}
-    var focus='series-view:'+request.catalogId+':'+found.first,parents=[],seriesAt=at;
+    if(lastSearch)seriesAt=filtered(data,lastSearch,'').indexOf(found);
+    else if(request.groupId&&found.groupId!==request.groupId)seriesAt=-1;
+    var focus='series-view:'+request.catalogId+':'+found.first,parents=[];
+    if(seriesAt<0){cb(null,null);return;}
     function finishRestore(){
      if(serial!==requestSerial){cb({code:'REPO_STALE_PAGE'});return;}
-     if(found.direct){focus=entry.stableId;cb(null,{after:at-1,focusId:focus,parents:parents});return;}
+     if(found.direct){focus=entry.stableId;cb(null,{after:seriesAt-1,focusId:focus,parents:parents});return;}
      if(saved.level!=='season'&&saved.level!=='episode'){cb(null,{after:seriesAt-1,focusId:focus,parents:parents});return;}
      path={key:found.key,season:null};parents.push({after:seriesAt-1,key:focus});
      var seasonIndex=-1;

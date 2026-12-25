@@ -14,6 +14,70 @@ async function app(t,text){
 const press=(h,key)=>{h.key(key);h.up(key);};
 const api=h=>h.context.__testAPI;
 
+for(const type of ['live','movies','series'])test('F19 search selection restores the canonical '+type+' group after restart',async t=>{
+ const group=type==='live'?'Live':type==='movies'?'Movies':'Series';
+ const title=type==='series'?'Fictional Same S01E01':type==='movies'?'Fictional Same.mp4':'Fictional Same';
+ const text=[0,1].map(i=>'#EXTINF:-1 tvg-id="f19-'+type+'-'+i+'" group-title="Synthetic '+group+' '+i+'",'+title+'\nhttps://streamx-test.invalid/'+type+'/'+i+(type==='movies'?'.mp4':'.ts')).join('\n');
+ const h=await app(t,text),db=h.db,store=h.store;
+ h.search('Fictional');if(type!=='live'){h.el('search-scope-'+type).click();await h.settle();}
+ await until(()=>h.items().length===2);const target=h.items()[1].streamxRecord,groupId=target.groupId;
+ h.items()[1].focus();h.items()[1].click();if(type!=='live')await h.settle();
+ if(type==='series'){assert.equal(api(h).seriesView.depth(),1);assert(h.items()[0].streamxRecord.uiSeason);}
+ await until(()=>db.inspect(R.DATABASE_NAME,'appState').some(x=>x.key==='navigation'&&x.type===type&&x.sequence===(type==='series'?target.uiReference:target.sequence)&&(type!=='series'||x.level==='season')),3000);
+ await until(()=>h.calls.pending===0,3000);
+ h.close();const next=harness({db,store});t.after(()=>next.close());await next.settle();
+ assert.equal(api(next).screen(),'library');assert.equal(next.state.view,type);assert.equal(next.state.groupId,groupId);
+ assert.equal(next.requests.length,0);assert.equal(next.native.calls.filter(x=>x==='open').length,0);
+ if(type==='series'){assert.equal(api(next).seriesView.depth(),1);assert(next.items()[0].streamxRecord.uiSeason);press(next,10009);await next.settle();assert.equal(next.document.activeElement.streamxRecord.groupId,groupId);assert.equal(next.document.activeElement.streamxRecord.name,'Fictional Same');}
+ else assert.equal(next.document.activeElement.streamxRecord.stableId,target.stableId);
+});
+
+test('F19 search episode restores the selected season, episode and independent resume after restart',async t=>{
+ const text=[0,1].flatMap(group=>[1,2].flatMap(season=>[1,2].map(episode=>
+  '#EXTINF:-1 tvg-id="f19-'+group+'-'+season+'-'+episode+'" group-title="Synthetic Series '+group+'",Fictional Same S0'+season+'E0'+episode+'\nhttps://streamx-test.invalid/series/'+group+'/'+season+'/'+episode+'.ts'))).join('\n');
+ const h=await app(t,text),db=h.db,store=h.store;
+ h.search('Fictional');h.el('search-scope-series').click();await h.settle();
+ assert.equal(h.items().length,2);const groupId=h.items()[1].streamxRecord.groupId;
+ h.items()[1].focus();h.items()[1].click();await h.settle();
+ h.items()[1].focus();h.items()[1].click();await h.settle();
+ assert.equal(api(h).seriesView.depth(),2);const episode=h.items()[1].streamxRecord;
+ assert(api(h).resumeHistory.save(episode,30000,120000));
+ h.items()[1].focus();h.items()[1].click();assert.equal(api(h).remote.context(),'resume-dialog');h.el('vod-cancel').click();
+ await until(()=>db.inspect(R.DATABASE_NAME,'appState').some(x=>x.key==='navigation'&&x.sequence===episode.sequence&&x.level==='episode'),3000);
+ await until(()=>h.calls.pending===0,3000);h.close();
+ const next=harness({db,store});next.advance(3000);t.after(()=>next.close());await next.settle();
+ assert.equal(api(next).screen(),'library');assert.equal(next.state.view,'series');assert.equal(next.state.groupId,groupId);
+ assert.equal(api(next).seriesView.depth(),2);assert.equal(next.document.activeElement.streamxRecord.stableId,episode.stableId);
+ assert.equal(api(next).resumeHistory.get(episode).position,30000);assert.equal(next.native.calls.filter(x=>x==='open').length,0);assert.equal(next.requests.length,0);
+});
+
+test('F19 missing search-selected identity falls back within its group without autoplay',async t=>{
+ const h=await app(t,synthetic(2,'movies',2)),db=h.db,store=h.store;
+ h.search('Fictional');h.el('search-scope-movies').click();await h.settle();
+ const target=h.items()[1].streamxRecord;h.items()[1].focus();h.items()[1].click();
+ await until(()=>db.inspect(R.DATABASE_NAME,'appState').some(x=>x.key==='navigation'&&x.sequence===target.sequence),3000);
+ await until(()=>h.calls.pending===0,3000);h.close();
+ db.corrupt(R.DATABASE_NAME,'appState','navigation',n=>({...n,entryDigest:'0'.repeat(64)}));
+ const next=harness({db,store});t.after(()=>next.close());await next.settle();
+ assert.equal(api(next).screen(),'library');assert.equal(next.state.view,'movies');assert.equal(next.state.groupId,target.groupId);
+ assert.equal(next.native.calls.filter(x=>x==='open').length,0);assert.equal(next.requests.length,0);
+});
+
+test('F19 late search hierarchy cannot overwrite a newer movie selection',async t=>{
+ const h=await app(t,synthetic(2,'series')+'\n'+synthetic(2,'movies')),db=h.db,store=h.store;
+ h.search('Fictional');h.el('search-scope-series').click();await h.settle();
+ const series=api(h).seriesView,original=series.getGroups;let release;
+ series.getGroups=function(o,cb){if(!release){release=()=>original.call(series,o,cb);return;}return original.call(series,o,cb);};
+ h.items()[0].focus();h.items()[0].click();await until(()=>release,3000);
+ h.el('search-scope-movies').click();await until(()=>h.items()[0]&&h.items()[0].streamxRecord.type==='movies',3000);
+ const movie=h.items()[0].streamxRecord;h.items()[0].focus();h.items()[0].click();release();await h.settle();
+ await until(()=>db.inspect(R.DATABASE_NAME,'appState').some(x=>x.key==='navigation'&&x.type==='movies'&&x.sequence===movie.sequence),3000);
+ await until(()=>h.calls.pending===0,3000);h.close();
+ const next=harness({db,store});t.after(()=>next.close());await next.settle();
+ assert.equal(api(next).screen(),'library');assert.equal(next.state.view,'movies');assert.equal(next.state.groupId,movie.groupId);
+ assert.equal(next.document.activeElement.streamxRecord.stableId,movie.stableId);assert.equal(next.native.calls.filter(x=>x==='open').length,0);
+});
+
 test('4A shell has five destinations and search opens independently without replacing the media area',async t=>{
  const h=await app(t,synthetic(8)+'\n'+synthetic(3,'movies')+'\n'+synthetic(3,'series'));
  const nav=h.el('main-nav').children.filter(b=>b.classList.contains('nav-btn'));
