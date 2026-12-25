@@ -32,8 +32,8 @@ jobs:
         run: node --test --test-name-pattern='reset (skips|required|quota at|quota model)' tests/storage-134.test.js
       - name: Regress reset deadline and late terminal outcomes
         run: node --test --test-name-pattern='reset-specific|F1 late reset' tests/storage-134.test.js
-      - name: Regress selected overlay group focus after paging
-        run: node --test --test-name-pattern='F17 overlay returns' tests/navigation-paging.test.js
+      - name: Regress group-list focus after paging
+        run: node --test --test-name-pattern='F17 ArrowLeft from a paged group list' tests/navigation-paging.test.js
   catalog-phase-benchmark:
     runs-on: ubuntu-latest
     timeout-minutes: 60

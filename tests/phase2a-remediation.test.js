@@ -96,6 +96,8 @@ test('R1/R3: a failed first overlay window has a reachable explicit retry withou
 test('R1/R2: an existing overlay Settings control remains the return target after Live removal',async t=>{
  const h=await app(t);await openOverlay(h);h.advance(1300);h.pointer(h.el('overlay-settings'));h.el('playlist-url').value='https://streamx-test.invalid/replacement';press(h,39);press(h);await h.settle();press(h,10009);assert.equal(h.document.activeElement.id,'overlay-settings');assert(overlayRows(h).length>0);assert.equal(h.requests.length,0);assert.equal(h.el('video').playCalls,1);
 });
-test('R4: Left reaches the group pager and returning to the first group page focuses a button, not its spacer',async t=>{
- const h=await app(t,51,51);h.groups()[0].focus();for(let i=1;i<=50;i++)await arrow(h,40);press(h,37);assert.equal(h.document.activeElement.id,'groups-prev');press(h);await h.settle();assert.equal(h.document.activeElement.tagName,'BUTTON');assert.equal(h.document.activeElement.streamxKind,'group');assert.equal(h.document.activeElement.streamxRecord.name,'Synthetic A 0');assert.equal(h.el('video').playCalls,0);
+test('R4/F17: Left from a paged group list focuses the active area without playback',async t=>{
+ const h=await app(t,51,51);h.groups()[0].focus();for(let i=1;i<=50;i++)await arrow(h,40);
+ assert.equal(h.document.activeElement.streamxRecord.name,'Synthetic A 50');press(h,37);
+ assert.equal(h.document.activeElement.getAttribute('data-view'),'live');assert.equal(h.el('video').playCalls,0);
 });

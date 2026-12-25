@@ -17,8 +17,7 @@ var selectionTimer=null,selectionPending=null,selectionKey=null,restoringSelecti
 var readBudget=window.StreamXListData.budget(),paging=null,pageError=null,pagingTimer=null;
 function cancelSearch(){if(searchTimer!==null)clearTimeout(searchTimer);if(searchYieldTimer!==null)clearTimeout(searchYieldTimer);searchTimer=null;searchYieldTimer=null;}
 function cancelGlobalSearchPreparation(){if(searchPrepTimer!==null)clearTimeout(searchPrepTimer);searchPrepTimer=null;searchPrep=null;}
-var explicitGroupPage=false;
-function resetPaging(preserveSeries,preservePages){explicitGroupPage=false;paging=null;pageError=null;pendingFocus=null;if(pagingTimer!==null)clearTimeout(pagingTimer);pagingTimer=null;if(!reading)viewLoading=false;if(dataSource&&!preservePages)dataSource.clear();if(seriesView&&!preserveSeries)seriesView.cancel();}
+function resetPaging(preserveSeries,preservePages){paging=null;pageError=null;pendingFocus=null;if(pagingTimer!==null)clearTimeout(pagingTimer);pagingTimer=null;if(!reading)viewLoading=false;if(dataSource&&!preservePages)dataSource.clear();if(seriesView&&!preserveSeries)seriesView.cancel();}
 var logos=window.StreamXLogos.create({metrics:metrics}),playback,remote,vod,errorFocus=null,logoContext=0,lastPlayingKey=null,lastSessionAvailable=null;
 var playerInit=metrics.begin('avplay.controller');
 var nativePlayer=window.StreamXAVPlay.create({api:function(){return window.webapis&&window.webapis.avplay;},onState:function(p){$('player-status').textContent=p.state==='PREPARING'||p.state==='RETIRING'?'Wiedergabe wird vorbereitet…':p.state==='RETRY_WAIT'?'Verbindung wird erneut aufgebaut…':p.state==='SUSPENDED'?'Wiedergabe angehalten. Medium erneut auswählen.':'';if(player&&player.observe)player.observe(p);if(['IDLE','NONE','ERROR','ENDED'].indexOf(p.state)>=0)scheduleGlobalSearchPreparation(0);},onError:playerError,onMessage:toast});
@@ -1102,7 +1101,7 @@ function cancelPageIntent(){
  setListHint('Pfeile: navigieren / OK: auswählen');
 }
 function finishPaging(focus){
- var intent=pendingFocus;if(paging&&paging.kind==='group'&&!paging.cancelled)explicitGroupPage=true;paging=null;pageError=null;pageBackward=false;groupsBackward=false;
+ var intent=pendingFocus;paging=null;pageError=null;pageBackward=false;groupsBackward=false;
  if(editingField&&editingField===document.activeElement||!$('operation-dialog').classList.contains('hidden')||!$('playback-error').classList.contains('hidden')||!$('settings').classList.contains('hidden')||playback&&playback.context()){pendingFocus=null;restoreFocus(focus);return;}
  if(!intent){restoreFocus(focus);return;}
  var list=intent.kind==='group'?groupList:itemList,delta=intent.last?-1:1,button=pagerFor(intent.kind,delta);
@@ -1163,7 +1162,7 @@ function moveFocus(direction){
   if(direction==='ArrowUp'||direction==='ArrowDown'){var delta=direction==='ArrowUp'?-1:1,list=kind==='group'?groupList:itemList;if(viewLoading&&paging&&kind===paging.kind){if(paging.cancelled||delta!==paging.delta){cancelPageIntent();list.move(delta);}return;}if(list.move(delta)){warmPage(kind,delta);return;}
    var pager=pagerFor(kind,delta);if(!pager.disabled)navigatePage(kind,delta,true);else if(delta<0)(activeScreen==='search'&&kind==='item'?$('search-scope-'+state.view):(document.querySelector('.nav-btn.active')||$('settings-btn'))).focus();return;}
   if(paging)pendingFocus=null;
-  if(direction==='ArrowLeft'){if(kind==='item'){if(activeScreen!=='search')groupList.focus(groupList.stats().index);}else {var gs=groupList.stats(),gp=pagerFor('group',pageError&&pageError.kind==='group'?pageError.delta:gs.index===0?-1:1);if((pageError&&pageError.kind==='group'||explicitGroupPage&&(gs.index===0||gs.index===gs.records-1))&&!gp.disabled)gp.focus();else {var sections=document.querySelectorAll('.nav-btn');for(var i=0;i<sections.length;i++)if(sections[i].getAttribute('data-view')===state.view){sections[i].focus();break;}}}return;}
+  if(direction==='ArrowLeft'){if(kind==='item'){if(activeScreen!=='search')groupList.focus(groupList.stats().index);}else {var gs=groupList.stats(),gp=pagerFor('group',pageError&&pageError.kind==='group'?pageError.delta:gs.index===0?-1:1);if(pageError&&pageError.kind==='group'&&!gp.disabled)gp.focus();else {var sections=document.querySelectorAll('.nav-btn');for(var i=0;i<sections.length;i++)if(sections[i].getAttribute('data-view')===state.view){sections[i].focus();break;}}}return;}
   if(direction==='ArrowRight'){if(kind==='group'){if(!itemList.focus(itemList.stats().index))searchTarget.focus();return;}var stats=itemList.stats(),fallback=pagerFor(kind,pageError&&pageError.kind===kind?pageError.delta:stats.index===0?-1:1);
    if((pageError&&pageError.kind===kind||stats.index===stats.records-1||stats.index===0)&&!fallback.disabled)fallback.focus();else if(activeScreen!=='search')searchTarget.focus();return;}
  }

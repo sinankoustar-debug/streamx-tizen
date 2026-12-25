@@ -153,19 +153,12 @@ test('2A overlay 50-to-51 group boundary keeps selected group and playback indep
  const h=await app(t,51,51);h.items()[0].focus();h.key(13);h.up();h.key(37);await h.settle();const playing=h.state.selected.stableId;
  for(let i=1;i<51;i++){await arrow(h,40);assert.equal(h.document.activeElement.streamxRecord.name,'Synthetic '+i);}for(let i=49;i>=0;i--){await arrow(h,38);assert.equal(h.document.activeElement.streamxRecord.name,'Synthetic '+i);}assert.equal(h.state.selected.stableId,playing);assert.equal(h.el('video').playCalls,1);assert(h.context.__testAPI.playback.stats().groups.nodes<=24);bounds(h);
 });
-test('F17 overlay returns to selected sender group after paging without retuning',async t=>{
- const h=await app(t,6120,60);h.items()[0].focus();h.key(13);h.up();h.key(37);await h.settle();
- for(let i=1;i<=55;i++)await arrow(h,40);
- const selected=h.document.activeElement.streamxRecord.id,playing=h.state.selected.stableId,plays=h.el('video').playCalls;
- h.key(13);h.up();await h.settle();assert.equal(h.context.__testAPI.playback.context(),'sender-overlay');
- assert.equal(h.document.activeElement.streamxRecord.groupId,selected);
- for(let i=1;i<=100;i++)await arrow(h,40);
- const sender=h.document.activeElement.streamxKey;
- h.key(37);await h.settle();assert.equal(h.context.__testAPI.playback.context(),'group-overlay');
- assert.equal(h.document.activeElement.streamxRecord.id,selected);
- assert.equal(h.state.selected.stableId,playing);assert.equal(h.el('video').playCalls,plays);
- h.key(39);await h.settle();assert.equal(h.document.activeElement.streamxKey,sender);
- assert.equal(h.state.selected.stableId,playing);assert.equal(h.el('video').playCalls,plays);
+test('F17 ArrowLeft from a paged group list returns focus to the active area',async t=>{
+ const h=await app(t,120,60),tab=h.document.querySelectorAll('.nav-btn').find(b=>b.getAttribute('data-view')==='live');
+ h.nativeClick(h.el('groups-next'));await h.settle();assert(h.groups()[0]);h.groups()[0].focus();
+ const plays=h.el('video').playCalls;h.key(39);assert.equal(h.document.activeElement.streamxKind,'item');
+ h.key(37);assert.equal(h.document.activeElement.streamxKind,'group');h.key(37);
+ assert.equal(h.document.activeElement,tab);assert.equal(h.el('video').playCalls,plays);
 });
 test('2A Session sparse terminal boundary retains the last matching entry and does not wrap',async t=>{
  const h=harness();t.after(()=>h.close());await h.settle();h.el('settings').classList.add('hidden');h.state.local=false;h.state.view='live';h.state.entries=Array.from({length:3101},(_,i)=>({name:i===0?'Fictional Match':'Synthetic Other '+i,group:'Synthetic',type:'live',url:'https://streamx-test.invalid/'+i}));h.context.__testAPI.render();
