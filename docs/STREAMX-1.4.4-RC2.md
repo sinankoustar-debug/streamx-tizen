@@ -1,5 +1,82 @@
 # StreamX 1.4.4 RC2 — interne Build- und TV-Testvorbereitung
 
+## Variante B: isoliertes Designreview nach STOP
+
+Stand des geprüften Produktcodes: `5cf8509501f9be9500e2812c22cc6057bda2af23`.
+Es gibt weiterhin keine produktive DB-Löschung oder Recovery. Die
+Offline-Schutzregel in `scripts/validate-offline.js` bleibt unverändert.
+
+**Mirror und Datenumfang.** `js/catalog-repository.js:130–134` schreibt
+`streamx_playlist_url` best-effort; ein Schreibfehler wird als Warnung
+behandelt. Die aktive Quelle wird separat in IDB veröffentlicht und bei
+Reconciliation bzw. Konfigurationslesen gespiegelt (`:150–170`,
+`:1585–1596`). Nach Reset hat `resetSource` Vorrang vor dem Mirror. Der Mirror
+kann somit fehlen, veraltet oder nicht lesbar sein; er enthält außerdem weder
+Einstellungen noch Navigation oder Bootstrap. Er enthält bereits die
+Playlist-Adresse im Klartext und ist entsprechend sensibel. Ein bloßer
+Vergleich des vorhandenen Mirrors mit der kanonischen Quelle vor einer Löschung
+würde keine zusätzliche Klartextkopie schaffen, aber nur eine Momentaufnahme
+unter nachgewiesenem exklusivem Zugriff liefern. Werte, URLs und rohe
+Fehlermeldungen dürfen nicht in Journal, Logs oder Testergebnissen erscheinen.
+Ein Fehlschlag oder eine Abweichung muss vor der Löschung abbrechen.
+
+**Minimaler gedanklicher Entwurf, nicht implementiert.** Vor dem Löschauftrag
+müssten alle beteiligten Instanzen dauerhaft und exklusiv gesperrt sein, ein
+fremder Lease und laufender Sync respektiert und die Quelle/Mirror-Konsistenz
+geprüft werden. Ein versioniertes, streng feldvalidiertes Journal müsste
+nicht-geheime Einstellungen und den Zustand `prepared` vor dem Auftrag
+nachweisbar dauerhaft speichern; unbekannte oder möglicherweise
+credentialhaltige Werte dürfen nicht blind übernommen werden. Beispielsweise
+ist `preferences.lastLiveGroupId` eine Gruppenkennung und nicht allein wegen
+ihres Feldnamens als credentialfrei bewiesen. Danach müsste `pending` auch
+nach Neustart alle normalen Opens, Syncs und Imports sperren; `blocked` und
+Timeout sind kein Terminalereignis. Erst ein zuverlässig bekanntes natives
+`success` erlaubt Wiederanlage, Restore und eine bestätigte Schreibprobe;
+Fehler oder Quota bleiben gesperrt. Kein Auto-Import oder Retry. Die
+Wiederherstellung muss auch Bootstrap berücksichtigen; Resume in
+`streamx_resume_v1` bleibt unberührt.
+
+Die Bedingungen sind derzeit **nicht nachgewiesen**: Read/Write/Read in
+Local Storage ist kein atomarer Compare-and-Swap und kein belegter
+instanzübergreifender Lock. Bestehende IDB-Leases verschwinden mit der DB;
+`versionchange` kann laufende Operationen abbrechen. Auch ein erfolgreiches
+Journal-Readback beweist keine Haltbarkeit bei Stromausfall. Nach Prozessende
+ist insbesondere unklar, wie der ausstehende native Löschauftrag und sein
+Terminalergebnis zuverlässig zugeordnet werden. Verlust des Journals darf
+nicht als normaler Start fehlinterpretiert werden. Quota kann bereits
+Journal, Wiederanlage oder Restore verhindern. Ein Lock-/Journalentwurf
+allein behebt diese Probleme nicht.
+
+**Host-Modell:** `node --test tests/recovery-design-model.test.js`:
+6/6 bestanden. Es prüft symbolisch fehlenden/veralteten Mirror,
+Journal-Fehler, fremden Lease/aktiven Sync, `blocked`, modelliertes spätes
+Success, Restore-/Schreibprobenfehler, eine Read/Write-Lock-Race und
+Journalverlust. Es verwendet keine echte Storage-API oder echte Adresse.
+Exklusiver Lock, dauerhafter Journalzustand, die ursprüngliche Quelle als
+Vergleichsorakel und die Übermittlung eines nach Neustart bestätigten
+Terminalergebnisses sind **Annahmen**, keine Implementierung oder Nachweise.
+Insbesondere beweist der Test weder Crash-Recovery noch ein tatsächliches
+spätes Ereignis nach Prozessende, native Quota/Reclamation oder Tizen-4.0-
+Verhalten. Resume und reale 76.080 Datensätze werden hier nicht simuliert.
+
+**Alternative und Entscheidung.** Langlebige Einstellungen und Quelle
+könnten konzeptionell vom löschbaren Katalog getrennt werden: eine separate
+Settings-Datenbank wäre kein zweiter Katalog. Sie wäre aber eine
+Speichermigration mit Quota-, Crash- und Konkurrenzrisiken; vorhandene und
+neue Quelle lassen sich nicht ohne Weiteres atomar zwischen Datenbanken
+verschieben. Zusätzliche Klartextkopien bleiben ausgeschlossen, und die
+Migration löst weder blockierte Fremdverbindungen noch beweist sie physische
+Freigabe. Eine spätere gesonderte Design- und Migrationsfreigabe wäre nötig.
+
+Die kleinste noch offene Nutzerentscheidung ist daher: **STOP beibehalten**
+und auf vollständige DB-Löschung verzichten, oder ausdrücklich den Verlust
+der IDB-Einstellungen und eine erneute manuelle Quelleneingabe bei einem
+destruktiven Reset akzeptieren. Letzteres ist noch keine Freigabe und löst
+Fencing, fremde Verbindungen, Crash-Unsicherheit oder Quota nicht; auch
+Resume müsste weiterhin geschützt werden. Bis diese Punkte gelöst und
+gesondert geprüft sind, bleibt Variante B blockiert. Keine TV-Aktion,
+kein Merge und kein Release.
+
 ## Nachtrag: TV-Befund und offene Analyse
 
 Der Nutzer meldet für ein WGT aus `f6bf06467f8a2e839ad39f42c929f3ceec00ec50`
