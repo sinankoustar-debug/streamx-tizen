@@ -237,12 +237,12 @@ test('confirmed reset stops active AVPlay before deleting the catalog',async t=>
  restarted.start(url);await restarted.settle();assert.equal(restarted.requests.length,1);assert.equal(restarted.state.activeUrl,url);
  assert(restarted.el('sync-status').textContent.includes('Synchronisiert:'));
 });
-test('reset refuses a concurrent sync, and an interrupted reset keeps the old catalog without false success',async t=>{
- const {db}=await setup(t),h=harness({db});t.after(()=>h.close());await h.settle();const old=await call(h.repo,'getActive');let resolve;
+test('reset refuses a concurrent sync, and an interrupted reset keeps the catalog without false success',async t=>{
+ const db=model({bulk:true}),h=harness({db});t.after(()=>h.close());await h.settle();assert.equal(await call(h.repo,'getActive'),null);let resolve;
  h.respond(()=>new Promise(r=>{resolve=r;}));h.start(url+'-pending');await until(()=>h.requests.length===1);
  h.pointer(h.el('settings-btn'));h.pointer(h.el('catalog-reset'));h.pointer(h.el('reset-yes'));
  assert.equal(h.calls.methods.resetCatalog||0,0);assert(h.el('sync-status').textContent.includes('Synchronisierung'));
- resolve({ok:true,text:async()=>'#EXTM3U\n#EXTINF:-1 group-title="Synthetic Live",Manual retry\nhttps://streamx-test.invalid/reimport'});await h.settle();assert.notEqual((await call(h.repo,'getActive')).catalog.catalogId,old.catalog.catalogId);
+ resolve({ok:true,text:async()=>'#EXTM3U\n#EXTINF:-1 group-title="Synthetic Live",Manual retry\nhttps://streamx-test.invalid/reimport'});await h.settle();assert((await call(h.repo,'getActive')).catalog.catalogId);
  h.db.onRequest=request=>request.store==='catalogEntries'&&request.method==='clear'?'UnknownError':null;
  h.pointer(h.el('catalog-reset'));h.pointer(h.el('reset-yes'));h.el('reset-yes').click();await h.settle();h.db.onRequest=null;
  assert.equal(h.context.location.reloaded,false);assert.equal((await call(h.repo,'getActive')).catalog.catalogId,h.state.catalog.catalogId);
@@ -250,10 +250,10 @@ test('reset refuses a concurrent sync, and an interrupted reset keeps the old ca
  assert.equal(h.calls.methods.resetCatalog,1);assert.equal(h.calls.completed.resetCatalog,1);h.calls.assertExactlyOnce();
 });
 test('Playlist synchronization exposes actual import phases through the settings DOM and completes once',async t=>{
- const {db}=await setup(t),h=harness({db});t.after(()=>h.close());await h.settle();
+ const db=model({bulk:true}),h=harness({db});t.after(()=>h.close());await h.settle();
  const phases=[],messages=[],original=h.repo.sync;
  h.repo.sync=(input,callback)=>original({...input,onProgress(progress){phases.push(progress.phase);if(input.onProgress)input.onProgress(progress);messages.push(h.el('sync-status').textContent);}},callback);
- h.pointer(h.el('settings-btn'));h.pointer(h.el('playlist-url-focus'));h.el('playlist-url').value=url+'-manual';
+ h.el('playlist-url').value=url+'-manual';
  h.el('load-playlist').focus();h.key(13);h.up();await h.settle();
  assert.deepEqual(phases,['downloading','parsing','staging','validating','preparing','publishing']);
  assert.deepEqual(messages,['Playlist wird heruntergeladen…','Playlist wird verarbeitet…','Verarbeiten und Speichern: 10 Einträge',

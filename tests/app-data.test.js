@@ -22,11 +22,12 @@ test('module scripts ordered before app; existing config order, manifest and con
     assert(!/\b(fetch|localStorage|indexedDB|ReadableStream|Worker)\s*[.(]/.test(text));
   }
 });
-test('no URL stays local; a fresh configured DB alone permits the initial import', async t => {
+test('no URL or saved URL starts an automatic import', async t => {
   const empty = harness(); await empty.settle(); assert.equal(empty.requests.length, 0);
   t.after(()=>empty.close());
   const app = harness({ saved: 'https://streamx-test.invalid/startup' }); await app.settle();
-  t.after(()=>app.close());assert.equal(app.requests.length, 1); assert.equal(app.state.catalog.count, 10); assert.equal(app.state.view, 'live');
+  t.after(()=>app.close());assert.equal(app.requests.length, 0); assert.equal(app.state.catalog, null);
+  app.start('https://streamx-test.invalid/startup');await app.settle();assert.equal(app.requests.length,1);assert.equal(app.state.catalog.count,10);assert.equal(app.state.view,'live');
 });
 test('M3U app uses bounded repository views and keeps playback and movie/series behavior', async t => {
   const app = harness();t.after(()=>app.close());await app.settle();app.start('https://streamx-test.invalid/list'); await app.settle();
@@ -57,7 +58,7 @@ test('group selection and search do not require a flattened Live array', async t
   assert.equal(app.state.entries.length, 0); app.search('1');
   await app.settle();assert(app.items().length > 0);
 });
-test('failed or empty replacement keeps previously loaded catalog, URL and video', async t => {
+test('refused replacement keeps previously loaded catalog, URL and video', async t => {
   let text = makePlaylist(10), ok = true;
   const app = harness({ fetch: () => Promise.resolve({ ok, text: async () => text }) });
   t.after(()=>app.close());await app.settle();
@@ -67,7 +68,7 @@ test('failed or empty replacement keeps previously loaded catalog, URL and video
   const prior = app.state.catalog, source = app.el('video').src, writes = app.writes.length, pauses = app.el('video').pauseCalls;
   for (const mode of ['empty','http']) {
     text = ''; ok = mode !== 'http'; app.start('https://streamx-test.invalid/rejected'); await app.settle();
-    assert.equal(app.state.catalog, prior); assert.equal(app.el('video').src, source); assert.equal(app.el('video').pauseCalls, pauses); assert.equal(app.writes.length, writes);
+    assert.equal(app.requests.length,1);assert.equal(app.state.catalog, prior); assert.equal(app.el('video').src, source); assert.equal(app.el('video').pauseCalls, pauses); assert.equal(app.writes.length, writes);
   }
 });
 test('untrusted download exception text is not shown in M3U errors', async t => {

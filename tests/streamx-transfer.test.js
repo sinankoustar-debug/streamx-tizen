@@ -56,7 +56,7 @@ async function setup(t,flags={},size=501,metrics) {
  }
  return {db,repo,sync,first,second,active,rows,ask};
 }
-test('actual StreamX UI asks separately before reclaiming rollback, blur cancels, current survives',async t=>{
+test('actual StreamX UI refuses legacy two-generation catalog without reclaiming or downloading',async t=>{
  const h=await setup(t,{},51);
  h.repo.close();
  const app=harness({db:h.db});t.after(()=>app.close());
@@ -64,15 +64,15 @@ test('actual StreamX UI asks separately before reclaiming rollback, blur cancels
  assert.equal(app.requests.length,0);
  app.el('settings-btn').click();
  app.start(url(3));await app.settle();
- assert.match(app.el('settings-status').textContent,/Ältere Sicherung/);
+ assert.match(app.el('settings-status').textContent,/Katalog löschen/);
  assert.equal(app.requests.length,0);
  app.el('load-playlist').emit('blur');
  app.start(url(3));await app.settle();
  assert.equal(app.requests.length,0);
  app.start(url(3));await app.settle();
- assert.deepEqual(app.requests,[url(3)]);
- assert.equal(h.active().previousCatalogId,h.second);
- assert.equal(h.rows(h.first).length,0);
+ assert.equal(app.requests.length,0);
+ assert.equal(h.active().previousCatalogId,h.first);
+ assert.equal(h.rows(h.first).length,51);
  assert.equal(h.rows(h.second).length,12);
 });
 for (const opts of [{},{rangeThrow:'NotSupportedError'}]) test('bounded removal with final singleton '+JSON.stringify(opts),async t=>{

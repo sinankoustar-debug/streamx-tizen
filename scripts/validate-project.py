@@ -83,7 +83,7 @@ try:
     for token, description in (
         ("window.StreamXRepository.create", "canonical offline repository"),
         ("repository.getActive", "validated local startup"),
-        ("repository.claimBootstrap", "guarded one-time bootstrap"),
+        ("singleCatalog:true", "single-catalog import"),
         ("repository.sync", "manual transactional synchronization"),
         ("window.StreamXCatalogBrowser.load", "bounded repository views"),
         ("function play(entry)", "stream playback"),
@@ -91,6 +91,7 @@ try:
     ):
         require(token in js, f"app.js: missing {description}")
     require("loadPlaylist(true)" not in js, "app.js: legacy automatic startup download remains")
+    require("repository.claimBootstrap" not in js, "app.js: automatic bootstrap remains")
     require("StreamXCatalog.createBuilder" not in js, "app.js: full M3U catalog materialization remains")
     require("Synchronisieren" in html, "index.html: explicit synchronization action missing")
     require(not re.search(r"""https?://[^\s"'<>]+/playlist/|playlist/[A-Za-z0-9]{10,}""", js, re.I),
@@ -121,6 +122,6 @@ print("StreamX validation PASSED")
 print(" - Tizen 4.0 Samsung manifest")
 print(" - Required HTML hooks and asset references")
 print(" - TV-first layout and remote focus selectors")
-print(" - Offline startup, guarded bootstrap and explicit synchronization")
+print(" - Offline startup and explicit single-catalog synchronization")
 print(" - Parser/catalog/repository/view modules in dependency order")
 print(" - No known private playlist URL embedded in app source")

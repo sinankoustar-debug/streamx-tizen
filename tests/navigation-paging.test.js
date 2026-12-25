@@ -124,11 +124,11 @@ test('2A late successful main paging callback preserves an open Settings dialog'
  h.repo.query=(o,cb)=>query(o,(...a)=>{if(o.afterSequence>0)reply=()=>cb(...a);else cb(...a);});h.items()[0].focus();for(let i=1;i<100;i++)h.key(40,{repeat:true});h.key(40);await until(()=>reply);
  h.pointer(h.el('settings-btn'));assert.equal(h.document.activeElement.id,'playlist-url-focus');reply();await h.settle();assert.equal(h.document.activeElement.id,'playlist-url-focus');assert.equal(h.context.__testAPI.remote.context(),'settings');
 });
-test('2A synchronization generation switch fences an unfinished prefetch and retains catalog/URL consistency',async t=>{
+test('2A refused synchronization preserves an unfinished prefetch and catalog/URL consistency',async t=>{
  const h=await app(t,134),query=h.repo.query;let reply;
  h.repo.query=(o,cb)=>query(o,(...a)=>{if(o.afterSequence>0)reply=()=>cb(...a);else cb(...a);});h.items()[0].focus();for(let i=1;i<=92;i++)h.key(40,{repeat:true});await until(()=>reply);
- h.respond(async()=>({ok:true,text:async()=>synthetic(150)}));h.start('https://streamx-test.invalid/next');await until(()=>h.state.catalog.count===150);const id=h.state.catalog.catalogId;reply();await h.settle();
- assert.equal(h.context.__testAPI.view().catalogId,id);assert(h.items().every(b=>b.streamxRecord.catalogId===id));assert.equal(h.state.activeUrl,'https://streamx-test.invalid/next');assert.equal(h.requests.length,1);bounds(h);
+ const id=h.state.catalog.catalogId,source=h.state.activeUrl;h.start('https://streamx-test.invalid/next');await until(()=>h.calls.completed.sync===1);reply();await h.settle();
+ assert.equal(h.context.__testAPI.view().catalogId,id);assert(h.items().every(b=>b.streamxRecord.catalogId===id));assert.equal(h.state.activeUrl,source);assert.equal(h.requests.length,0);bounds(h);
 });
 test('2A actual Remote: bounded sparse scan can be superseded without continuing the old search',async t=>{
  const h=await app(t,3101),query=h.repo.query;let reply,oldQueries=0;
@@ -183,11 +183,11 @@ for(const overlay of [false,true])test('2A latest opposite direction supersedes 
  h.repo[method]=(o,cb)=>read(o,(...a)=>{reply=()=>cb(...a);});for(let i=1;i<100;i++)h.key(40,{repeat:true});h.key(40);await until(()=>reply);
  h.key(38,{repeat:true});assert.equal(h.document.activeElement.streamxRecord.sequence,98);reply();await h.settle();assert.equal(h.document.activeElement.streamxRecord.sequence,98);assert.equal(h.context.__testAPI.view().rows[0].sequence,0);assert.equal(h.el('video').playCalls,overlay?1:0);bounds(h);
 });
-test('2A canceled page intent cannot suppress the replacement generation after synchronization',async t=>{
- const h=await app(t,134),query=h.repo.query,sync=h.repo.sync;let reply,opposite=false;
+test('2A canceled page intent remains canceled after refused synchronization',async t=>{
+ const h=await app(t,134),query=h.repo.query;let reply;
  h.repo.query=(o,cb)=>query(o,(...a)=>{if(!reply&&o.afterSequence===99)reply=()=>cb(...a);else cb(...a);});h.items()[0].focus();for(let i=1;i<100;i++)h.key(40,{repeat:true});h.key(40);await until(()=>reply);
- h.repo.sync=(o,cb)=>sync({...o,onProgress(p){o.onProgress(p);if(p.phase==='publishing'){h.key(38);opposite=true;}}},cb);h.respond(async()=>({ok:true,text:async()=>synthetic(150)}));h.start('https://streamx-test.invalid/replacement');await until(()=>h.state.catalog.count===150);const id=h.state.catalog.catalogId;reply();await h.settle();
- assert(opposite);assert.equal(h.context.__testAPI.view().catalogId,id);assert(h.items().every(b=>b.streamxRecord.catalogId===id));assert.equal(h.document.activeElement.streamxRecord.sequence,98);bounds(h);
+ const id=h.state.catalog.catalogId;h.key(38);h.start('https://streamx-test.invalid/replacement');await until(()=>h.calls.completed.sync===1);reply();await h.settle();
+ assert.equal(h.requests.length,0);assert.equal(h.context.__testAPI.view().catalogId,id);assert(h.items().every(b=>b.streamxRecord.catalogId===id));assert.equal(h.document.activeElement.streamxRecord.sequence,98);bounds(h);
 });
 test('2A late query after search replacement cannot overwrite new search',async t=>{
  const h=await app(t,300),query=h.repo.query;let reply;

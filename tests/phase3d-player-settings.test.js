@@ -83,28 +83,26 @@ test('3D: ordinary element blur commits, window-level blur keeps the edit, and o
  assert.deepEqual(editing(h),['xtream-pass'],'starting a second editor ends the first');assert.equal(h.el('xtream-user').value,'first-'+SENTINEL);
  press(h,65385);leakFree(h,'first-','win-');
 });
-test('3D: Sync uses the submitted value; a cancelled draft is never used and an active draft is not read',async t=>{
+test('3D: Sync refuses submitted and uncommitted replacements after initial manual import',async t=>{
  const h=await app(t,{saved:URL});openSettings(h);
  edit(h,'playlist-url',DRAFT);press(h,65385);h.advance(1300);h.el('load-playlist').click();await h.settle();
  assert.equal(h.requests[h.requests.length-1],URL,'cancelled draft never used');assert.equal(h.state.activeUrl,URL);
  commit(h,'playlist-url',NEXT);h.el('load-playlist').click();await h.settle();
  assert.equal(h.state.activeUrl,URL);
- assert.match(h.el('settings-status').textContent,/Ältere Sicherung/);
- h.advance(1300);h.el('load-playlist').click();await h.settle();
- assert.equal(h.requests[h.requests.length-1],NEXT,'submitted value used');assert.equal(h.state.activeUrl,NEXT);
+ assert.match(h.el('settings-status').textContent,/Katalog löschen/);assert(!h.requests.includes(NEXT));
  const n=h.requests.length;edit(h,'playlist-url',DRAFT);h.el('load-playlist').click();
- assert.equal(h.requests.length>n?h.requests[h.requests.length-1]:NEXT,NEXT,'an uncommitted draft is interrupted before Sync reads it');
+ assert.equal(h.requests.length,n,'an uncommitted draft is not downloaded');
  assert.equal(h.el('playlist-url').value,NEXT);assert(!h.document.activeElement.disabled,'focus never lands on a disabled proxy');
  assert(h.el('settings').contains(h.document.activeElement));await h.settle();
  assert(!h.requests.includes(DRAFT));leakFree(h,DRAFT,NEXT);
 });
-test('3D: failed and cancelled sync retain the active source',async t=>{
- const h=await app(t,{saved:URL});openSettings(h);h.el('load-playlist').click();await h.settle();assert.equal(h.state.activeUrl,URL);
+test('3D: failed and cancelled first sync retain the saved source without publication',async t=>{
+ const h=await app(t,{saved:URL});openSettings(h);
  h.respond(()=>Promise.resolve({ok:false,text:async()=>''}));commit(h,'playlist-url',NEXT);h.el('load-playlist').click();await h.settle();
- assert.equal(h.state.activeUrl,URL,'failed sync keeps active source');assert.equal((await call(h.repo,'getConfiguration',{})).activeUrl,URL);
+ assert.equal(h.state.catalog,null);assert.equal((await call(h.repo,'getConfiguration',{})).seedUrl,URL);
  let release;h.respond(()=>new Promise(r=>{release=r;}));h.advance(1300);h.el('load-playlist').click();await until(()=>release);
  assert(!h.el('settings-cancel').disabled);h.el('settings-cancel').click();release({ok:true,text:async()=>'#EXTM3U\n#EXTINF:-1,Late\nhttps://streamx-test.invalid/late'});await h.settle();
- assert.equal(h.state.activeUrl,URL,'cancelled sync keeps active source');assert.equal((await call(h.repo,'getConfiguration',{})).activeUrl,URL);
+ assert.equal(h.state.catalog,null);assert.equal((await call(h.repo,'getConfiguration',{})).seedUrl,URL);
  assert.equal(h.el('playlist-url-focus').textContent,MASK);leakFree(h,NEXT);
 });
 test('3D: late sync completion cannot overwrite, close or steal focus from a newer active edit',async t=>{

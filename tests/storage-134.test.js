@@ -612,40 +612,36 @@ async function lateHarness(t,kind){
  const db=model(),src=url+'-a';
  let armed=false;const held=holdTerminal(db,names=>armed&&(kind==='reset'?names.length===3:names.length===3));
  const h=harness({db,repoOptions:REPO_SLOW});t.after(()=>h.close());await h.settle();
- h.el('settings-btn').click();h.start(src);await h.settle();
- assert.equal(h.state.activeUrl,src);
+ if(kind!=='sync'){h.el('settings-btn').click();h.start(src);await h.settle();assert.equal(h.state.activeUrl,src);}
  return {db,h,held,arm(on){armed=on;}};
 }
-test('F1 late publication commit: app adopts the persisted catalog, mirror and source; no playback restart; mutations fenced until verified',async t=>{
+test('F1 late publication commit from empty: app adopts persisted catalog and source; mutations fenced until verified',async t=>{
  const {db,h,held,arm}=await lateHarness(t,'sync');
- h.el('close-settings').click();h.items()[0].click();await until(()=>h.native.busy||h.native.state==='PLAYING');if(h.native.busy)h.native.complete();
- const calls=h.native.calls.slice(),source=h.native.url,oldId=h.state.catalog.catalogId;
+ const calls=h.native.calls.slice();assert.equal(h.state.catalog,null);
  const sync=h.repo.sync;h.repo.sync=function(input,cb){const progress=input.onProgress;input.onProgress=p=>{if(p.phase==='publishing')arm(true);if(progress)progress(p);};return sync.call(this,input,cb);};
- h.repo.close();h.el('settings-btn').click();h.start(url+'-b');
+ h.repo.close();h.start(url+'-b');
  await until(()=>held.complete&&/unbestätigt/.test(h.el('settings-status').textContent));arm(false);h.repo.sync=sync;
  await until(()=>!h.context.__testAPI.busy());
  const text=h.el('settings-status').textContent;
  assert.match(text,/gespeicherte Zustand wird geprüft/);assert(!text.includes('bisherige Katalog bleibt verfügbar'));
- // Uncertain: app still shows the old catalog but refuses further mutations.
- assert.equal(h.state.catalog.catalogId,oldId);assert.equal(h.store.get('streamx_playlist_url'),url+'-a');
+ assert.equal(h.state.catalog,null);assert.equal(h.store.get('streamx_playlist_url'),undefined);
  const syncs=h.calls.methods.sync;h.start(url+'-c');assert.equal(h.calls.methods.sync,syncs);assert.match(h.el('settings-status').textContent,/noch unbestätigt/);
  held.deliver();
  await until(()=>/nachträglich bestätigt/.test(h.el('settings-status').textContent));await h.settle();
  const persisted=(await call(h.repo,'getActive')).catalog;
- assert.notEqual(persisted.catalogId,oldId);assert.equal(h.state.catalog.catalogId,persisted.catalogId);
+ assert.equal(h.state.catalog.catalogId,persisted.catalogId);
  assert.equal(h.state.activeUrl,url+'-b');assert.equal(h.store.get('streamx_playlist_url'),url+'-b');
  assert.equal((await call(h.repo,'getConfiguration',{})).activeUrl,url+'-b');
  assert.equal(h.state.local,true);assert(h.items().length>0);
- assert(source);assert.deepEqual(h.native.calls,calls);assert.equal(h.native.url,source);
+ assert.deepEqual(h.native.calls,calls);assert.equal(h.native.url,'');
  assert(h.document.documentElement.contains(h.document.activeElement));
  const d=h.repo.getStorageDiagnostics();assert.equal(d.recoveryRequired,false);assert.equal(d.uncertainTransactions,0);assert.equal(d.lateCommits,1);
  h.start(url+'-c');await h.settle();
  assert.equal(h.state.activeUrl,url+'-b');
- assert.match(h.el('settings-status').textContent,/Ältere Sicherung/);
- h.start(url+'-c');await h.settle();assert.equal(h.state.activeUrl,url+'-c');assert(generations(db)<=2);
+ assert.match(h.el('settings-status').textContent,/Katalog löschen/);assert(generations(db)<=1);
 });
-test('F1 late publication abort: old catalog and source confirmed, fence lifted only after reconciliation',async t=>{
- const {h,held,arm}=await lateHarness(t,'sync');const oldId=h.state.catalog.catalogId;
+test('F1 late publication abort from empty: fence lifted only after reconciliation',async t=>{
+ const {h,held,arm}=await lateHarness(t,'sync');assert.equal(h.state.catalog,null);
  const sync=h.repo.sync;h.repo.sync=function(input,cb){const progress=input.onProgress;input.onProgress=p=>{if(p.phase==='publishing'){arm(true);}if(progress)progress(p);};return sync.call(this,input,cb);};
  // The model aborts the held publish transaction via a failing request.
  h.db.onRequest=i=>i.method==='put'&&i.store==='appState'&&i.key==='active'?'UnknownError':null;
@@ -655,8 +651,8 @@ test('F1 late publication abort: old catalog and source confirmed, fence lifted 
  assert(held.abort);assert.match(h.el('settings-status').textContent,/unbestätigt/);assert.equal(h.repo.getStorageDiagnostics().recoveryRequired,true);
  held.deliver();await until(()=>/nicht übernommen/.test(h.el('settings-status').textContent));
  await h.settle();
- assert.equal(h.state.catalog.catalogId,oldId);assert.equal(h.store.get('streamx_playlist_url'),url+'-a');
- assert.equal((await call(h.repo,'getActive')).catalog.catalogId,oldId);assert.equal(h.repo.getStorageDiagnostics().recoveryRequired,false);
+ assert.equal(h.state.catalog,null);assert.equal(h.store.get('streamx_playlist_url'),undefined);
+ assert.equal(await call(h.repo,'getActive'),null);assert.equal(h.repo.getStorageDiagnostics().recoveryRequired,false);
 });
 async function lateReset(t,commit){
  const {db,h,held,arm}=await lateHarness(t,'reset');

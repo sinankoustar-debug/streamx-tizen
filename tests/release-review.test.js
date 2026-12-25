@@ -8,16 +8,14 @@ const list=(n=350)=>Array.from({length:n},(_,i)=>'#EXTINF:-1 tvg-id="synthetic-'
 const call=(r,m,...a)=>new Promise((resolve,reject)=>r[m](...a,(e,v)=>e?reject(e):resolve(v)));
 async function seed(text=list()) {const db=model(),store=new Map(),r=Repository.create({indexedDB:db,keyRange:db.keyRange,mirror:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)}});await call(r,'sync',{sourceUrl:url('source'),text});r.close();return {db,store};}
 async function app(t,options={}){const h=harness({...await seed(),...options});t.after(()=>h.close());await h.settle();return h;}
-function prepareInterleave(h,action){const original=h.repo.sync;h.repo.sync=(input,cb)=>original({...input,prepare(view,done){input.prepare(view,(e,p)=>{action();done(e,p);});}},cb);h.respond(async()=>({ok:true,text:async()=>list()}));}
-
-test('review: a newly playing channel during prepare cannot be replaced by an old selection',async t=>{
- const h=await app(t);h.items()[0].click();const chosen=h.items()[1].streamxKey;
- prepareInterleave(h,()=>h.items()[1].click());h.start(url('new'));await h.settle();
- assert.equal(h.state.selected.stableId,chosen);assert.equal(h.el('video').src,h.state.selected.url);assert.equal(h.el('video').playCalls,2);
+test('review: refused replacement cannot change the playing channel',async t=>{
+ const h=await app(t);h.items()[0].click();const chosen=h.state.selected.stableId;
+ h.start(url('new'));await h.settle();
+ assert.equal(h.state.selected.stableId,chosen);assert.equal(h.el('video').src,h.state.selected.url);assert.equal(h.el('video').playCalls,1);assert.equal(h.requests.length,0);
 });
-test('review: a focus move during prepare must reconcile the current logical row',async t=>{
- const h=await app(t);h.items()[12].focus();const wanted=h.items()[4].streamxKey;
- prepareInterleave(h,()=>h.items()[4].focus());h.start(url('new'));await h.settle();assert.equal(h.document.activeElement.streamxKey,wanted);
+test('review: refused replacement preserves the focused logical row',async t=>{
+ const h=await app(t);h.items()[12].focus();const wanted=h.items()[12].streamxKey;
+ h.start(url('new'));await h.settle();assert.equal(h.document.activeElement.streamxKey,wanted);assert.equal(h.requests.length,0);
 });
 test('review: repeated next clicks while a page is pending cannot duplicate back history',async t=>{
  const h=await app(t),first=h.items()[0].streamxKey;
@@ -77,7 +75,7 @@ test('review: more than one group-validation chunk remains fully reachable throu
  assert.equal(groups.length,300);assert.equal(new Set(groups.map(g=>g.id)).size,300);r.close();
 });
 test('review: cancelled publication after the native commit still reports the committed catalog/URL pair',async t=>{
- const h=await app(t);let requested=false;
+ const h=harness();t.after(()=>h.close());await h.settle();let requested=false;
  h.db.afterCommit=tx=>{if([...(tx.changes.get('appState')||new Map()).values()].some(v=>v&&v.key==='active')){requested=true;h.context.__testAPI.cancel();}};
  h.respond(async()=>({ok:true,text:async()=>list(5)}));h.start(url('committed'));await h.settle();assert(requested);assert.equal(h.state.catalog.count,5);assert.equal(h.state.activeUrl,url('committed'));assert(h.el('sync-status').textContent.includes('Synchronisiert'));
 });

@@ -2,12 +2,12 @@
 
 A lightweight, dependency-free Samsung Smart TV web app for M3U/M3U Plus playlists and Xtream Codes-compatible APIs.
 
-**Repository-only single-catalog import (not enabled in the UI):**
+**Manual single-catalog import:**
 `sync({singleCatalog: true, ...}, callback)` requires no active pointer and
 empty catalog stores under the sync lease before staging or download. Otherwise
 it returns `REPO_CATALOG_NOT_EMPTY`, including for partial candidates; it does
 not clean them or retry automatically. Use the existing separately confirmed
-reset first, then explicitly import. These are separate operations: another
+reset first, then explicitly import; startup never imports automatically. These are separate operations: another
 controller can act between them, and an uncertain reset must be reconciled.
 Reset can itself fail under quota pressure, including on state writes or clear;
 there is no guarantee of physical storage reclamation. No automatic quota reset
@@ -16,6 +16,9 @@ an already claimed bootstrap marker; a changed source or unclaimed marker still
 requires a write. Lease checking, both clears, pointer deletion and empty
 verification remain in one transaction. Model fault injection does not establish
 native quota behaviour, successful reset on a full TV, or physical reclamation.
+UI tests no longer expect a successful replacement while an old catalog plays:
+that operation is refused without download; a confirmed reset stops playback
+before a separate manual import.
 
 **StreamX 1.4.0 — owner-approved consolidated TV acceptance candidate.**
 Phase 2 and Phase 3 development and host validation are complete at `fb872147`.

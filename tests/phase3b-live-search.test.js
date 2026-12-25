@@ -196,7 +196,7 @@ test('3B: Movies, Series and playback controls remain reachable in the three-col
  const html=fs.readFileSync('index.html','utf8');for(const id of ['category-list','items','page-prev','page-next','search','search-clear','player-panel','video','live-info','list-state','row-metric','search-context'])assert(html.includes('id="'+id+'"'),id);
  assert(html.includes('id="search-scope-live"')&&html.includes('id="search-scope-movies"')&&html.includes('id="search-scope-series"'));
 });
-test('3B: a new catalog republishes same-ID display metadata; information logos clone only loaded row images',async t=>{
+test('3B: refused replacement retains metadata; information logos clone only loaded row images',async t=>{
  const source=synthetic(2).replace('tvg-id="fiction-live-0"','tvg-id="fiction-live-0" tvg-logo="https://streamx-test.invalid/logo.png"');
  const h=await app(t,source,{manualImages:true});const old=h.items()[0].streamxRecord;
  h.items()[0].focus();await until(()=>h.images[0]&&h.images[0].onload);
@@ -204,13 +204,7 @@ test('3B: a new catalog republishes same-ID display metadata; information logos 
  assert.notEqual(h.el('info-logo').children[0],h.items()[0].logoPart.children[0]);
  assert.equal(h.el('info-logo').children[0].src,h.items()[0].logoPart.children[0].src);
  const downloads=h.images.length;await arrow(h,40);await arrow(h,38);assert.equal(h.images.length,downloads);
- // Canonical IDs currently include name/group. Simulate corrected display metadata at the view boundary, not in storage.
- const load=h.context.StreamXCatalogBrowser.load;
- h.context.StreamXCatalogBrowser.load=(input,request,cb)=>load(input,request,(error,snapshot)=>{
-  if(snapshot&&snapshot.catalogId!==old.catalogId)snapshot.rows=snapshot.rows.map(r=>r.stableId===old.stableId?{...r,name:'Refreshed label',group:'Refreshed group'}:r);
-  cb(error,snapshot);
- });
- h.respond(async()=>({ok:true,text:async()=>source}));h.start('https://streamx-test.invalid/replacement');await h.settle();
- assert.notEqual(h.state.catalog.catalogId,old.catalogId);assert.equal(h.document.activeElement.streamxKey,old.stableId);
- assert.equal(text(h.el('info-name')),'Refreshed label');assert.equal(text(h.el('info-group')),'Refreshed group');assert.equal(opens(h),0);
+ const name=text(h.el('info-name')),group=text(h.el('info-group'));h.start('https://streamx-test.invalid/replacement');await h.settle();
+ assert.equal(h.state.catalog.catalogId,old.catalogId);assert.equal(h.document.activeElement.streamxKey,old.stableId);
+ assert.equal(text(h.el('info-name')),name);assert.equal(text(h.el('info-group')),group);assert.equal(h.requests.length,0);assert.equal(opens(h),0);
 });

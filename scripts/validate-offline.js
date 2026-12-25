@@ -12,7 +12,8 @@ const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(v=>v[1]);assert.equal(ids.le
 for(const id of ['video','items','category-list','search','settings','load-playlist','sync-status','last-sync','sync-cancel','settings-cancel','page-prev','page-next','groups-prev','groups-next'])assert(ids.includes(id),id);
 assert(html.includes('Synchronisieren'));assert(!html.includes('beim nächsten Start automatisch geladen'));
 assert(!/loadPlaylist\(true\)|parsePlaylistCatalog|StreamXCatalog\.createBuilder|localStorage\.setItem\('streamx_playlist_url'/.test(app));
-for(const token of ['repository.init','repository.getActive','repository.getConfiguration','repository.getLiveGroup','repository.claimBootstrap','if(claimed)loadPlaylist()','repository.sync','StreamXCatalogBrowser.load'])assert(app.includes(token),token);
+for(const token of ['repository.init','repository.getActive','repository.getConfiguration','repository.getLiveGroup','repository.sync','singleCatalog:true','StreamXCatalogBrowser.load'])assert(app.includes(token),token);
+assert(!/repository\.claimBootstrap|if\s*\(claimed\)\s*loadPlaylist\(\)/.test(app));
 assert(!/\bconsole\s*\.|err\.message|error\.message|ReadableStream|AbortController|new Worker/.test(app));
 for(const name of scripts.filter(name=>name.startsWith('js/'))){
  const source=read(name);assert(!/\b(fetch|XMLHttpRequest|WebSocket)\s*\(|\b(console|document)\s*\.|deleteDatabase|removeItem\(/.test(source),name);

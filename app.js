@@ -284,6 +284,7 @@ function failure(error,view){
  var message=code==='REPO_STORAGE_UNCERTAIN'||error&&error.outcome==='uncertain'?'Ergebnis eines Speichervorgangs ist unbestätigt; Änderungen bleiben bis zur Klärung gesperrt.':
   code==='REPO_CANCELLED'?'Synchronisierung abgebrochen.':code==='REPO_QUOTA'?'Der Speicher hat einen Schreibvorgang abgelehnt (Quote). Freier Speicher ist nicht messbar.':
   code==='REPO_CLEANUP_CHANGED'?'Bereinigung gestoppt. Katalogdaten fehlen oder haben sich geändert.':
+  code==='REPO_CATALOG_NOT_EMPTY'?'Katalog nicht leer. Bitte zuerst „Katalog löschen“ bestätigen und danach erneut synchronisieren.':
   code==='REPO_PLAYER_STOP_FAILED'?'Wiedergabe konnte nicht sicher beendet werden. Der Katalog bleibt erhalten.':
   code==='REPO_SYNC_BUSY'?'Ein anderer Speichervorgang läuft. Bitte erneut versuchen.':
   code==='REPO_IDB_UNAVAILABLE'||code==='REPO_OPEN_FAILED'||code==='REPO_OPEN_BLOCKED'||code==='REPO_OPEN_TIMEOUT'||code==='REPO_OPEN_PENDING'?'Lokaler Speicher ist derzeit nicht verfügbar.':
@@ -874,7 +875,7 @@ function startPlaylist(){
  if(approvalTimer!==null){clearTimeout(approvalTimer);approvalTimer=null;}
  cancelStorageInfo();syncRun=owner;syncControls(true);status('Synchronisierung wird vorbereitet…');
  var approval=owner.approval;
- owner.job=repository.sync({sourceUrl:url,approval:approval,load:function(done){
+ owner.job=repository.sync({sourceUrl:url,approval:approval,singleCatalog:true,load:function(done){
   var downloadMeasure=metrics.begin('playlist.request');metrics.end(downloadMeasure,'ok',{requests:1});
   fetch(url).then(function(r){if(owner!==syncRun||owner.cancelled)return;if(!r.ok)throw new Error('DOWNLOAD_FAILED');return r.text();}).then(function(text){if(owner===syncRun&&!owner.cancelled)done(null,text);}).catch(function(){if(owner===syncRun&&!owner.cancelled)done({code:'REPO_DOWNLOAD_FAILED'});});
  },onProgress:function(p){if(owner===syncRun)progress(p);},prepare:function(preview,ready){
@@ -900,7 +901,7 @@ function startPlaylist(){
    status('Ältere Sicherung entfernen und synchronisieren? Aktueller Katalog bleibt. Innerhalb 60 s erneut OK drücken. Fokuswechsel bricht ab.');
    return;
   }
-  if(e){if(e.outcome==='uncertain')recoveryKind='sync';if(integrityProblem(e))invalidateActiveCatalog(e);else failure(e);maintenance();return;}
+  if(e){if(e.outcome==='uncertain')recoveryKind='sync';if(integrityProblem(e))invalidateActiveCatalog(e);else failure(e);if(e.code!=='REPO_CATALOG_NOT_EMPTY')maintenance();return;}
   adoptCatalog(result.catalog,url,result.prepared,'Synchronisiert: '+result.catalog.count+' Einträge.'+(result.warning?' Katalog gespeichert; Einstellungsspiegel oder Speicherpflege bitte später prüfen.':''));
   maintenance();
  });
@@ -1014,11 +1015,7 @@ function initialize(){
       repository.getLiveGroup(function(groupError,id){if(initialRevision===navRevision){liveGroup=!groupError?id:null;state.view='live';state.groupId=liveGroup;}ready();});
      });return;
     }
-    if(!info.fresh||!config.seedUrl){startupBusy=false;syncControls(false);listState('Kein lokaler Katalog.','empty');status(config.source==='reset'?'Lokaler Katalog erfolgreich gelöscht. Deine Playlist-Adresse und Einstellungen wurden beibehalten. Du kannst jetzt manuell synchronisieren.':'Kein lokaler Katalog. Bitte über PLAYLIST synchronisieren.');openSettings();return;}
-    repository.claimBootstrap(function(claimError,claimed){
-     startupBusy=false;syncControls(false);if(claimError){failure(claimError);openSettings();return;}
-     if(claimed)loadPlaylist();else{listState('Kein lokaler Katalog.','empty');status(afterExplicitReset?'Lokaler Katalog erfolgreich gelöscht. Deine Playlist-Adresse und Einstellungen wurden beibehalten. Du kannst jetzt manuell synchronisieren.':'Kein lokaler Katalog. Bitte ausdrücklich synchronisieren.');openSettings();}
-    });
+    startupBusy=false;syncControls(false);listState('Kein lokaler Katalog.','empty');status(config.source==='reset'?'Lokaler Katalog erfolgreich gelöscht. Deine Playlist-Adresse und Einstellungen wurden beibehalten. Du kannst jetzt manuell synchronisieren.':'Kein lokaler Katalog. Bitte über PLAYLIST ausdrücklich synchronisieren.');openSettings();
    });
   });
  });

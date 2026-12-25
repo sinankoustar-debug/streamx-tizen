@@ -64,13 +64,13 @@ test('3C: movie OK opens text-only detail, arrows never play, Back restores tile
  assert.equal(api(h).remote.context(),'resume-dialog');assert.equal(opens(h),0);h.el('vod-restart').focus();h.advance(1300);press(h);await h.settle();assert.equal(opens(h),1);
  press(h,10009);assert.equal(api(h).remote.context(),'movie-detail');press(h,10009);assert.equal(h.document.activeElement.streamxKey,key);assert.equal(opens(h),1);
 });
-test('3C: detail lookup and generation replacement cannot start stale playback or steal Settings focus',async t=>{
+test('3C: detail lookup and refused replacement cannot start stale playback or steal Settings focus',async t=>{
  const h=await app(t,movies(2));api(h).setView('movies');await h.settle();h.items()[0].focus();press(h);
  const get=h.repo.getById;let reply;h.repo.getById=(o,cb)=>{reply=()=>get(o,cb);};h.el('detail-play').focus();h.advance(1300);press(h);await until(()=>reply);
  api(h).setView('live');h.advance(1300);h.el('settings-btn').click();reply();await h.settle();assert.equal(opens(h),0);assert.equal(h.document.activeElement.id,'playlist-url-focus');assert(h.el('movie-detail').classList.contains('hidden'));
  h.repo.getById=get;h.el('close-settings').click();api(h).setView('movies');await h.settle();h.items()[0].focus();h.advance(1300);press(h);const old=h.state.catalog.catalogId;
  h.respond(async()=>({ok:true,text:async()=>movies(1).replace('Fictional Movie 0','Replacement Movie')}));h.start('https://streamx-test.invalid/replacement');await h.settle();
- assert.notEqual(h.state.catalog.catalogId,old);assert(h.el('movie-detail').classList.contains('hidden'));assert.equal(opens(h),0);assert(h.items().every(b=>b.streamxRecord.catalogId===h.state.catalog.catalogId));
+ assert.equal(h.state.catalog.catalogId,old);assert.equal(h.requests.length,0);assert.equal(opens(h),0);assert(h.items().every(b=>b.streamxRecord.catalogId===h.state.catalog.catalogId));
 });
 test('3C: failed reverse poster page retains coherent focus and exposes the correct retry pager',async t=>{
  const h=await app(t,movies(101));api(h).setView('movies');await h.settle();api(h).lists.items.focus(95);await arrow(h,40);assert.equal(h.document.activeElement.streamxRecord.sequence,100);
