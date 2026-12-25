@@ -160,6 +160,19 @@ test('F17 ArrowLeft from a paged group list returns focus to the active area',as
  h.key(37);assert.equal(h.document.activeElement.streamxKind,'group');h.key(37);
  assert.equal(h.document.activeElement,tab);assert.equal(h.el('video').playCalls,plays);
 });
+test('F17 two separate Left presses after paging with live playback preserve the stream',async t=>{
+ const h=await app(t,120,60),tab=h.document.querySelectorAll('.nav-btn').find(b=>b.getAttribute('data-view')==='live');
+ h.items()[0].focus();h.key(13);h.up(13);h.key(10009);h.up(10009);await h.settle();
+ assert.equal(h.native.state,'PLAYING');h.groups()[0].focus();for(let i=0;i<20;i++)await arrow(h,40);
+ h.nativeClick(h.el('groups-next'));await h.settle();
+ h.groups()[0].focus();h.nativeClick(h.groups()[0]);await h.settle();
+ h.items()[0].focus();h.advance(1300);h.key(13);h.up(13);h.key(10009);h.up(10009);await h.settle();
+ assert.equal(h.native.state,'PLAYING');h.items()[0].focus();const selected=h.state.selected.stableId,calls=h.native.calls.slice(),group=h.state.groupId;
+ h.key(37);h.up(37);assert.equal(h.document.activeElement.streamxKind,'group');
+ assert.equal(h.state.groupId,group);h.key(37);h.up(37);
+ assert.equal(h.document.activeElement,tab);assert.equal(h.state.groupId,group);
+ assert.equal(h.state.selected.stableId,selected);assert.equal(h.native.state,'PLAYING');assert.deepEqual(h.native.calls,calls);
+});
 test('2A Session sparse terminal boundary retains the last matching entry and does not wrap',async t=>{
  const h=harness();t.after(()=>h.close());await h.settle();h.el('settings').classList.add('hidden');h.state.local=false;h.state.view='live';h.state.entries=Array.from({length:3101},(_,i)=>({name:i===0?'Fictional Match':'Synthetic Other '+i,group:'Synthetic',type:'live',url:'https://streamx-test.invalid/'+i}));h.context.__testAPI.render();
  h.search('Fictional Match');h.items()[0].focus();h.key(40);await h.settle();assert.equal(h.document.activeElement.streamxRecord.sequence,0);assert(h.el('page-next').disabled);assert.equal(h.el('video').playCalls,0);

@@ -50,6 +50,12 @@ test('quoted attribute commas no longer corrupt name, logo, group and classifica
 for (const [group, type] of [['TV SHOW', 'series'], ['Serie Film', 'series'], ['Staffel 1', 'series'], ['Kino', 'movies'], ['Film', 'movies'], ['Movie', 'movies'], ['VOD', 'movies'], ['News', 'live']]) {
   test('classification: ' + group, () => assert.equal(parser.classify(group), type));
 }
+test('F18 classification uses group metadata rather than episode-shaped titles or URL paths', () => {
+  const entries = parser.parse(m3u('group-title="News",Fictional S01E01', 'https://streamx-test.invalid/series/1') +
+    m3u('group-title="Series",Fictional S01E01', 'https://streamx-test.invalid/series/2') +
+    m3u('group-title="Movies",Fictional Film', 'https://streamx-test.invalid/movie/3'));
+  assert.deepEqual(entries.map(entry => entry.type), ['live', 'series', 'movies']);
+});
 test('unclosed quote is rejected with counters, no raw data', () => {
   const r = parser.createReader(m3u('group-title="unfinished,Ignored'));
   const b = r.readBatch();
