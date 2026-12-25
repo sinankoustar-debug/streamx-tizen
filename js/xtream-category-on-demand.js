@@ -176,8 +176,9 @@ function create(options) {
  function settle(op, status, items, extra) {
   if (operation !== op || op.token !== serial) return;
   operation = null;
-  var response = result(status, op.context, items, extra);
-  op.listeners.forEach(function (callback) { notify(callback, response); });
+  op.listeners.forEach(function (callback) {
+   notify(callback, result(status, op.context, items, extra));
+  });
  }
  function request(kind, scope, categoryId, callback, force) {
   var spec = SCOPES[scope], key, context, cached;

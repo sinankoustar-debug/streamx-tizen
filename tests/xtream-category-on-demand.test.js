@@ -262,6 +262,39 @@ test('cache refuses an oversized replacement without evicting or corrupting prio
 }
 );
 
+test('invalid active keys cannot unprotect the selected entry for eviction',()=>{
+ const cache=Cache.create({maxEntries:1,maxLogicalBytes:1024});
+ assert.equal(cache.put('selected',{status:'partial',items:[{name:'selected'}]}).stored,true);
+ assert.equal(cache.setActive('selected'),true);
+ assert.equal(cache.setActive(''),false);
+ assert.equal(cache.put('other',{status:'partial',items:[{name:'other'}]}).stored,false);
+ assert(cache.get('selected'));
+}
+);
+
+test('same-category callers share one Fetch but receive isolated partial snapshots',async()=>{
+ const data=fixture();
+ const h=createAdapter(data,{provider:{hold:({kind})=>kind==='titles'}});
+ const results=[[],[]];
+ h.adapter.loadCategory('series','1',value=>{
+  if(value.status!=='loading'){results[0].push(value);if(value.items.length)value.items[0].name='caller mutation';}
+ });
+ h.adapter.loadCategory('series','1',value=>{
+  if(value.status!=='loading')results[1].push(value);
+ });
+ await Promise.resolve();await Promise.resolve();await Promise.resolve();
+ assert.equal(h.service.calls.length,1);
+ assert.equal(h.service.pending.length,1);
+ h.service.release();
+ await Promise.resolve();await Promise.resolve();await Promise.resolve();
+ assert.equal(results[0].length,1);assert.equal(results[1].length,1);
+ assert.equal(results[0][0].complete,false);assert.equal(results[1][0].complete,false);
+ assert.equal(results[0][0].items[0].name,'caller mutation');
+ assert.notEqual(results[1][0].items[0].name,'caller mutation');
+ assert.equal(h.cache.stats().entries,1);
+}
+);
+
 test('source/generation fencing and logout retain slots until body termination without retry',async()=>{
  const data=fixture();
  const h=createAdapter(data,{provider:{hold:({kind,call})=>kind==='titles'&&call===1}});

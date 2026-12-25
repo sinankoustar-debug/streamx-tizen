@@ -48,8 +48,15 @@ function create(options) {
   return copiedEntry(entry);
  }
  function setActive(key) {
-  activeKey = keyName(key);
-  return valid && (key === null || !!activeKey);
+  if (!valid) return false;
+  if (key === null) {
+   activeKey = null;
+   return true;
+  }
+  var name = keyName(key);
+  if (!name) return false;
+  activeKey = name;
+  return true;
  }
  function put(key, value) {
   var name = keyName(key), serialized, copied, old, targetBytes, targetCount, victims, names;

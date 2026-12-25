@@ -1573,6 +1573,8 @@ XHR-Fallback und keine HTTP-Fallback-/Downgrade-Logik. Builder-URLs werden vor
 dem Fetch auf HTTPS und exakt dieselbe Origin geprüft; Auth bleibt außerhalb
 des Cache und wird nicht geloggt.
 
+Die Zahlen unten sind zulässige Konfigurationsbereiche, keine empfohlenen
+TV-Budgets; die Werte sind vom aufrufenden Prototyp explizit zu setzen.
 Cache-Schlüssel binden opake Quellkennung, Scope, Kategorie bzw.
 Kategorienlistenmarker und Generation. Konfiguration verlangt explizite
 Grenzen: 1–500 Cacheeinträge, 1–16.777.216 logische Bytes,
