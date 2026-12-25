@@ -530,6 +530,27 @@ button:focus,input:focus {
 .hidden {
   display:none!important
 }
+.xtream-live-test-view {
+  position:fixed;top:24px;right:24px;bottom:24px;left:24px;z-index:40;
+  display:flex;flex-direction:column;padding:24px;background:#0b1018;
+  border:2px solid #54e0bd;border-radius:12px
+}
+.xtream-live-test-view.hidden { display:none!important }
+.xtream-live-test-view > * { margin-bottom:12px }
+.xtream-live-test-view header,.xtream-live-test-view footer {
+  display:flex;align-items:center;flex-shrink:0
+}
+.xtream-live-test-view header > button,.xtream-live-test-view footer > button { margin-left:12px }
+.xtream-live-test-view h2 { margin:0 auto 0 0 }
+#xtream-live-test-login { display:flex;flex-direction:column;align-items:flex-start;max-width:760px }
+#xtream-live-test-login > * { margin-bottom:8px }
+#xtream-live-test-content { display:flex;flex:1;flex-direction:column;min-height:0 }
+#xtream-live-test-content nav { display:flex;flex-shrink:0 }
+#xtream-live-test-login input { width:100%;max-width:680px }
+#xtream-live-test-groups { display:flex;overflow:auto;flex-shrink:0 }
+#xtream-live-test-groups > button { margin-right:8px }
+#xtream-live-test-items { flex:1;min-height:0 }
+#xtream-live-test-status { margin:0;min-height:1.4em }
 .vod-controls { position:fixed;left:64px;right:64px;bottom:32px;z-index:14;background:#151e2b;border:1px solid #35445a;border-radius:12px;padding:24px 32px }
 .vod-controls h2 { font-size:36px;margin:0 0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
 .vod-controls p { margin:8px 0;font-size:26px }
@@ -942,4 +963,9 @@ button:focus,input:focus,#metrics-panel:focus {
 .settings-screen .settings-field .field-proxy,.settings-screen .settings-row>.field-proxy { min-height:42px }
 .settings-main #settings-status { margin:6px 0 10px;padding:6px 0 10px }
 .settings-screen #metrics-panel { max-height:34vh }
+}
+
+/* The active area keeps its underline. The remote focus has a distinct frame. */
+.main-nav .nav-btn:focus, #return-playback:focus {
+  outline-color:#fff;
 }

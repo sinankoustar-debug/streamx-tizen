@@ -3,7 +3,9 @@
 // (docs/STREAMX-1.3.4-ROOT-CAUSE-ANALYSIS.md) inverted to the fixed behavior.
 // Synthetic model evidence only: not native Tizen IndexedDB or crash simulation.
 const test=require('node:test'),assert=require('node:assert/strict');
+const {createHash}=require('node:crypto');
 const Repo=require('../js/catalog-repository.js'),Store=require('../js/idb-store.js');
+const Metrics=require('../js/performance-metrics.js');
 const {model}=require('./helpers/idb-model.js'),{harness,until}=require('./helpers/app-model.js');
 const make=require('../scripts/generate-synthetic-playlist.js').makePlaylist;
 const NAME=Repo.DATABASE_NAME,url='https://streamx-test.invalid/storage-134';
@@ -13,6 +15,7 @@ const resetCall=r=>new Promise((resolve,reject)=>r.resetCatalog(e=>e?reject(e):r
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const generations=db=>new Set(db.inspect(NAME,'catalogEntries').map(e=>e.catalogId)).size;
 const lease=db=>db.inspect(NAME,'appState').find(v=>v.key==='syncLease')||null;
+const entryFingerprint=(rows,id)=>{const hash=createHash('sha256');for(const row of rows)if(row.catalogId===id)hash.update(JSON.stringify(row)+'\n');return hash.digest('hex');};
 async function seed(t,n=2000,extra={},db=model()){
  const r=Repo.create({indexedDB:db,keyRange:db.keyRange,...extra});
  t.after(()=>r.close());await call(r,'sync',{sourceUrl:url,text:make(n)});
@@ -20,7 +23,7 @@ async function seed(t,n=2000,extra={},db=model()){
 }
 // Hold the native terminal event (complete or abort) of the next readwrite
 // transaction for which arm() returns true. Delivery happens only via release().
-function holdTerminal(db,arm){
+function holdTerminal(db,arm,modeToHold='readwrite'){
  const nativeOpen=db.open,held={tx:null,complete:false,abort:false,deliver(){}};
  db.open=function(...args){
   const req=nativeOpen(...args);let success;
@@ -28,7 +31,7 @@ function holdTerminal(db,arm){
    const native=req.result.transaction;
    req.result.transaction=function(names,mode){
     const tx=native(names,mode);
-    if(!held.tx&&mode==='readwrite'&&arm(names)){
+    if(!held.tx&&mode===modeToHold&&arm(names)){
      held.tx=tx;let complete,abort,open=false;
      Object.defineProperty(tx,'oncomplete',{set(fn){complete=fn;},get(){return open?complete:()=>{held.complete=true;};}});
      Object.defineProperty(tx,'onabort',{set(fn){abort=fn;},get(){return open?abort:()=>{held.abort=true;};}});
@@ -64,6 +67,124 @@ test('R2 quota renewing the lease during active validation reports validate-acti
  await assert.rejects(call(r,'sync',{sourceUrl:url+'-new',text:make(1)}),{code:'REPO_QUOTA',subphase:'validate-active'});
  assert.equal(r.getStorageDiagnostics().failurePhase,'preflight');assert.equal(r.getStorageDiagnostics().failure.subphase,'validate-active');
  db.onRequest=null;assert.equal((await call(r,'getActive')).catalog.catalogId,old);
+});
+
+async function f12QuotaSequence(t,activeCount,stagedCount,playlist=make){
+ const db=model({bulk:true}),r=Repo.create({indexedDB:db,keyRange:db.keyRange});
+ t.after(()=>r.close());
+ await call(r,'sync',{sourceUrl:url,text:playlist(activeCount)});
+ const activeBefore=db.inspect(NAME,'appState').find(v=>v.key==='active');
+ const metaBefore=db.inspect(NAME,'catalogMeta').filter(v=>v.catalogId===activeBefore.catalogId);
+ const entriesBefore=entryFingerprint(db.inspect(NAME,'catalogEntries'),activeBefore.catalogId);
+ let validating=false,failedLeaseWrites=0,prepared=false;
+ db.onRequest=i=>{
+  if(validating&&i.store==='appState'&&i.method==='put'&&i.key==='syncLease'&&failedLeaseWrites<2){
+   failedLeaseWrites++;return 'QuotaExceededError';
+  }
+  return null;
+ };
+ await assert.rejects(call(r,'sync',{sourceUrl:url+'-new',text:playlist(stagedCount),
+  onProgress(p){if(p.phase==='validating')validating=true;},
+  prepare(_preview,done){prepared=true;done(null,{});}
+ }),{code:'REPO_QUOTA',nativeName:'QuotaExceededError',subphase:'validate-staged',store:'appState'});
+ assert.equal(failedLeaseWrites,2);assert.equal(prepared,false);
+ const first=r.getStorageDiagnostics();
+ assert.equal(first.failurePhase,'validating');assert.equal(first.failure.subphase,'validate-staged');
+ assert.equal(first.cleanupFailure.subphase,'failed-stage-cleanup');assert.equal(first.cleanupFailure.nativeName,'QuotaExceededError');
+ assert.equal(first.cleanupFailure.store,'appState');assert.equal(first.cleanupIncomplete,true);
+ assert.equal(first.leaseReleased,true);assert.equal(first.removedRecords,0);assert.equal(first.nextWriteBatch,250);
+ const entries=db.inspect(NAME,'catalogEntries');
+ assert.equal(entries.filter(v=>v.catalogId===activeBefore.catalogId).length,activeCount);
+ assert.equal(entryFingerprint(entries,activeBefore.catalogId),entriesBefore);
+ const candidate=entries.find(v=>v.catalogId!==activeBefore.catalogId).catalogId;
+ assert.equal(entries.filter(v=>v.catalogId===candidate).length,stagedCount);
+ assert.equal(db.inspect(NAME,'catalogMeta').find(v=>v.kind==='catalog'&&v.catalogId===candidate).status,'validating');
+ assert.deepEqual(db.inspect(NAME,'appState').find(v=>v.key==='active'),activeBefore);
+ assert.deepEqual(db.inspect(NAME,'catalogMeta').filter(v=>v.catalogId===activeBefore.catalogId),metaBefore);
+ let maintenanceWrites=0;
+ db.onRequest=i=>{
+  if(i.store==='appState'&&i.method==='put'&&i.key==='syncLease'){maintenanceWrites++;return 'QuotaExceededError';}
+  return null;
+ };
+ await assert.rejects(call(r,'cleanup'),{code:'REPO_QUOTA',nativeName:'QuotaExceededError',subphase:'acquire',store:'appState'});
+ assert.equal(maintenanceWrites,1);
+ const later=r.getStorageDiagnostics();
+ assert.equal(later.failurePhase,'maintenance');assert.equal(later.failure.subphase,'acquire');
+ assert.equal(later.cleanupIncomplete,false);assert.equal(later.cleanupFailure,null);assert.equal(later.removedRecords,0);
+ assert.equal(later.lastSync.failure.subphase,'validate-staged');
+ assert.equal(later.lastSync.cleanupFailure.subphase,'failed-stage-cleanup');assert.equal(later.lastSync.cleanupIncomplete,true);
+ assert.deepEqual(db.inspect(NAME,'appState').find(v=>v.key==='active'),activeBefore);
+ assert.equal(db.inspect(NAME,'catalogEntries').length,activeCount+stagedCount);
+ db.onRequest=null;
+ assert.equal((await call(r,'getActive')).catalog.catalogId,activeBefore.catalogId);
+ assert.equal((await call(r,'getConfiguration',{})).activeUrl,url);
+ await call(r,'cleanup');
+ const after=db.inspect(NAME,'catalogEntries');
+ assert.equal(after.length,activeCount);assert.equal(entryFingerprint(after,activeBefore.catalogId),entriesBefore);
+ assert.equal((await call(r,'getActive')).catalog.catalogId,activeBefore.catalogId);
+ assert.equal((await call(r,'getConfiguration',{})).activeUrl,url);
+}
+
+test('F12 staged validation, failed cleanup and later acquire keep their distinct reports and active pair',async t=>{
+ await f12QuotaSequence(t,200,201);
+});
+
+test('F12 quota on first cleanup delete keeps staged records and the active pair',async t=>{
+ const {db,r,old}=await seed(t,40);let validating=false,validationFailed=false,deletes=0;
+ db.onRequest=i=>{
+  if(validating&&!validationFailed&&i.store==='appState'&&i.method==='put'&&i.key==='syncLease'){
+   validationFailed=true;return 'QuotaExceededError';
+  }
+  if(validationFailed&&i.store==='catalogEntries'&&i.method==='delete'){deletes++;return 'QuotaExceededError';}
+  return null;
+ };
+ await assert.rejects(call(r,'sync',{sourceUrl:url+'-new',text:make(41),
+  onProgress(p){if(p.phase==='validating')validating=true;}
+ }),{code:'REPO_QUOTA',nativeName:'QuotaExceededError',subphase:'validate-staged'});
+ const d=r.getStorageDiagnostics();
+ assert.equal(deletes,1);assert.equal(d.cleanupFailure.subphase,'failed-stage-cleanup');
+ assert.equal(d.cleanupFailure.store,'catalogEntries');assert.equal(d.cleanupIncomplete,true);assert.equal(d.removedRecords,0);
+ assert.equal(db.inspect(NAME,'catalogEntries').length,81);
+ db.onRequest=null;
+ assert.equal((await call(r,'getActive')).catalog.catalogId,old);assert.equal((await call(r,'getConfiguration',{})).activeUrl,url);
+ await call(r,'cleanup');assert.equal(db.inspect(NAME,'catalogEntries').length,40);
+ assert.equal((await call(r,'getActive')).catalog.catalogId,old);
+});
+
+test('F12 uncertain validation abort fences mutations until native settlement and reconciliation',async t=>{
+ const db=model(),r=Repo.create({indexedDB:db,keyRange:db.keyRange,timeoutMs:30,terminalGraceMs:30});
+ t.after(()=>r.close());await call(r,'sync',{sourceUrl:url,text:make(20)});
+ let validating=false,failed=false;
+ const held=holdTerminal(db,names=>validating&&names.length===3);
+ r.close();
+ const fresh=Repo.create({indexedDB:db,keyRange:db.keyRange,timeoutMs:30,terminalGraceMs:30});
+ t.after(()=>fresh.close());
+ db.onRequest=i=>{
+  if(validating&&!failed&&i.store==='appState'&&i.method==='put'&&i.key==='syncLease'){
+   failed=true;return 'QuotaExceededError';
+  }
+  return null;
+ };
+ const error=await new Promise(resolve=>fresh.sync({sourceUrl:url+'-new',text:make(21),
+  onProgress(p){if(p.phase==='validating')validating=true;}
+ },resolve));
+ assert.equal(error.code,'REPO_QUOTA');assert.equal(error.subphase,'validate-staged');
+ assert.equal(error.outcome,'uncertain');assert(held.abort);
+ db.onRequest=null;
+ await assert.rejects(call(fresh,'cleanup'),{code:'REPO_STORAGE_UNCERTAIN'});
+ await assert.rejects(call(fresh,'sync',{sourceUrl:url,text:make(1)}),{code:'REPO_STORAGE_UNCERTAIN'});
+ await assert.rejects(resetCall(fresh),{code:'REPO_STORAGE_UNCERTAIN'});
+ assert.equal((await call(fresh,'getActive')).catalog.count,20);
+ held.deliver();
+ await until(()=>!fresh.getStorageDiagnostics().recoveryRequired);
+ await call(fresh,'cleanup');
+ assert.equal((await call(fresh,'getActive')).catalog.count,20);
+ assert.equal((await call(fresh,'getConfiguration',{})).activeUrl,url);
+});
+
+test('F12 76080+76081 synthetic generations under injected quota', {timeout:300000},async t=>{
+ const extended=n=>make(n).replace(/tvg-name="/g,'tvg-name="Fictional extended metadata with descriptive catalog title ');
+ await f12QuotaSequence(t,76080,76081,extended);
 });
 
 test('R3 preflight cleanup quota stops before download; no third generation; diagnostics accurate',async t=>{
@@ -225,6 +346,7 @@ test('UI quota text no longer claims measured free space and shows safe detail o
  const text=h.el('settings-status').textContent;
  assert.match(text,/Schreibvorgang abgelehnt \(Quote\)/);assert.match(text,/REPO_QUOTA \/ QuotaExceededError \/ acquire/);
  assert(!text.includes('Nicht genug Speicher'));assert(!text.includes('http'));
+ assert.equal(h.repo.getStorageDiagnostics().lastSync.code,"REPO_QUOTA");
 });
 
 test('R9 missing abort event: bounded first-error callback, writes fenced until the native outcome settles',async t=>{
@@ -272,11 +394,14 @@ test('adapter: delayed abort keeps the first error; cancel does not overwrite it
 });
 
 test('adapter: complete stays authoritative when abort throws after a timeout',async()=>{
- const db=model(),held=holdTerminal(db,()=>true),s=await adapter(db,{timeoutMs:10,terminalGraceMs:1000});
+ const db=model(),held=holdTerminal(db,()=>true),metrics=Metrics.create(),s=await adapter(db,{timeoutMs:10,terminalGraceMs:1000,metrics});
  let n=0,result=null;s.run(['appState'],'readwrite',api=>{api.store('appState').put({key:'kept'});api.result('done');},(e,v)=>{n++;result=e||v;});
  await until(()=>held.complete);held.tx.abort=()=>{throw Object.assign(new Error('x'),{name:'InvalidStateError'});};
  await wait(30);assert.equal(n,0);held.deliver();await wait(5);
  assert.equal(n,1);assert.equal(result,'done');assert(db.inspect(NAME,'appState').some(v=>v.key==='kept'));
+ assert.equal(metrics.snapshot().totals['db.native.readwrite.timeout'].runs,1);
+ assert.equal(metrics.snapshot().totals['db.native.readwrite.complete'].runs,1);
+ assert.equal(metrics.snapshot().totals['db.transaction'].lastOutcome,'ok');
 });
 
 test('adapter: missing terminal event is bounded, fences writes only, and late events never call back twice',async()=>{
@@ -291,6 +416,85 @@ test('adapter: missing terminal event is bounded, fences writes only, and late e
  assert.equal(first.count(),1);assert.equal(s.uncertain(),0);assert.deepEqual(s.outcomes(),{uncertain:0,lateCommits:1,lateAborts:0});
  assert(db.inspect(NAME,'appState').some(v=>v.key==='late'));
  assert.equal((await put(s,{key:'after'})).e,null);
+});
+
+test('adapter: repeated fenced writes do not exhaust bounded metrics handles',async()=>{
+ const db=model(),held=holdTerminal(db,()=>true),metrics=Metrics.create(),s=await adapter(db,{metrics});
+ const first=await put(s,{key:'late'});
+ assert.equal(first.e.outcome,'uncertain');
+ for(let i=0;i<70;i++)assert.equal((await put(s,{key:'blocked'})).e.code,'REPO_STORAGE_UNCERTAIN');
+ assert.equal(metrics.snapshot().pending,0);
+ const read=await new Promise(resolve=>s.run(['appState'],'readonly',api=>api.request(api.store('appState').get('bootstrap'),v=>api.result(v)),(e,v)=>resolve(e||v)));
+ assert.equal(read.key,'bootstrap');
+ assert.equal(metrics.snapshot().pending,0);
+ const span=metrics.begin('remote.response');assert.notEqual(span,null);metrics.end(span,'ok');
+ held.deliver();await wait(5);
+ assert.equal(s.uncertain(),0);assert.equal((await put(s,{key:'after'})).e,null);
+});
+
+test('6D.1a: native completion is observed separately from caller timeout and late commit',async()=>{
+ const db=model(),held=holdTerminal(db,()=>true),metrics=Metrics.create(),s=await adapter(db,{metrics});
+ const first=await put(s,{key:'private-fixture'});
+ assert.equal(first.e.outcome,'uncertain');
+ let snap=metrics.snapshot();
+ assert.equal(snap.pending,0);
+ assert.equal(snap.totals['db.transaction'].lastOutcome,'timer');
+ assert.equal(snap.totals['db.native.readwrite.timeout'].runs,1);
+ assert.equal(snap.totals['db.native.readwrite.complete'],undefined);
+ assert.equal(snap.totals['db.native.readwrite.late.complete'],undefined);
+ held.deliver();await wait(5);
+ snap=metrics.snapshot();
+ assert.equal(snap.totals['db.native.readwrite.late.complete'].runs,1);
+ assert.equal(snap.totals['db.native.readwrite.late.complete'].invalid,0);
+ assert.equal(snap.pending,0);assert.equal(first.count(),1);
+ assert(!JSON.stringify(snap).includes('private-fixture'));
+ assert(Metrics.describe(snap).includes('IDB-interne Queuezeit: unbekannt'));
+ assert.equal((await put(s,{key:'after'})).e,null);
+ assert.equal(metrics.snapshot().totals['db.native.readwrite.complete'].runs,1);
+ s.close();
+});
+
+test('6D.1a: native error is not terminal; late abort and unknown durations remain distinct',async()=>{
+ const db=model(),held=holdTerminal(db,()=>true),metrics=Metrics.create(),s=await adapter(db,{metrics});
+ db.onRequest=i=>i.method==='put'?'QuotaExceededError':null;
+ const first=await put(s,{key:'fixture'});
+ assert.equal(first.e.code,'REPO_QUOTA');assert.equal(first.e.outcome,'uncertain');
+ assert(held.abort);
+ held.tx.onerror({target:{error:{name:'UnknownError',message:'private-fixture'}}});
+ let snap=metrics.snapshot();
+ assert.equal(snap.totals['db.native.readwrite.late.error'].runs,1);
+ assert.equal(snap.totals['db.transaction'].lastOutcome,'error');
+ assert.equal(snap.totals['db.native.readwrite.late.abort'],undefined);
+ held.deliver();await wait(5);
+ snap=metrics.snapshot();
+ assert.equal(snap.totals['db.native.readwrite.late.abort'].runs,1);
+ assert.equal(snap.totals['db.native.readwrite.late.abort'].lastOutcome,'aborted');
+ assert.equal(snap.totals['db.native.readwrite.late.abort'].errors,0);
+ assert.equal(snap.totals['db.native.readwrite.late.complete'],undefined);
+ assert(!JSON.stringify(snap).includes('private-fixture'));
+ metrics.observe('db.native.readwrite.complete',NaN);
+ assert.equal(metrics.snapshot().totals['db.native.readwrite.complete'].lastMs,null);
+ assert.equal(metrics.snapshot().pending,0);s.close();
+});
+
+test('6D.1a: a broken metrics observer cannot affect transaction completion',async()=>{
+ const db=model(),metrics={begin(){throw Error('fixture');},end(){throw Error('fixture');},observe(){throw Error('fixture');}};
+ const s=await adapter(db,{metrics});
+ assert.equal((await put(s,{key:'fixture'})).e,null);
+ assert(db.inspect(NAME,'appState').some(v=>v.key==='fixture'));s.close();
+});
+
+test('6D.1a: readonly late completion is observed without fencing writes',async()=>{
+ const db=model();let armed=false;
+ const held=holdTerminal(db,()=>armed,'readonly'),metrics=Metrics.create(),s=await adapter(db,{metrics});
+ armed=true;
+ const result=await new Promise(resolve=>s.run(['appState'],'readonly',api=>api.request(api.store('appState').get('bootstrap'),v=>api.result(v)),e=>resolve(e)));
+ assert.equal(result.code,'REPO_TRANSACTION_TIMEOUT');assert.equal(s.uncertain(),0);
+ assert.equal(metrics.snapshot().totals['db.native.readonly.late.complete'],undefined);
+ assert.equal((await put(s,{key:'fixture'})).e,null);
+ held.deliver();await wait(5);
+ assert.equal(metrics.snapshot().totals['db.native.readonly.late.complete'].runs,1);
+ assert.equal(metrics.snapshot().pending,0);s.close();
 });
 
 test('adapter: a synchronously thrown native storage error stays the first cause after follow-up request aborts',async()=>{
@@ -351,6 +555,9 @@ test('F1 late publication commit: app adopts the persisted catalog, mirror and s
  assert(source);assert.deepEqual(h.native.calls,calls);assert.equal(h.native.url,source);
  assert(h.document.documentElement.contains(h.document.activeElement));
  const d=h.repo.getStorageDiagnostics();assert.equal(d.recoveryRequired,false);assert.equal(d.uncertainTransactions,0);assert.equal(d.lateCommits,1);
+ h.start(url+'-c');await h.settle();
+ assert.equal(h.state.activeUrl,url+'-b');
+ assert.match(h.el('settings-status').textContent,/Ältere Sicherung/);
  h.start(url+'-c');await h.settle();assert.equal(h.state.activeUrl,url+'-c');assert(generations(db)<=2);
 });
 test('F1 late publication abort: old catalog and source confirmed, fence lifted only after reconciliation',async t=>{

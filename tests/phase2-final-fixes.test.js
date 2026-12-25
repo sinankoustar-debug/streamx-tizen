@@ -33,11 +33,15 @@ test('1.3.1 failed staging is completely removed before the failure callback, wi
  await assert.rejects(call(r,'sync',{sourceUrl:'https://streamx-test.invalid/new',text:make(1000)}),{code:'REPO_QUOTA'});db.onRequest=null;
  assert(db.inspect(Repo.DATABASE_NAME,'catalogEntries').every(e=>e.catalogId===old.catalog.catalogId));assert.equal((await call(r,'getConfiguration',{})).activeUrl,url);
 });
-test('1.3.1 cleanup finds orphan entries even when their generation metadata is absent',async t=>{
+test('cleanup retains orphan entries when their generation metadata is absent',async t=>{
  const {db,r}=await seed(t);await call(r,'sync',{sourceUrl:url,text:make(502)});const orphan=db.inspect(Repo.DATABASE_NAME,'catalogMeta').find(m=>m.kind==='catalog');
  // Corrupt only synthetic model storage to represent an interrupted old cleanup.
  db.corrupt(Repo.DATABASE_NAME,'appState','active',s=>({...s,previousCatalogId:null}));db.corrupt(Repo.DATABASE_NAME,'catalogMeta',['catalog',orphan.catalogId],()=>undefined);
- await call(r,'cleanup');assert(!db.inspect(Repo.DATABASE_NAME,'catalogEntries').some(e=>e.catalogId===orphan.catalogId));
+ const before=db.inspect(Repo.DATABASE_NAME,'catalogEntries');
+ assert(before.some(e=>e.catalogId===orphan.catalogId));
+ await call(r,'cleanup');
+ assert.deepEqual(db.inspect(Repo.DATABASE_NAME,'catalogEntries'),before);
+ assert.equal(r.getStorageDiagnostics().cleanupIncomplete,true);
 });
 test('1.3.1 series title search keeps every season and episode of a matched show, including off-page episodes',async t=>{
  const {r}=await seed(t,playlist(Array.from({length:134},(_,i)=>'Synthetic Show S01E'+String(i+1).padStart(3,'0'))));const m=await call(r,'getMetadata'),g=(await call(r,'getGroups',{type:'series'})).items[0],view=Series.create({source:Data.create(r)});t.after(()=>view.reset());
@@ -62,7 +66,10 @@ test('1.3.1 a persisted validation marker never skips cold-start content validat
  const {db,r}=await seed(t),active=await call(r,'getActive');db.corrupt(Repo.DATABASE_NAME,'catalogMeta',['catalog',active.catalog.catalogId],m=>({...m,validated:true}));db.corrupt(Repo.DATABASE_NAME,'catalogEntries',[active.catalog.catalogId,400],e=>({...e,searchName:'broken'}));r.close();const next=Repo.create({indexedDB:db,keyRange:db.keyRange});t.after(()=>next.close());await assert.rejects(call(next,'getActive'),{code:'REPO_ACTIVE_INVALID'});
 });
 test('1.3.1 strict stored-record validation stays equivalent to the published normalizing validator',()=>{
- const source=cp.execFileSync('git',['show','370c03b7ff53053d9ec2b7fea79923726c36b881:js/catalog.js'],{encoding:'utf8'}),scope={module:{exports:{}}};vm.runInNewContext(source,scope);const before=scope.module.exports;
+ const archived=require('node:fs').readFileSync(__dirname+'/fixtures/catalog-370c03b.js','utf8').replace(/\r\n/g,'\n');
+ const blob=require('node:crypto').createHash('sha1').update('blob '+Buffer.byteLength(archived)+'\0').update(archived).digest('hex');
+ assert.equal(blob,'3e2f6de6adfb37ff0f6510681502dede08d55850');
+ const source=archived,scope={module:{exports:{}}};vm.runInNewContext(source,scope);const before=scope.module.exports;
  const raw={type:'live',name:'Synthetic',group:'Synthetic Live',id:'',logo:'',url:'https://streamx-test.invalid/equivalence'},record=Catalog.encodeRecord(raw,'synthetic',0,0);
  const values=[undefined,null,'',0,false,{},[], 'bad', ' padded ', 'https://streamx-test.invalid/changed'];
  for(const field of Object.keys(record))for(const value of values){const changed={...record,[field]:value};assert.deepEqual(JSON.parse(JSON.stringify(Catalog.validateStored(changed,'synthetic',0))),JSON.parse(JSON.stringify(before.validateStored(changed,'synthetic',0))),field);}

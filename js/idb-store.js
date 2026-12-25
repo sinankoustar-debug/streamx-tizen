@@ -131,10 +131,11 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
     }
     function run(names, mode, body, callback) {
       var tx, finished = false, reason = null, result, timer, watchdog, startEpoch = epoch, requests = 0, timedOut = false, pendingOutcome = false;
-      var began = now(), measured = measure('begin','db.transaction');
+      var began = now(), measured, nativeStart;
       // A readwrite transaction whose native outcome is still unknown fences all
       // further mutations. Reads continue; the native terminal event lifts it.
       if (uncertain && mode !== 'readonly') { callback(error('REPO_STORAGE_UNCERTAIN')); return { abort: function () {} }; }
+      measured = measure('begin','db.transaction');
       function abort(e) {
         if (finished) return;
         // The first failure is the cause; a later timeout/cancel only requests abort.
@@ -146,7 +147,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
         finished = true;
         if (timer !== undefined) unschedule(timer);
         if (watchdog !== undefined) unschedule(watchdog);
-        measure('end',err?'error':'ok',measured,{requests:requests});
+        measure('end',err?(err.code==='REPO_TRANSACTION_TIMEOUT'?'timer':err.code==='REPO_CANCELLED'?'cancelled':'error'):'ok',measured,{requests:requests});
         if (err) { err.elapsedMs = Math.max(0, now() - began); err.requests = requests; if (timedOut) err.timedOut = true; }
         callback(err, err ? null : result);
       }
@@ -155,12 +156,22 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
         pendingOutcome = false; uncertain -= 1; late[outcome] += 1;
         if (options.onSettled) { try { options.onSettled(outcome); } catch (ignore) { /* Diagnostic hook only. */ } }
       }
+      function observe(kind) {
+        try {
+          if (options.metrics && options.metrics.observe) {
+            var elapsed = nativeStart === undefined ? null : now() - nativeStart;
+            options.metrics.observe('db.native.' + mode + (finished ? '.late.' : '.') + kind, elapsed);
+          }
+        } catch (ignore) { /* Optional diagnostic only. */ }
+      }
       try {
         if (!db) throw error('REPO_NOT_OPEN');
         tx = db.transaction(names, mode);
-        tx.oncomplete = function () { if (finished) settled('committed'); else finish(null); };
-        tx.onabort = function () { if (finished) settled('aborted'); else finish(reason || safeError(tx.error, 'REPO_TRANSACTION_ABORTED')); };
+        try { nativeStart = now(); } catch (ignore) { /* Timing is optional. */ }
+        tx.oncomplete = function () { observe('complete'); if (finished) settled('committed'); else finish(null); };
+        tx.onabort = function () { observe('abort'); if (finished) settled('aborted'); else finish(reason || safeError(tx.error, 'REPO_TRANSACTION_ABORTED')); };
         tx.onerror = function (event) {
+          observe('error');
           if (reason) return;
           var target = event && event.target, store = storeOf(target);
           reason = safeError(target && target.error || tx.error, 'REPO_TRANSACTION_FAILED');
@@ -168,6 +179,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
         };
         timer = schedule(function () {
           timer = undefined; timedOut = true;
+          observe('timeout');
           abort(error('REPO_TRANSACTION_TIMEOUT'));
           if (finished) return;
           watchdog = schedule(function () {

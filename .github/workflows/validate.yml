@@ -10,6 +10,31 @@ permissions:
   contents: read
 
 jobs:
+  native-catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node scripts/catalog-overlap-model-smoke.js
+      - run: node scripts/native-catalog-check.js --overlap-smoke
+      - run: node scripts/native-catalog-check.js
+      - name: Smoke real app UI with 2k synthetic entries, native IndexedDB and AVPlay stub
+        run: node scripts/check-player-settings.js /usr/bin/google-chrome --smoke-2k
+      - run: node scripts/verify-streamx-transfer.js
+      - name: Regress transaction observation and late native outcomes
+        run: node --test --test-name-pattern='6D.1a|repeated fenced writes|complete stays authoritative' tests/storage-134.test.js
+  catalog-phase-benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node scripts/benchmark-catalog-phases.js --output "$RUNNER_TEMP/streamx-catalog-benchmark.json"
   static-validation:
     runs-on: ubuntu-latest
     steps:
@@ -33,6 +58,43 @@ jobs:
           node --check js/playback-ui.js
           node --check js/player-avplay.js
           node --check js/resume-store.js
+          node --check js/credential-session.js
+          node --check js/xtream-source-adapter.js
+          node --check js/xtream-page-bridge.js
+          node --check js/xtream-play-resolver.js
+          node --check js/xtream-transport-lifecycle.js
+          node --check js/xtream-source-controller.js
+          node --check js/xtream-live-test-view.js
+          node --check tests/credential-session.test.js
+          node --check tests/helpers/credential-keymanager-prototype.js
+          node --check tests/helpers/credential-journal-prototype.js
+          node --check tests/helpers/xtream-fetch-lifecycle.js
+          node --check tests/xtream-fetch-lifecycle.test.js
+          node --check tests/credential-journal-prototype.test.js
+          node --check tests/credential-keymanager-prototype.test.js
+          node --check tests/helpers/xtream-fetch-redirect-prototype.js
+          node --check tests/xtream-fetch-redirect-prototype.test.js
+          node --check tests/helpers/xtream-fetch-api-transport.js
+          node --check tests/xtream-fetch-api-transport.test.js
+          node --check tests/helpers/xtream-sequential-scope-prototype.js
+          node --check tests/xtream-sequential-scope-prototype.test.js
+          node --check scripts/benchmark-xtream-sequential-scope.js
+          node --check tests/helpers/xtream-category-capability-prototype.js
+          node --check tests/helpers/xtream-category-synthetic-provider.js
+          node --check tests/xtream-category-capability-prototype.test.js
+          node --check js/xtream-category-ram-cache.js
+          node --check js/xtream-category-on-demand.js
+          node --check tests/xtream-category-on-demand.test.js
+          node --check js/xtream-fetch-slot-pool.js
+          node --check tests/xtream-fetch-slot-pool.test.js
+          node --check scripts/benchmark-xtream-category-capability.js
+          node --check tests/xtream-source-adapter.test.js
+          node --check tests/xtream-page-bridge.test.js
+          node --check tests/xtream-play-resolver.test.js
+          node --check tests/xtream-transport-lifecycle.test.js
+          node --check tests/xtream-source-controller.test.js
+          node --check tests/xtream-live-test-view.test.js
+          node --check tests/xtream-cache-model.test.js
           node --check js/playback-session.js
           node --check js/vod-controls.js
           node --check js/m3u-parser.js
@@ -50,6 +112,13 @@ jobs:
           node --check scripts/benchmark-series-progressive.js
           node --check scripts/validate-offline.js
           node --check scripts/benchmark-repository.js
+          node --check scripts/catalog-overlap-model-smoke.js
+          node --check scripts/catalog-overlap-harness.js
+          node --check scripts/synthetic-playlist-fixture.js
+          node --check scripts/benchmark-catalog-model.js
+          node --check scripts/benchmark-catalog-phases.js
+          node --check scripts/benchmark-xtream-cache.js
+          node --check scripts/native-catalog-check.js
           node --check scripts/benchmark-playlist.js
           node --check scripts/check-es5.js
           node --check scripts/html-fixtures.js
@@ -59,19 +128,54 @@ jobs:
           node --check scripts/benchmark-phase3c.js
           node --check scripts/check-detail-geometry.js
           node --check scripts/check-player-settings.js
+          node --check scripts/xtream-live-controller-fixture.js
       - name: Check production ES5 grammar
         run: node --expose-internals scripts/check-es5.js
+      - name: Test isolated session-only credential contract
+        run: node --test tests/credential-session.test.js tests/credential-keymanager-prototype.test.js tests/credential-journal-prototype.test.js
+      - name: Test isolated Xtream source adapter with synthetic transport
+        run: node --test tests/xtream-source-adapter.test.js
+      - name: Test isolated Xtream navigation page bridge
+        run: node --test tests/xtream-page-bridge.test.js
+      - name: Test isolated Xtream play resolver
+        run: node --test tests/xtream-play-resolver.test.js
+      - name: Test isolated Xtream transport lifecycle
+        run: node --test tests/xtream-transport-lifecycle.test.js
+      - name: Test isolated Fetch lifecycle contract
+        run: node --test tests/xtream-fetch-lifecycle.test.js
+      - name: Test isolated Fetch slot pool contract
+        run: node --test tests/xtream-fetch-slot-pool.test.js
+      - name: Test isolated Fetch redirect policy prototype
+        run: node --test tests/xtream-fetch-redirect-prototype.test.js
+      - name: Test Fetch API transport composed with Xtream controller
+        run: node --test tests/xtream-fetch-api-transport.test.js
+      - name: Test and measure isolated sequential scope prototype
+        run: |
+          node --test tests/xtream-sequential-scope-prototype.test.js
+          node --expose-gc scripts/benchmark-xtream-sequential-scope.js > "$RUNNER_TEMP/streamx-sequential-scope.json"
+      - name: Test and measure synthetic category capability
+        run: |
+          node --test tests/xtream-category-capability-prototype.test.js
+          node scripts/benchmark-xtream-category-capability.js > "$RUNNER_TEMP/streamx-category-capability.json"
+      - name: Test isolated category-on-demand adapter and bounded RAM cache
+        run: node --test --test-concurrency=1 tests/xtream-category-on-demand.test.js
+      - name: Test composed Xtream source controller
+        run: node --test tests/xtream-source-controller.test.js
+      - name: Test Xtream view, global title search and search Back
+        run: node --test tests/xtream-live-test-view.test.js
+      - name: Test isolated Xtream cache comparison model
+        run: node --test tests/xtream-cache-model.test.js
       - name: Fetch published integrity reference for shallow checkout
         run: git fetch --no-tags --depth=1 origin 370c03b7ff53053d9ec2b7fea79923726c36b881
       - name: Test parser, catalog, app data and Phase 4D playback presentation
-        run: node --test --test-concurrency=1 tests/parser-catalog.test.js tests/app-data.test.js tests/repository.test.js tests/offline-app.test.js tests/release-review.test.js tests/release-package.test.js tests/phase2-a.test.js tests/phase2-b.test.js tests/phase2-c.test.js tests/navigation-paging.test.js tests/phase2a-remediation.test.js tests/phase2f-performance.test.js tests/phase2-final-fixes.test.js tests/phase2-132.test.js tests/storage-134.test.js tests/phase3a-design.test.js tests/phase3b-live-search.test.js tests/phase4a-navigation-search.test.js tests/phase3c-library.test.js tests/phase3d-player-settings.test.js tests/phase3e-integration.test.js tests/codeql-findings.test.js
+        run: node --test --test-concurrency=1 tests/streamx-transfer.test.js tests/parser-catalog.test.js tests/app-data.test.js tests/repository.test.js tests/offline-app.test.js tests/release-review.test.js tests/release-package.test.js tests/phase2-a.test.js tests/phase2-b.test.js tests/phase2-c.test.js tests/navigation-paging.test.js tests/phase2a-remediation.test.js tests/phase2f-performance.test.js tests/phase2-final-fixes.test.js tests/phase2-132.test.js tests/storage-134.test.js tests/phase3a-design.test.js tests/phase3b-live-search.test.js tests/phase4a-navigation-search.test.js tests/phase3c-library.test.js tests/phase3d-player-settings.test.js tests/phase3e-integration.test.js tests/codeql-findings.test.js
       - name: Phase 3A/3B/3C/4A host layout, safe area, Live TV, poster geometry, dedicated search and detail at 1920x1080 and 1280x720 (sandboxed Chrome, synthetic DOM, not TV)
         # Ordinary sandboxed Chrome on the non-root runner; a launch failure is an explicit blocker, not a skip.
         run: node scripts/check-layout.js /usr/bin/google-chrome
       - name: Real Chrome production-app detail hidden-resize geometry and focus regression (sandboxed, fictional data, not TV)
         # Production app with stubbed fictional playlist; launch failure is an explicit blocker, not a skip.
         run: node scripts/check-detail-geometry.js /usr/bin/google-chrome
-      - name: Phase 3D real Chrome player overlays, VOD controls, settings layout and credential masking at 1920x1080 and 1280x720 (sandboxed, fictional data, stubbed AVPlay)
+      - name: Real Chrome player/settings and synthetic Xtream search and playback lifecycle (sandboxed, stubbed AVPlay)
         # Production app; launch failure is an explicit blocker, not a skip. Not TV, native AVPlay or IME evidence.
         run: node scripts/check-player-settings.js /usr/bin/google-chrome
       - name: Benchmark first usable title/poster model and navigation separately from full Series index (synthetic host, not TV)

@@ -88,6 +88,9 @@ test('3D: Sync uses the submitted value; a cancelled draft is never used and an 
  edit(h,'playlist-url',DRAFT);press(h,65385);h.advance(1300);h.el('load-playlist').click();await h.settle();
  assert.equal(h.requests[h.requests.length-1],URL,'cancelled draft never used');assert.equal(h.state.activeUrl,URL);
  commit(h,'playlist-url',NEXT);h.el('load-playlist').click();await h.settle();
+ assert.equal(h.state.activeUrl,URL);
+ assert.match(h.el('settings-status').textContent,/Ältere Sicherung/);
+ h.advance(1300);h.el('load-playlist').click();await h.settle();
  assert.equal(h.requests[h.requests.length-1],NEXT,'submitted value used');assert.equal(h.state.activeUrl,NEXT);
  const n=h.requests.length;edit(h,'playlist-url',DRAFT);h.el('load-playlist').click();
  assert.equal(h.requests.length>n?h.requests[h.requests.length-1]:NEXT,NEXT,'an uncommitted draft is interrupted before Sync reads it');
