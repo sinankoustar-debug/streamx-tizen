@@ -726,20 +726,32 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
       },callback);
     }
     function stage(owner, callback) {
-      owner.staged = true;
-      run(owner,['appState','catalogMeta'],'readwrite',function (api) {
+      if (!owner.singleCatalog) owner.staged = true;
+      run(owner,owner.singleCatalog ? ['appState','catalogMeta','catalogEntries'] : ['appState','catalogMeta'],'readwrite',function (api) {
         lease(api,owner,function (l) {
           api.request(api.store('appState').get('active'),function (s) {
             if (owner.preflight && !sameState(s,owner.preflight)) throw err('REPO_ACTIVE_CHANGED');
+            if (owner.singleCatalog && s) throw err('REPO_CATALOG_NOT_EMPTY');
             owner.base = s || null;
-            if(!s)api.request(api.store('appState').get('resetSource'),function(reset){
-              if(reset)api.request(api.store('appState').get('navigation'),function(n){
-                if(validNavigation(n)&&options.digest)owner.resetNavigation=n;
+            function createStage() {
+              owner.staged = true;
+              if(!s)api.request(api.store('appState').get('resetSource'),function(reset){
+                if(reset)api.request(api.store('appState').get('navigation'),function(n){
+                  if(validNavigation(n)&&options.digest)owner.resetNavigation=n;
+                });
+              });
+              l.catalogId = owner.id; api.store('appState').put(l);
+              api.store('catalogMeta').add({ key: metaKey(owner.id), kind: 'catalog', catalogId: owner.id, formatVersion: Catalog.FORMAT_VERSION,
+                status: 'staging', committedCount: 0, expectedCount: null, counts: emptyCounts(), groupCounts: emptyCounts(), revision: 0 });
+            }
+            if (!owner.singleCatalog) { createStage(); return; }
+            api.request(api.store('catalogMeta').count(),function (metaCount) {
+              if (metaCount) throw err('REPO_CATALOG_NOT_EMPTY');
+              api.request(api.store('catalogEntries').count(),function (entryCount) {
+                if (entryCount) throw err('REPO_CATALOG_NOT_EMPTY');
+                createStage();
               });
             });
-            l.catalogId = owner.id; api.store('appState').put(l);
-            api.store('catalogMeta').add({ key: metaKey(owner.id), kind: 'catalog', catalogId: owner.id, formatVersion: Catalog.FORMAT_VERSION,
-              status: 'staging', committedCount: 0, expectedCount: null, counts: emptyCounts(), groupCounts: emptyCounts(), revision: 0 });
           });
         });
       },callback);
@@ -958,12 +970,13 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
     function sync(input, callback) {
       input = input || {};
       var owner = { token: 'sx-'+now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-'+(++serial), timer: null,
-        sourceUrl: typeof input.sourceUrl === 'string' ? input.sourceUrl.trim() : input.sourceUrl, callback: callback, onProgress: input.onProgress, done: false, finishing: false, published: false, syncOwner: true };
+        sourceUrl: typeof input.sourceUrl === 'string' ? input.sourceUrl.trim() : input.sourceUrl, callback: callback, onProgress: input.onProgress, done: false, finishing: false, published: false, syncOwner: true, singleCatalog: input.singleCatalog === true };
       owner.id = owner.token;
       var job = { cancel: function () { cancel(owner); }, progress: function () { return { phase: owner.progress ? owner.progress.phase : 'initializing', entries: owner.progress ? owner.progress.entries : 0 }; } };
       if (op || resetting) { callback(err('REPO_SYNC_BUSY')); owner.done = true; return job; }
       if (fenced()) { callback(err('REPO_STORAGE_UNCERTAIN')); owner.done = true; return job; }
-      if (!sourceUrl(owner.sourceUrl) || (typeof input.text !== 'string' && typeof input.load !== 'function')) { callback(err('REPO_INPUT_INVALID')); owner.done = true; owner.sourceUrl = null; return job; }
+      if ((input.singleCatalog !== undefined && typeof input.singleCatalog !== 'boolean') ||
+          !sourceUrl(owner.sourceUrl) || (typeof input.text !== 'string' && typeof input.load !== 'function')) { callback(err('REPO_INPUT_INVALID')); owner.done = true; owner.sourceUrl = null; return job; }
       if (retirement && retirement.ticket === input.approval && retirement.expires >= now()) owner.approval = retirement;
       retirement = null;
       auditEpoch++;if(provisional)verified=null;provisional=null;op = owner;stopInfo();
@@ -975,6 +988,11 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
         owner.step = 'acquire';
         acquire(owner,function (e2) {
           if (e2) { fail(owner,e2); return; }
+          if (owner.singleCatalog) {
+            owner.step = 'stage';
+            stage(owner,function (stageError) { if (stageError) fail(owner,stageError); else load(); });
+            return;
+          }
           owner.step = 'validate-active';
           active(owner,function (e3,pair) {
             if (e3 && e3.code !== 'REPO_ACTIVE_INVALID') { fail(owner,e3); return; }

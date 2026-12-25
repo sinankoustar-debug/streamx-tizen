@@ -132,6 +132,112 @@ test('reset retains source and settings; no automatic re-import',async t=>{
  assert.equal((await call(r,'getConfiguration',{})).seedUrl,url);assert.equal(await call(r,'claimBootstrap'),false);
 });
 
+test('single catalog import refuses active or partial stores without cleanup or download',async t=>{
+ const {db,r,old}=await seed(t,12);let loads=0;
+ const input={sourceUrl:url,singleCatalog:true,load(){loads++;}};
+ await assert.rejects(call(r,'sync',{sourceUrl:url,singleCatalog:'true',text:make(1)}),{code:'REPO_INPUT_INVALID'});
+ await assert.rejects(call(r,'sync',input),{code:'REPO_CATALOG_NOT_EMPTY'});
+ assert.equal((await call(r,'getActive')).catalog.catalogId,old);
+ db.corrupt(NAME,'appState','active',()=>undefined);
+ await assert.rejects(call(r,'sync',input),{code:'REPO_CATALOG_NOT_EMPTY'});
+ const meta=db.inspect(NAME,'catalogMeta');
+ for(const row of meta)db.corrupt(NAME,'catalogMeta',row.key,()=>undefined);
+ await assert.rejects(call(r,'sync',input),{code:'REPO_CATALOG_NOT_EMPTY'});
+ assert.equal(loads,0);assert.equal(db.inspect(NAME,'catalogEntries').length,12);
+});
+
+test('single catalog import refuses a dangling active pointer or metadata alone',async t=>{
+ const {db,r}=await seed(t,2);const active=db.inspect(NAME,'appState').find(v=>v.key==='active');
+ for(const row of db.inspect(NAME,'catalogEntries'))db.corrupt(NAME,'catalogEntries',[row.catalogId,row.sequence],()=>undefined);
+ await assert.rejects(call(r,'sync',{sourceUrl:url,text:make(1),singleCatalog:true}),{code:'REPO_CATALOG_NOT_EMPTY'});
+ db.corrupt(NAME,'appState','active',()=>undefined);
+ await assert.rejects(call(r,'sync',{sourceUrl:url,text:make(1),singleCatalog:true}),{code:'REPO_CATALOG_NOT_EMPTY'});
+ for(const row of db.inspect(NAME,'catalogMeta'))db.corrupt(NAME,'catalogMeta',row.key,()=>undefined);
+ db.corrupt(NAME,'appState','active',()=>active);
+ await assert.rejects(call(r,'sync',{sourceUrl:url,text:make(1),singleCatalog:true}),{code:'REPO_CATALOG_NOT_EMPTY'});
+ assert.deepEqual(db.inspect(NAME,'appState').find(v=>v.key==='active'),active);
+});
+
+test('single catalog import after explicit reset preserves settings and creates no backup',async t=>{
+ const {db,r}=await seed(t,30);const entry=(await call(r,'query',{type:'live'})).items[2];
+ await call(r,'setLiveGroup',entry.groupId);await resetCall(r);
+ const saved=db.inspect(NAME,'appState').find(v=>v.key==='preferences');
+ assert.equal(await call(r,'claimBootstrap'),false);
+ const result=await call(r,'sync',{sourceUrl:url,text:make(31),singleCatalog:true});
+ assert.equal(result.catalog.count,31);assert.equal(generations(db),1);
+ assert.equal(db.inspect(NAME,'appState').find(v=>v.key==='active').previousCatalogId,null);
+ assert.deepEqual(db.inspect(NAME,'appState').find(v=>v.key==='preferences'),saved);
+});
+
+test('single catalog import refuses after aborted or quota-failed reset',async t=>{
+ const {db,r,old}=await seed(t,20);let loads=0;
+ for(const fault of ['UnknownError','QuotaExceededError']){
+  db.onRequest=i=>i.method==='clear'&&i.store==='catalogEntries'?fault:null;
+  await assert.rejects(resetCall(r),{code:fault==='QuotaExceededError'?'REPO_QUOTA':'REPO_STORAGE_FAILED'});
+  db.onRequest=null;
+  await assert.rejects(call(r,'sync',{sourceUrl:url,singleCatalog:true,load(){loads++;}}),{code:'REPO_CATALOG_NOT_EMPTY'});
+  assert.equal((await call(r,'getActive')).catalog.catalogId,old);
+ }
+ assert.equal(loads,0);
+});
+
+test('single catalog import waits for uncertain reset to settle on the same controller',async t=>{
+ const db=model(),initial=Repo.create({indexedDB:db,keyRange:db.keyRange});t.after(()=>initial.close());
+ await call(initial,'sync',{sourceUrl:url,text:make(20)});initial.close();
+ let armed=true;const held=holdTerminal(db,()=>armed);
+ let reconciled=false;
+ const r=Repo.create({indexedDB:db,keyRange:db.keyRange,timeoutMs:30,terminalGraceMs:30,onReconciled(e){if(!e)reconciled=true;}});t.after(()=>r.close());
+ const error=await new Promise(resolve=>r.resetCatalog(e=>resolve(e)));armed=false;
+ assert.equal(error.outcome,'uncertain');assert(held.complete);
+ let loads=0;
+ await assert.rejects(call(r,'sync',{sourceUrl:url,singleCatalog:true,load(){loads++;}}),{code:'REPO_STORAGE_UNCERTAIN'});
+ held.deliver();await until(()=>r.getStorageDiagnostics().uncertainTransactions===0);
+ await until(()=>reconciled);
+ const result=await call(r,'sync',{sourceUrl:url,text:make(2),singleCatalog:true});
+ assert.equal(result.catalog.count,2);assert.equal(loads,0);
+});
+
+test('single catalog lease blocks concurrent reset and stale download cannot publish after takeover',async t=>{
+ let clock=1000;const db=model(),r=Repo.create({indexedDB:db,keyRange:db.keyRange,now:()=>clock});
+ const other=Repo.create({indexedDB:db,keyRange:db.keyRange,now:()=>clock});
+ t.after(()=>{r.close();other.close();});
+ let received;const pending=call(r,'sync',{sourceUrl:url,singleCatalog:true,load(cb){received=cb;}}).catch(e=>e);
+ await until(()=>!!received);await assert.rejects(resetCall(other),{code:'REPO_SYNC_BUSY'});
+ await assert.rejects(call(other,'sync',{sourceUrl:url,text:make(2),singleCatalog:true}),{code:'REPO_SYNC_BUSY'});
+ clock+=120001;
+ await assert.rejects(call(other,'sync',{sourceUrl:url,text:make(2),singleCatalog:true}),{code:'REPO_CATALOG_NOT_EMPTY'});
+ await resetCall(other);
+ const result=await call(other,'sync',{sourceUrl:url,text:make(3),singleCatalog:true});
+ received(null,make(4));const late=await pending;
+ assert.equal(late.code,'REPO_LEASE_LOST');assert.equal(result.catalog.count,3);
+ assert.equal((await call(other,'getActive')).catalog.count,3);assert.equal(generations(db),1);
+});
+
+test('single catalog restart refuses unfinished candidate until explicit reset',async t=>{
+ let clock=1000,received;const db=model();
+ const r=Repo.create({indexedDB:db,keyRange:db.keyRange,now:()=>clock});
+ const pending=call(r,'sync',{sourceUrl:url,singleCatalog:true,load(cb){received=cb;}}).catch(e=>e);
+ await until(()=>!!received);
+ const restarted=Repo.create({indexedDB:db,keyRange:db.keyRange,now:()=>clock});t.after(()=>{r.close();restarted.close();});
+ await call(restarted,'init');assert.equal(await call(restarted,'getActive'),null);
+ assert.equal(await call(restarted,'claimBootstrap'),false);
+ clock+=120001;
+ await assert.rejects(call(restarted,'sync',{sourceUrl:url,text:make(1),singleCatalog:true}),{code:'REPO_CATALOG_NOT_EMPTY'});
+ await resetCall(restarted);
+ await call(restarted,'sync',{sourceUrl:url,text:make(2),singleCatalog:true});
+ received(null,make(4));assert.equal((await pending).code,'REPO_LEASE_LOST');
+ assert.equal((await call(restarted,'getActive')).catalog.count,2);
+});
+
+test('single catalog 76080 to reset to 76081 synthetic entries', {timeout:300000},async t=>{
+ const {db,r}=await seed(t,76080);
+ await resetCall(r);
+ assert.equal(db.inspect(NAME,'catalogMeta').length,0);assert.equal(db.inspect(NAME,'catalogEntries').length,0);
+ const result=await call(r,'sync',{sourceUrl:url,text:make(76081),singleCatalog:true});
+ assert.equal(result.catalog.count,76081);assert.equal(generations(db),1);
+ assert.equal(db.inspect(NAME,'appState').find(v=>v.key==='active').previousCatalogId,null);
+});
+
 test('R6 failed lease release: warning and diagnostics; own orphaned lease is reclaimed without waiting for expiry',async t=>{
  let now=1000;const {db,r}=await seed(t,200,{now:()=>now});
  db.onRequest=i=>i.store==='appState'&&i.method==='delete'&&i.key==='syncLease'?'UnknownError':null;
