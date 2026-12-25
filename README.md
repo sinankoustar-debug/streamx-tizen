@@ -20,6 +20,12 @@ UI tests no longer expect a successful replacement while an old catalog plays:
 that operation is refused without download; a confirmed reset stops playback
 before a separate manual import.
 
+**Open TV-acceptance limits:** F13: Xtream provider lists remain session-only
+and materialized in RAM; they do not use the persistent M3U catalog. F14:
+storage information can be slow on large catalogs. Its figures are logical
+serialized-size estimates, not native quota, physical usage or flash recovery.
+Both require further physical-TV assessment; neither is addressed by F15.
+
 **StreamX 1.4.0 — owner-approved consolidated TV acceptance candidate.**
 Phase 2 and Phase 3 development and host validation are complete at `fb872147`.
 The version bump requires fresh CI. No signed 1.4.0 package or TV acceptance

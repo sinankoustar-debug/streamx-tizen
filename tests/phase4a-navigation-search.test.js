@@ -154,6 +154,27 @@ test('4A search Back restores a Series hierarchy without autoplay',async t=>{
  assert.equal(h.native.calls.filter(c=>c==='open').length,0);
 });
 
+test('F15 Back from search results focuses the current scope without changing playback or query',async t=>{
+ const h=await app(t,synthetic(110)+'\n'+synthetic(4,'movies')+'\n'+synthetic(4,'series'));
+ h.items()[0].focus();press(h,13);press(h,10009);await h.settle();
+ const selected=h.state.selected, calls=h.native.calls.slice();assert.equal(h.native.state,'PLAYING');
+ assert(selected);h.el('search-btn').click();h.search('Fictional');
+ await until(()=>h.items().length>0&&h.calls.pending===0);
+ for(const scope of ['live','movies','series']){
+  h.el('search-scope-'+scope).click();
+  await until(()=>h.items().length>0&&h.items().every(row=>row.streamxRecord.type===scope)&&h.calls.pending===0);
+  assert(h.items().length>0);h.items()[0].focus();press(h,10009);
+  assert.equal(api(h).screen(),'search');assert.equal(h.document.activeElement,h.el('search-scope-'+scope));
+  assert.equal(h.state.view,scope);assert.equal(h.el('search').value,'Fictional');
+  assert.equal(h.state.selected,selected);assert.deepEqual(h.native.calls,calls);
+ }
+ h.el('search-scope-live').click();await until(()=>h.items().length>0&&h.items()[0].streamxRecord.type==='live'&&h.calls.pending===0);
+ assert.equal(h.el('page-next').disabled,false);h.el('page-next').focus();press(h,10009);
+ assert.equal(h.document.activeElement,h.el('search-scope-live'));
+ press(h,10009);await until(()=>h.calls.pending===0);assert.equal(api(h).screen(),'library');
+ assert.equal(h.state.selected,selected);assert.deepEqual(h.native.calls,calls);
+});
+
 test('4A Back cancels the active native search edit before leaving the search screen',async t=>{
  const h=await app(t,synthetic(8));
  h.search('Fictional');await h.settle();
