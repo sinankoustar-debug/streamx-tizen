@@ -68,12 +68,91 @@ kann den lokalen Fence der alten Instanz nicht übernehmen und kontrolliert
 nicht alle weiteren IDB-Verbindungen. Daher wird Reopen nur nach bestätigtem
 Reset-Terminal und abgeschlossener Reconciliation als manuelle Diagnosefolge
 betrachtet, nicht als Quota-Recovery oder Retry.
-Keine automatische Wiederholung oder Löschung. Eine Datenbankneuanlage wäre
-destruktiv und benötigt eine gesonderte Nutzerentscheidung sowie ein
-geprüftes Schutzkonzept für Einstellungen, Quelle und Resume; sie ist nicht
-freigegeben. Quelle und Einstellungen liegen in `appState`, Resume separat
-in Local Storage; eine DB-Neuanlage würde `appState` ebenfalls betreffen.
-Kein TV-Versuch, Merge oder Release aus diesem Analyseauftrag.
+
+### Machbarkeit `deleteDatabase()` gegenüber App-Neustart
+
+Samsung dokumentiert für TV-Web-Apps `webkitIndexedDB.deleteDatabase()` und
+nennt Tizen 3.0+ für TV als unterstützten Bereich ([Tizen Indexed Database
+Guide](https://github.com/Samsung/tizen-docs/blob/master/docs/application/web/guides/w3c/storage/indexdb.md)).
+Das belegt, dass die API für die Plattformfamilie dokumentiert ist, nicht aber
+das konkrete Verhalten der unpräfixierten `window.indexedDB`-Variante, der
+`blocked`-/Verspätungsereignisse oder eines Prozessabbruchs auf dem 2018-TV.
+Die bestehende App nutzt `indexedDB.open()`; `deleteDatabase()` wurde auf dem
+Zielgerät nicht getestet. Die allgemeinen IndexedDB-Semantiken beschreiben
+asynchrone Löschung: offene Verbindungen erhalten `versionchange`; bleibt eine
+Verbindung offen, kann `blocked` auftreten und die Anfrage bleibt anhängig.
+`blocked` ist weder Abbruch noch terminaler Fehler; spätere Opens derselben
+Datenbank warten hinter der Löschung
+([MDN `IDBFactory.deleteDatabase()`](https://developer.mozilla.org/en-US/docs/Web/API/IDBFactory/deleteDatabase)).
+
+Eine Löschung von `streamx-catalog-v1` entfernt **alle drei Stores**:
+`catalogMeta`, `catalogEntries` und `appState`. Damit gingen neben dem Katalog
+auch `activePlaylistUrl`/`resetSource`, Einstellungen und der
+`bootstrap`-Marker verloren. Der bestehende Reset löscht dagegen gezielt nur
+die Katalogdaten und bewahrt diese Werte. Resume-Historie liegt separat in
+Local Storage und wäre von der IDB-Löschung nicht direkt betroffen. Ein
+gleichnamiges Öffnen mit Schema-Version 1 stellt lediglich die Stores erneut
+her; es stellt keine vorherigen `appState`-Werte wieder her. Ein Abbild in
+zusätzlichem dauerhaften Speicher wäre keine sichere Sofortlösung: die Quelle
+kann Zugangsdaten in der URL enthalten, ein zusätzlicher Klartext-Klon ist
+nicht akzeptabel und ein Backup kann unter Quota-Druck ebenfalls scheitern.
+Ein RAM-Abbild überlebt einen Absturz zwischen Löschung und Wiederanlage nicht.
+
+Auch technisch löst `deleteDatabase()` die offene Fence-/Connection-Frage
+nicht automatisch. Der Adapter schließt seine eigene Verbindung bei
+`versionchange`, aber die App hat keinen globalen Nachweis, dass jede weitere
+Verbindung geschlossen ist. Ein Timeout nach `blocked` beendet die native
+Anfrage nicht; ein späteres `success` könnte nach der Rückkehr aus dem
+Diagnosepfad eintreffen. Prozessabbruch lässt das Ergebnis ebenfalls
+ungewiss. Während dieser Unsicherheit darf weder ein zweiter Löschversuch noch
+ein konkurrierendes `open()`/Sync gestartet werden. Ein Datenbank-Neuaufbau
+setzt zudem keinen repository-lokalen Fence zurück oder beweist ein
+erfolgreiches natives Quota-Reclaim.
+
+Ein kontrollierter vollständiger App-Neustart ist daher die weniger
+destruktive erste Hypothese: nach bestätigtem Transaktionsabschluss und
+Reconciliation beendet er die app-eigenen Verbindungen, lässt die
+persistierten Stores unangetastet und ermöglicht eine frische
+Startup-Validierung. Er kann hängende Prozessressourcen freigeben, beweist
+aber weder native Speicherfreigabe noch Quota-Recovery; nach Neustart keine
+automatische Wiederholung auslösen. Er ist ebenfalls kein sicherer Ersatz für
+das Abwarten eines ungeklärten Transaktionsabschlusses.
+
+**Bewertung:** Die API ist laut Samsung-Dokumentation grundsätzlich plausibel,
+aber `deleteDatabase()` ist derzeit keine sichere Produktions-Recovery für
+diesen Fehler. Sie ist destruktiver als Neustart und kann die geforderte
+Erhaltung von Quelle/Einstellungen bei einem Crash nicht gewährleisten.
+Weder Neustart noch DB-Löschung darf als belegte physische Reclamation
+dargestellt werden. Es gibt keine Freigabe zur Löschung der App-Datenbank,
+Änderung der Fence-Regeln oder automatischen Wiederholung.
+
+**Kleinster möglicher Diagnoseplan, nur nach separater Owner-Freigabe:**
+
+1. Zunächst auf dem TV einen synthetischen, anders benannten Test-DB prüfen:
+   Feature-Detection der verfügbaren IDB-Factory, Erzeugen/Schließen einer
+   Verbindung sowie getrenntes Erfassen von `versionchange`, `blocked`,
+   `error` und `success`. Kein echter Provider, keine URL und keine
+   Zugangsdaten. Das testet API-/Ereignisverhalten, nicht App-DB-Quota oder
+   Flash-Reclamation.
+2. Für den eigentlichen Quota-Fall zuerst nur einen vollständigen App-Neustart
+   als eigene, genehmigte TV-Probe erwägen: Reset muss terminal bestätigt und
+   reconciled sein; anschließend Start-/Quotafehler messen, ohne Sync
+   automatisch erneut auszuführen. Quelle, Einstellungen und Resume prüfen.
+3. Eine Probe gegen `streamx-catalog-v1` nur nach separater Entscheidung zu
+   Datenverlustschutz und Testumfang. Ohne dauerhaftes, geprüftes und
+   credential-sicheres Erhaltungsverfahren kann sie die Anforderungen an
+   Quelle/Einstellungen nicht crash-sicher erfüllen; daher hier **nicht
+   empfohlen und nicht freigegeben**.
+
+**Harte Abbruchbedingungen:** Kein Löschen der App-Datenbank bei aktiver oder
+ungeklärter Transaktion, Sync/Cleanup, unbestätigtem Reset, offenem Fence oder
+unklarer Verbindungslage. Bei `blocked`, `error`, fehlendem terminalen Event,
+Timeout oder Prozessabbruch ist das Ergebnis **ungewiss**: keine Wiederholung,
+kein paralleles Öffnen, kein Sync und keine Behauptung über Datenlöschung oder
+Reclamation; Zustand und Diagnose sichern und Owner-Entscheidung einholen.
+Vor jeglicher späteren Wiederanlage müssten die Datenbanklöschung terminal
+bestätigt sowie IDB-Version und Stores geprüft sein. Kein TV-Versuch, Merge
+oder Release aus diesem Analyseauftrag.
 
 ## Status und gepinnte Quelle
 
