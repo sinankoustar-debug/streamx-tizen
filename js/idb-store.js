@@ -157,7 +157,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
         pendingOutcome = false; uncertain -= 1; late[outcome] += 1;
         if (options.onSettled) { try { options.onSettled(outcome); } catch (ignore) { /* Diagnostic hook only. */ } }
       }
-      function observe(kind) {
+      function observe(kind, eventError) {
         try {
           if (options.metrics && options.metrics.observe) {
             var elapsed = nativeStart === undefined ? null : now() - nativeStart;
@@ -165,7 +165,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
           }
         } catch (ignore) { /* Optional diagnostic only. */ }
         if (runOptions && runOptions.onNative && (kind === 'complete' || kind === 'abort' || kind === 'timeout')) {
-          try { runOptions.onNative(kind, Math.max(0, now() - began), timedOut); } catch (ignoreNative) { /* Diagnostic hook only. */ }
+          try { runOptions.onNative(kind, Math.max(0, now() - began), timedOut, finished, eventError ? safeError(eventError) : null); } catch (ignoreNative) { /* Diagnostic hook only. */ }
         }
       }
       try {
@@ -173,13 +173,16 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
         tx = db.transaction(names, mode);
         try { nativeStart = now(); } catch (ignore) { /* Timing is optional. */ }
         tx.oncomplete = function () { observe('complete'); if (finished) settled('committed'); else finish(null); };
-        tx.onabort = function () { observe('abort'); if (finished) settled('aborted'); else finish(reason || safeError(tx.error, 'REPO_TRANSACTION_ABORTED')); };
+        tx.onabort = function () { observe('abort', tx.error); if (finished) settled('aborted'); else finish(reason || safeError(tx.error, 'REPO_TRANSACTION_ABORTED')); };
         tx.onerror = function (event) {
           observe('error');
           if (reason) return;
           var target = event && event.target, store = storeOf(target);
           reason = safeError(target && target.error || tx.error, 'REPO_TRANSACTION_FAILED');
           if (store) reason.store = store;
+          if (runOptions && runOptions.onNative) {
+            try { runOptions.onNative('error', Math.max(0, now() - began), timedOut, finished, safeError(reason)); } catch (ignoreTransactionError) { /* Diagnostic hook only. */ }
+          }
         };
         timer = schedule(function () {
           timer = undefined; timedOut = true;
@@ -203,10 +206,14 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
           store: function (name) { return tx.objectStore(name); },
           fail: abort,
           result: function (value) { result = value; },
-          request: function (request, handler) {
+          request: function (request, handler, operation) {
+            var requestStarted = now();
             request.onerror = function () {
               var e = safeError(request.error), store = storeOf(request);
               if (store) e.store = store;
+              if (runOptions && runOptions.onRequestError) {
+                try { runOptions.onRequestError(operation || null, Math.max(0, now() - requestStarted), e); } catch (ignoreRequestError) { /* Diagnostic hook only. */ }
+              }
               abort(e);
             };
             request.onsuccess = function () {

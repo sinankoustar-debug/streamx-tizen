@@ -64,7 +64,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
       },
       onVersionChange: function () { verified = null; fresh = false; if (op) cancel(op, 'REPO_VERSION_CHANGED'); } });
     function newReport(phase) { return { phase: phase, code: 'OK', removedGenerations: 0, removedRecords: 0, cleanupIncomplete: false, quotaBytes: null, usedBytes: null,
-      failure: null, cleanupFailure: null, releaseFailure: null, leaseReleased: null }; }
+      failure: null, cleanupFailure: null, releaseFailure: null, leaseReleased: null, acquire: null }; }
     function detail(e, phase) {
       if (!e) return null;
       return { code: e.code, nativeName: e.nativeName || null, phase: phase || null, subphase: e.subphase || null, store: e.store || null,
@@ -77,13 +77,28 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
     function phaseEnd(phase,start,failed) {
       try { if(options.metrics && options.metrics.observe) options.metrics.observe(phase,start===null?null:now()-start,failed?'error':'ok'); } catch(ignore) {}
     }
+    function elapsedSince(start) { try { return start === null ? null : Math.max(0, now() - start); } catch(ignore) { return null; } }
+    function beginAcquireDiagnostic(owner) {
+      var diagnostic = { open: 'pending', openMs: null, openError: null, read: 'pending', readMs: null, put: 'not-started',
+        putMs: null, requestError: null, transactionError: null, nativeTerminal: null };
+      owner.acquireDiagnostic = diagnostic;
+      owner.openStarted = phaseStart();
+      storageReport.acquire = diagnostic;
+    }
+    function finishOpenDiagnostic(owner, error) {
+      var diagnostic = owner.acquireDiagnostic;
+      if (!diagnostic) return;
+      diagnostic.open = error ? 'error' : 'ok';
+      diagnostic.openMs = elapsedSince(owner.openStarted);
+      diagnostic.openError = error ? detail(error, 'open') : null;
+    }
     function err(code) { return Store.error(code); }
     function clean(e) { return Store.safeError(e); }
     function init(callback) {
       if (!range || !Catalog || !Parser || !integer(leaseMs) || !integer(downloadMs) || leaseMs <= Math.max(downloadMs,options.timeoutMs || 15000) || downloadMs < 1) { callback(err('REPO_OPTIONS_INVALID')); return; }
       driver.open(function (e, info) { if (!e) fresh = info.fresh; callback(e, e ? null : { fresh: fresh, schemaVersion: Store.VERSION, formatVersion: Catalog.FORMAT_VERSION }); });
     }
-    function run(owner, names, mode, body, callback, publication) {
+    function run(owner, names, mode, body, callback, publication, runOptions) {
       if (owner && (owner.done || owner.finishing)) return;
       if (owner && owner.cancelCode) { fail(owner, err(owner.cancelCode)); return; }
       var completed = false;
@@ -98,7 +113,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
           if (owner.cancelCode && !owner.published) e = err(owner.cancelCode);
         }
         callback(e, result);
-      });
+      }, runOptions);
       if (owner && !completed) owner.tx = handle;
     }
     function lease(api, owner, callback) {
@@ -638,14 +653,40 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
       catch (e) { ready(e); }
     }
     function acquire(owner, callback) {
+      var diagnostic = owner.acquireDiagnostic, readStarted = null;
       owner.leaseAttempted = true;
       run(owner,['appState'],'readwrite',function (api) {
+        readStarted = phaseStart();
         api.request(api.store('appState').get('syncLease'),function (l) {
+          if (diagnostic) { diagnostic.read = 'ok'; diagnostic.readMs = elapsedSince(readStarted); }
           if (l && l.expiresAt > now() && !orphanTokens[l.token]) throw err('REPO_SYNC_BUSY');
-          api.store('appState').put({ key: 'syncLease', token: owner.token, expiresAt: now()+leaseMs });
+          if (diagnostic) diagnostic.put = 'pending';
+          var putStarted = phaseStart();
+          owner.putStarted = putStarted;
+          api.request(api.store('appState').put({ key: 'syncLease', token: owner.token, expiresAt: now()+leaseMs }),function () {
+            if (diagnostic) { diagnostic.put = 'ok'; diagnostic.putMs = elapsedSince(putStarted); }
+          }, 'lease-put');
           if (l) api.result(l.token);
-        });
-      },function (e, replaced) { if (!e && replaced) delete orphanTokens[replaced]; callback(e); });
+        }, 'lease-read');
+      },function (e, replaced) {
+        if (diagnostic) {
+          if (diagnostic.read === 'pending') { diagnostic.read = 'error'; diagnostic.readMs = elapsedSince(readStarted); }
+          if (!e && diagnostic.put === 'pending') { diagnostic.put = 'ok'; diagnostic.putMs = elapsedSince(owner.putStarted); }
+          else if (e && diagnostic.put === 'pending') { diagnostic.put = 'error'; diagnostic.putMs = elapsedSince(owner.putStarted); }
+        }
+        if (!e && replaced) delete orphanTokens[replaced];
+        callback(e);
+      }, false, {
+        onRequestError: function (operation, elapsed, error) {
+          if (diagnostic) diagnostic.requestError = { operation: operation, elapsedMs: elapsed,
+            code: error.code, nativeName: error.nativeName || null, store: error.store || null };
+        },
+        onNative: function (kind, elapsed, timedOut, late, error) {
+          if (!diagnostic) return;
+          if (kind === 'error') { diagnostic.transactionError = detail(error, 'acquire'); diagnostic.transactionError.elapsedMs = elapsed; }
+          else diagnostic.nativeTerminal = { kind: kind, elapsedMs: elapsed, timedOut: timedOut, late: !!late, error: detail(error, 'acquire') };
+        }
+      });
     }
     // Single-use approval stays inside this repository instance. The UI never
     // receives a source URL or a serialised marker. A retry revalidates active.
@@ -984,8 +1025,10 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
       retirement = null;
       auditEpoch++;if(provisional)verified=null;provisional=null;op = owner;stopInfo();
       storageReport = newReport('preflight');
+      beginAcquireDiagnostic(owner);
       owner.step = 'open';
       init(function (e) {
+        finishOpenDiagnostic(owner, e);
         if (owner.done || owner.finishing) return;
         if (e) { fail(owner,e); return; }
         owner.step = 'acquire';
@@ -1385,11 +1428,21 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
     }
     function startInfo(job) {
       var started = now(), totals = { generations: 0, entries: 0, groups: 0, bytes: 0 }, batches = 0, records = 0, metaRecords = 0;
-      var signature = null, startEntries = null;
+      var signature = null, startEntries = null, phaseMs = { metadata: 0, entries: 0, verify: 0 }, phaseRuns = { metadata: 0, entries: 0, verify: 0 };
+      var activePhase = null, activeStarted = null;
       var deadline = schedule(function () { deadline = null; job.end('deadline'); }, infoDeadlineMs);
       function value(status) {
         return { totalEntries:startEntries, generations: totals.generations, entries: totals.entries, groups: totals.groups, bytes: totals.bytes,
-          status: status, complete: status === 'complete', coherent: false, estimate: true, batches: batches, records: records, elapsedMs: Math.max(0, now() - started) };
+          status: status, complete: status === 'complete', coherent: false, estimate: true, batches: batches, records: records, elapsedMs: Math.max(0, now() - started),
+          phases: { metadataMs: phaseMs.metadata, entryMs: phaseMs.entries, verifyMs: phaseMs.verify, metadataRuns: phaseRuns.metadata,
+            entryRuns: phaseRuns.entries, verifyRuns: phaseRuns.verify, active: activePhase,
+            activeMs: activePhase && activeStarted !== null ? Math.max(0, now() - activeStarted) : 0 } };
+      }
+      function phaseStart(name) { activePhase = name; activeStarted = now(); phaseRuns[name] += 1; }
+      function phaseEnd(name) {
+        if (activePhase !== name || activeStarted === null) return;
+        phaseMs[name] += Math.max(0, now() - activeStarted);
+        activePhase = null; activeStarted = null;
       }
       job.drop = function (caller) {
         var at = job.done ? -1 : job.callers.indexOf(caller);
@@ -1423,11 +1476,13 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
       function verify() {
         var changed = true;
         job.timer = null;
+        phaseStart('verify');
         job.tx = driver.run(['appState','catalogMeta','catalogEntries'],'readonly',function (api) {
           guard(api, true, function (current, metaCount, entryCount) {
             changed = current !== signature || entryCount !== startEntries || entryCount !== totals.entries || metaCount !== metaRecords;
           });
         },function (e) {
+          phaseEnd('verify');
           if (job.done) return;
           job.tx = null;
           if (e) job.end(null, e); else job.end(changed ? 'interrupted' : 'complete');
@@ -1436,6 +1491,8 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
       function batch(store, after) {
         job.timer = null; batches += 1;
         var visited = 0, last = after, exhausted = false, changed = false;
+        var phase = store === 'catalogMeta' ? 'metadata' : 'entries';
+        phaseStart(phase);
         job.tx = driver.run(['appState','catalogMeta','catalogEntries'],'readonly',function (api) {
           guard(api, signature === null, function (current, metaCount, entryCount) {
             if (signature === null) { signature = current; startEntries = entryCount; }
@@ -1450,6 +1507,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
             });
           });
         },function (e) {
+          phaseEnd(phase);
           if (job.done) return;
           job.tx = null;
           if (e) { job.end(null, e); return; }
@@ -1474,6 +1532,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
         var o = driver.outcomes();
         return {nextWriteBatch:smallWrites?50:250,lastSync:lastSync && JSON.parse(JSON.stringify(lastSync)),lastRemoval:lastRemoval && {ms:lastRemoval.ms,batches:lastRemoval.batches,rows:lastRemoval.rows},failurePhase:storageReport.failurePhase || null,phase:storageReport.phase,code:storageReport.code,removedGenerations:storageReport.removedGenerations,removedRecords:storageReport.removedRecords,cleanupIncomplete:storageReport.cleanupIncomplete,quotaBytes:null,usedBytes:null,
           failure:storageReport.failure,cleanupFailure:storageReport.cleanupFailure,releaseFailure:storageReport.releaseFailure,leaseReleased:storageReport.leaseReleased,
+          acquire:storageReport.acquire && JSON.parse(JSON.stringify(storageReport.acquire)),
           uncertainTransactions:o.uncertain,lateCommits:o.lateCommits,lateAborts:o.lateAborts,
           recoveryRequired:!!recovery,recoveryFailure:recoveryFailure,
           resetTerminal:resetDiagnostic && {terminal:resetDiagnostic.terminal,elapsedMs:resetDiagnostic.elapsedMs,timedOut:resetDiagnostic.timedOut}};
@@ -1484,8 +1543,10 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
         var owner = { token: 'sx-clean-'+now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-'+(++serial), timer: null, callback: callback, progress: { phase: 'maintenance', entries: 0 } };
         if(provisional){callback(err('REPO_SYNC_BUSY'));return;}
         op = owner;stopInfo();storageReport = newReport('maintenance');
+        beginAcquireDiagnostic(owner);
         owner.step = 'open';
         init(function (e) {
+          finishOpenDiagnostic(owner, e);
           if (e) { fail(owner,e); return; }
           owner.step = 'acquire';
           acquire(owner,function (bad) {

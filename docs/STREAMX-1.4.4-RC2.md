@@ -48,11 +48,26 @@ Fehlerort noch, warum Speicher fehlt. Ein nach Reset weiter bestehender
 nativer Quota-Druck ist eine mögliche, unbestätigte Erklärung. Synthetische
 Fehlerinjektion bildet die native Quota und Reclamation nicht nach.
 
-Nächster sicherer Schritt ist eine getrennte Diagnose mit terminalem
-Transaktionsstatus und Zeitmessung je Lese-/Schreibphase, ohne URL oder
-Credentials zu protokollieren. Close/Reopen ist nur eine zu prüfende,
-nicht garantierte Option nach gesichertem Abschluss und Reconciliation;
-es darf keinen unsicheren Abschluss, Fence oder fremden Lease umgehen.
+Die Diagnose zeigt nun Open-/Lease-Read-/Lease-Put-Zustand und Zeiten,
+benannten Request-Fehler, separat beobachtetes `transaction.onerror` sowie
+das native Complete-/Abort-/Timeout-Ereignis. Es werden nur feste
+Operationsnamen, freigegebene Fehlercodes/native Namen/Store-Namen und
+Zeitwerte ausgegeben, keine URL, Lease-Token, Datensätze oder Rohfehlermeldung.
+Die F14-Antwort zeigt kumulierte Zeiten und Laufzahlen für Metadaten-, Eintrags-
+und Abschlussprüfungs-Transaktionen sowie die gerade aktive Phase bei Timeout.
+Das sind Diagnosezeiten, keine nativen Quota- oder Speichermesswerte.
+
+Close/Reopen wurde geprüft, aber nicht als Recovery implementiert. Es wäre nur
+nach gesichertem Reset-Terminal und abgeschlossener Reconciliation eine
+manuelle Diagnosefolge; es darf keinen unsicheren Abschluss, Fence oder
+fremden Lease umgehen.
+Ein automatischer Reopen-Patch ist nicht gerechtfertigt: `close()` beendet
+die Repository-Nutzung und schließt dessen Verbindung, wartet aber nicht
+selbst auf alle nativen Transaktionsereignisse. Eine neue Repository-Instanz
+kann den lokalen Fence der alten Instanz nicht übernehmen und kontrolliert
+nicht alle weiteren IDB-Verbindungen. Daher wird Reopen nur nach bestätigtem
+Reset-Terminal und abgeschlossener Reconciliation als manuelle Diagnosefolge
+betrachtet, nicht als Quota-Recovery oder Retry.
 Keine automatische Wiederholung oder Löschung. Eine Datenbankneuanlage wäre
 destruktiv und benötigt eine gesonderte Nutzerentscheidung sowie ein
 geprüftes Schutzkonzept für Einstellungen, Quelle und Resume; sie ist nicht

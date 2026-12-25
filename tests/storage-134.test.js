@@ -55,8 +55,66 @@ test('R1 quota at lease acquisition: no download, active/source kept, exact subp
  const d=r.getStorageDiagnostics();
  assert.equal(d.failurePhase,'preflight');assert.equal(d.failure.subphase,'acquire');assert.equal(d.failure.nativeName,'QuotaExceededError');
  assert.equal(d.cleanupIncomplete,false);assert.equal(d.cleanupFailure,null);assert.equal(d.leaseReleased,true);assert.equal(d.removedRecords,0);
+ assert.equal(d.acquire.open,'ok');assert.equal(d.acquire.read,'ok');assert.equal(d.acquire.put,'error');
+ assert.equal(d.acquire.requestError.operation,'lease-put');assert.equal(d.acquire.requestError.nativeName,'QuotaExceededError');
+ assert.equal(d.acquire.nativeTerminal.kind,'abort');assert.equal(typeof d.acquire.nativeTerminal.elapsedMs,'number');
+ assert(!JSON.stringify(d.acquire).includes(url));assert(!JSON.stringify(d.acquire).includes('token'));
  db.onRequest=null;assert.equal((await call(r,'getActive')).catalog.catalogId,old);
  assert.equal((await call(r,'getConfiguration',{})).activeUrl,url);
+});
+
+test('acquire diagnostic separates open/read/put and records explicit retry after transient quota',async t=>{
+ const {db,r}=await seed(t,20),before=(await call(r,'getConfiguration',{})).activeUrl;let attempts=0,loads=0;
+ db.onRequest=i=>i.store==='appState'&&i.method==='put'&&i.key==='syncLease'&&++attempts===1?'QuotaExceededError':null;
+ await assert.rejects(call(r,'sync',{sourceUrl:before,load(){loads++;}}),{code:'REPO_QUOTA',subphase:'acquire'});
+ let diagnostic=r.getStorageDiagnostics().acquire;
+ assert.equal(diagnostic.open,'ok');assert.equal(diagnostic.read,'ok');assert.equal(diagnostic.put,'error');
+ assert.equal(diagnostic.nativeTerminal.kind,'abort');assert.equal(diagnostic.requestError.operation,'lease-put');
+ assert.equal(loads,0);assert.equal(attempts,1);
+ db.onRequest=null;
+ const result=await call(r,'sync',{sourceUrl:before,text:make(21)});
+ diagnostic=r.getStorageDiagnostics().acquire;
+ assert.equal(result.catalog.count,21);assert.equal(diagnostic.open,'ok');assert.equal(diagnostic.read,'ok');
+ assert.equal(diagnostic.put,'ok');assert.equal(diagnostic.nativeTerminal.kind,'complete');
+ assert.equal(attempts,1);assert.equal(loads,0);
+});
+
+test('acquire diagnostic distinguishes commit-time abort from a lease request error',async t=>{
+ const {db,r}=await seed(t,20);let armed=true;
+ db.beforeCommit=tx=>{
+  const pending=tx.changes.get('appState');
+  if(armed&&tx.mode==='readwrite'&&pending&&pending.has(JSON.stringify('syncLease'))){armed=false;return 'QuotaExceededError';}
+  return null;
+ };
+ await assert.rejects(call(r,'sync',{sourceUrl:url,text:make(1)}),{code:'REPO_QUOTA',subphase:'acquire'});
+ const diagnostic=r.getStorageDiagnostics().lastSync.acquire;
+ assert.equal(diagnostic.requestError,null);assert.equal(diagnostic.put,'ok');
+ assert.equal(diagnostic.nativeTerminal.kind,'abort');assert.equal(diagnostic.nativeTerminal.error.nativeName,'QuotaExceededError');
+ db.beforeCommit=null;assert.equal((await call(r,'getActive')).catalog.count,20);
+});
+
+test('acquire diagnostic keeps caller timeout separate from a late native complete',async t=>{
+ const db=model(),initial=Repo.create({indexedDB:db,keyRange:db.keyRange});await call(initial,'sync',{sourceUrl:url,text:make(20)});initial.close();
+ const held=holdTerminal(db,names=>names.length===1&&names[0]==='appState');
+ const r=Repo.create({indexedDB:db,keyRange:db.keyRange,timeoutMs:20,terminalGraceMs:20});t.after(()=>r.close());
+ let loads=0;const failure=await new Promise(resolve=>r.sync({sourceUrl:url,text:make(1),load(){loads++;}},resolve));
+ assert.equal(failure.code,'REPO_TRANSACTION_TIMEOUT');assert.equal(failure.outcome,'uncertain');assert(held.complete);
+ assert.equal(loads,0);assert.equal(r.getStorageDiagnostics().acquire.nativeTerminal.kind,'timeout');
+ held.deliver();await until(()=>r.getStorageDiagnostics().uncertainTransactions===0);
+ const terminal=r.getStorageDiagnostics().acquire.nativeTerminal;
+ assert.equal(terminal.kind,'complete');assert.equal(terminal.late,true);assert.equal(terminal.error,null);
+});
+
+test('blocked IndexedDB open is reported without acquire writes or an automatic retry',async t=>{
+ const db=model();db.blocked=true;let writes=0;db.onRequest=i=>{if(['put','add','delete','clear'].includes(i.method))writes++;};
+ const r=Repo.create({indexedDB:db,keyRange:db.keyRange,timeoutMs:30});t.after(()=>r.close());
+ await assert.rejects(call(r,'sync',{sourceUrl:url,text:make(1)}),{code:'REPO_OPEN_BLOCKED'});
+ const diagnostic=r.getStorageDiagnostics().acquire;
+ assert.equal(diagnostic.open,'error');assert.equal(diagnostic.openError.code,'REPO_OPEN_BLOCKED');
+ assert.equal(diagnostic.read,'pending');assert.equal(diagnostic.put,'not-started');
+ assert.equal(writes,0);
+ db.resumeOpen();await wait(5);
+ assert.equal(db.connections(NAME),0);
 });
 
 test('post-reset acquire quota preserves empty catalog and preferences across reopen until explicit retry',async t=>{
@@ -86,10 +144,12 @@ test('empty storageInfo completes normally and reports a delayed read as deadlin
  const empty=await call(r,'storageInfo');
  assert.deepEqual({status:empty.status,complete:empty.complete,entries:empty.entries,groups:empty.groups,generations:empty.generations,bytes:empty.bytes},
   {status:'complete',complete:true,entries:0,groups:0,generations:0,bytes:0});
+ assert.equal(empty.phases.active,null);assert(empty.phases.metadataRuns>0);assert(empty.phases.entryRuns>0);assert.equal(empty.phases.verifyRuns,1);
  r.close();const delayed=Repo.create({indexedDB:db,keyRange:db.keyRange,storageInfoDeadlineMs:5});t.after(()=>delayed.close());
  await call(delayed,'init');db.delayRequest=()=>30;
  const timed=await call(delayed,'storageInfo');db.delayRequest=null;
  assert.equal(timed.status,'deadline');assert.equal(timed.complete,false);
+ assert.equal(timed.phases.active,'metadata');assert(timed.phases.activeMs>0);
  assert.deepEqual(STORES.map(s=>db.inspect(NAME,s)),before);
 });
 
@@ -422,7 +482,10 @@ test('lease ownership: a live foreign lease blocks sync, cleanup and reset until
  const other=Repo.create({indexedDB:db,keyRange:db.keyRange,now:()=>now});t.after(()=>other.close());
  let received;const held=call(other,'sync',{sourceUrl:url+'-other',load(cb){received=cb;}}).catch(e=>e.code);
  await until(()=>!!received);
+ const foreignLease=lease(db);
  await assert.rejects(call(r,'sync',{sourceUrl:url,text:make(1)}),{code:'REPO_SYNC_BUSY',subphase:'acquire'});
+ const diagnostic=r.getStorageDiagnostics();assert.equal(diagnostic.acquire.read,'ok');assert.equal(diagnostic.acquire.put,'not-started');
+ assert.equal(diagnostic.leaseReleased,true);assert.equal(lease(db).token,foreignLease.token);
  await assert.rejects(call(r,'cleanup'),{code:'REPO_SYNC_BUSY'});
  await assert.rejects(resetCall(r),{code:'REPO_SYNC_BUSY'});
  assert.equal((await call(r,'getActive')).catalog.count,20);
@@ -469,6 +532,7 @@ test('R8 UI shows immediate pending feedback, deduplicates and ignores results a
  h.advance(1300);h.pointer(h.el('storage-info'));assert.equal(callbacks.length,1);assert.match(h.el('storage-status').textContent,/noch ermittelt/);
  const value=await new Promise(resolve=>original((e,v)=>resolve(v)));
  callbacks[0](null,value);assert.match(h.el('storage-status').textContent,/Gezählte Einträge: 200\nGenerationen: 1 \/ Gruppen:/);
+ assert.match(h.el('storage-status').textContent,/Lesephasen ms \(Läufe\): Metadaten/);
  h.advance(1300);h.pointer(h.el('storage-info'));assert.equal(callbacks.length,2);
  h.el('close-settings').click();assert(h.el('settings').classList.contains('hidden'));
  const statusBefore=h.el('storage-status').textContent;callbacks[1](null,value);
@@ -495,12 +559,21 @@ test('UI storage-info failure presents a single labelled diagnostic',async t=>{
 
 test('UI quota text no longer claims measured free space and shows safe detail only',async t=>{
  const {db}=await seed(t,20),h=harness({db});t.after(()=>h.close());await h.settle();
+ const entry={type:'movies',stableId:'synthetic-resume',url:'https://streamx-test.invalid/resume',name:'Synthetic resume'};
+ h.context.__testAPI.resumeHistory.save(entry,20000,120000);
+ const resumeBefore=h.context.__testAPI.resumeHistory.get(entry),appStateBefore=db.inspect(NAME,'appState');
  db.onRequest=i=>i.store==='appState'&&i.method==='put'&&i.key==='syncLease'?'QuotaExceededError':null;
  h.start(url+'-quota');await h.settle();db.onRequest=null;
  const text=h.el('settings-status').textContent;
  assert.match(text,/Schreibvorgang abgelehnt \(Quote\)/);assert.match(text,/REPO_QUOTA \/ QuotaExceededError \/ acquire/);
  assert(!text.includes('Nicht genug Speicher'));assert(!text.includes('http'));
  assert.equal(h.repo.getStorageDiagnostics().lastSync.code,"REPO_QUOTA");
+ assert.equal(h.repo.getStorageDiagnostics().lastSync.acquire.requestError.operation,'lease-put');
+ h.pointer(h.el('settings-btn'));h.el('settings').querySelector('[data-settings-category="storage"]').click();
+ h.pointer(h.el('storage-info'));await h.settle();
+ assert.match(h.el('storage-status').textContent,/Acquire: open ok .* Lease-Read ok .* Lease-Put error/);
+ assert.deepEqual(db.inspect(NAME,'appState'),appStateBefore);
+ assert.deepEqual(h.context.__testAPI.resumeHistory.get(entry),resumeBefore);
 });
 
 test('R9 missing abort event: bounded first-error callback, writes fenced until the native outcome settles',async t=>{
