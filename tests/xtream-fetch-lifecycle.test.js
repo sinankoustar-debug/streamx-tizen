@@ -10,14 +10,16 @@ function deferred() {
 }
 function harness(options={}) {
  const calls=[],timers=[];
- const lifecycle=Lifecycle.create({
+ const lifecycleOptions={
   baseUrl:options.baseUrl||'https://synthetic.invalid:8443/api',
   allowHttp:options.allowHttp===true,URL,timeoutMs:options.timeoutMs||100,
-  maxRequests:options.maxRequests||1,maxResponseChars:options.maxResponseChars||100,
+  maxRequests:options.maxRequests||1,
   fetch(url,init){const call={url,init,fetch:deferred()};calls.push(call);return call.fetch.promise;},
   setTimeout(fn){const timer={fn};timers.push(timer);return timer;},
   clearTimeout(timer){timer.cleared=true;}
- });
+ };
+ if(options.maxResponseChars!==undefined)lifecycleOptions.maxResponseChars=options.maxResponseChars;
+ const lifecycle=Lifecycle.create(lifecycleOptions);
  return {lifecycle,calls,timers};
 }
 function response(body,status=200,headers={}) {
@@ -127,6 +129,55 @@ test('HTTP status, malformed JSON and bounded response size settle only after bo
  assert.deepEqual(out[2],{code:'XTREAM_FETCH_TOO_LARGE'});
  assert.equal(h.lifecycle.activeCount(),0);
  assert(!JSON.stringify(out).includes('private'));
+});
+
+test('response budget counts UTF-16 code units after text completion while Content-Length is compared as bytes',async()=>{
+ const text=JSON.stringify('😀'.repeat(49));
+ assert.equal(text.length,100);
+ assert.equal(Buffer.byteLength(text,'utf8'),198);
+
+ const withoutHeader=harness({maxResponseChars:100}),accepted=[];
+ withoutHeader.lifecycle.request('https://synthetic.invalid:8443/api',(error,data)=>accepted.push([error,data]));
+ const acceptedBody=ok(text);
+ withoutHeader.calls[0].fetch.resolve(response(acceptedBody.body));
+ await Promise.resolve();
+ acceptedBody.finish();
+ await Promise.resolve();await Promise.resolve();
+ assert.deepEqual(accepted,[[null,'😀'.repeat(49)]]);
+ assert.equal(withoutHeader.lifecycle.activeCount(),0);
+
+ const withByteHeader=harness({maxResponseChars:100}),rejected=[];
+ withByteHeader.lifecycle.request('https://synthetic.invalid:8443/api',error=>rejected.push(error));
+ const rejectedBody=ok(text);
+ withByteHeader.calls[0].fetch.resolve(response(rejectedBody.body,200,{'content-length':'198'}));
+ await Promise.resolve();
+ rejectedBody.finish();
+ await Promise.resolve();await Promise.resolve();
+ assert.deepEqual(rejected,[{code:'XTREAM_FETCH_TOO_LARGE'}]);
+ assert.equal(withByteHeader.lifecycle.activeCount(),0);
+});
+
+test('default response budget is exactly 2 Mi UTF-16 code units',async()=>{
+ const h=harness(),out=[],limit=2097152;
+ const exact=JSON.stringify('a'.repeat(limit-2));
+ assert.equal(exact.length,limit);
+ h.lifecycle.request('https://synthetic.invalid:8443/api',(error,data)=>out.push([error,data]));
+ const exactBody=ok(exact);
+ h.calls[0].fetch.resolve(response(exactBody.body));
+ await Promise.resolve();
+ exactBody.finish();
+ await Promise.resolve();await Promise.resolve();
+ assert.equal(out[0][0],null);
+ assert.equal(out[0][1].length,limit-2);
+
+ h.lifecycle.request('https://synthetic.invalid:8443/api',error=>out.push(error));
+ const over=ok(JSON.stringify('a'.repeat(limit-1)));
+ h.calls[1].fetch.resolve(response(over.body));
+ await Promise.resolve();
+ over.finish();
+ await Promise.resolve();await Promise.resolve();
+ assert.deepEqual(out[1],{code:'XTREAM_FETCH_TOO_LARGE'});
+ assert.equal(h.lifecycle.activeCount(),0);
 });
 
 test('URL scheme, authority, origin, and explicit HTTP consent are validated before fetch',()=>{

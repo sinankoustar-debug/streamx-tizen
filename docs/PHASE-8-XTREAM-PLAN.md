@@ -1303,6 +1303,116 @@ Live-Kategorieauswahl angezeigt. Das beobachtete kurzzeitige „keine sichtbaren
 Zeilen“ ist damit eine Such-/Kategorieselection-UI-Transition, kein
 Katalogverlust; es wurde keine Produktkorrektur vorgenommen.
 
+### 8.5b.1 Analyse des Fetch-Antwortbudgets (ohne Produktänderung)
+
+Reproduzierbare Analyse: `node --expose-gc
+scripts/analyze-xtream-fetch-budget.js > docs/streamx-xtream-fetch-budget-8.5b.1.json`.
+Der Hostgenerator verwendet nur synthetische IDs, Namen, Kategorien und
+repräsentative Metadaten; keine Provider-/Playback-URLs, Konten oder
+Katalogdaten. Für 2k, 10k, 50k und 76,080 Titel werden alle sechs initialen
+Katalogaktionen einzeln gemessen: je drei Kategorien- und Titellisten für
+Live, VOD und Series. Zusätzlich enthält der Bericht Auth und 51 on-demand
+Serienepisoden. Bei Kategorien sind 50 synthetische Gruppen je Typ angesetzt.
+Der Titel-Body wird mit minimalen Normalisierungsfeldern und einem getrennten
+repräsentativen Metadatenprofil verglichen. UTF-8-Bytes, JSON-Textlänge
+(UTF-16-Code-Units), theoretische UTF-16-Bytes und serialisierte normalisierte
+Projektionen je Endpoint sind im JSON enthalten. Die Projektion schätzt keine
+JavaScript-Objekt-/Index-/Allocator-Kosten.
+
+Der Fetch-Lifecycle setzt standardmäßig `maxResponseChars = 2,097,152`
+(2 Mi Code-Units), konfigurierbar bis höchstens 16 Mi Code-Units. Die
+Grenzprüfung erfolgt erst **nach** `response.text()` und vor `JSON.parse()`;
+damit wird der komplette Body zuerst in einen String aufgelöst. Die
+`Content-Length`-Prüfung liegt ebenfalls an diesem späten Punkt. `text.length`
+zählt UTF-16-Code-Units, während `Content-Length` ein Bytewert ist; der Code
+vergleicht derzeit beide Zahlen gegen denselben Schwellenwert. Das ist bei
+Unicode nicht dieselbe Einheit: ein gültiger JSON-Text mit 100 Code-Units und
+198 UTF-8-Bytes besteht ohne Header ein Budget von 100, wird mit
+`Content-Length: 198` aber abgelehnt. Die Regression
+`node --test tests/xtream-fetch-lifecycle.test.js` belegt beide Fälle. Das
+2-Mi-Limit ist daher ein Post-read Textbudget, keine Vorab-Download- oder
+Peak-RAM-Grenze.
+
+Alle drei Titelaktionen liegen im repräsentativen Modell bei 2k und 10k unter
+dem einzelnen 2-Mi-Code-Unit-Limit. Bei 50k sind alle drei Titelantworten
+größer als das Budget; auch die minimalen Normalisierungsfelder bleiben
+darunter. Bei 76,080 überschreiten sogar die minimalen synthetischen
+Titelantworten die Grenze. Die Tabelle zeigt je Titel-Endpoint
+`UTF-8-Bytes / JSON-Code-Units`; vollständige Werte einschließlich Retained-
+Projektion sowie Kategorie-/Auth-/Episode-Responses stehen im Rohbericht.
+
+| Endpoint-Profil | 2k | 10k | 50k | 76,080 |
+| --- | ---: | ---: | ---: | ---: |
+| Live, minimale Felder | 63,006 / 57,003 | 320,509 / 290,503 | 1,624,474 / 1,474,471 | 2,483,341 / 2,255,101 |
+| Live, typische Metadaten | 177,620 / 171,617 | 896,181 / 866,175 | 4,513,422 / 4,363,419 | 6,884,871 / 6,656,631 |
+| VOD, minimale Felder | 64,340 / 58,337 | 327,078 / 297,081 | 1,657,808 / 1,507,805 | 2,534,061 / 2,305,821 |
+| VOD, typische Metadaten | 307,795 / 301,125 | 1,543,623 / 1,510,293 | 7,741,263 / 7,574,593 | 11,790,461 / 11,536,861 |
+| Series, minimale Felder | 64,243 / 58,249 | 327,078 / 297,081 | 1,657,707 / 1,507,713 | 2,534,061 / 2,305,821 |
+| Series, typische Metadaten | 226,081 / 219,421 | 1,136,997 / 1,103,667 | 5,707,545 / 5,540,885 | 8,696,541 / 8,442,941 |
+
+Die Metadatenprofile sind synthetische Größenannahmen, keine Aussage über
+Providerformate oder durchschnittliche Beschreibungs-/Cast-Längen. Die
+Live/VOD/Series-Antworten enthalten jeweils ID, Name und Kategoriezuordnung;
+typische Zusatzfelder sind im Bericht aufgelistet. `direct_source` bleibt
+leer, und Bild-/Medien-URLs werden ausgelassen.
+
+Die Analyse modelliert zusätzlich zwei Überlappungen. Der tatsächliche
+bereichsweise Refresh fragt für eine Art zwei Endpoints ab; bis zur atomaren
+Übernahme bleibt der alte normalisierte Xtream-Katalog aktiv. Bei 76,080 sind
+die zwei neuen Live-Response-Texte zusammen 6,888,952 UTF-8-Bytes, der
+serialisierte alte Katalog 17,891,567 Bytes und die normalisierte neue
+Live-Projektion 5,642,447 Bytes. Der additive Serialisierungsvergleich ist
+30,422,946 Bytes und zählt weder Objekt-Overhead noch Netz-/Enginebuffer.
+Der Sechs-Endpoint-Modelllauf hält ebenfalls alte normalisierte Daten plus
+sechs neue Body-Strings/Parsed-Payloads/Projektion, um parallele Login-
+Antworten und Austausch-Overlap sichtbar zu machen; dies behauptet keinen
+konkreten App-Lifecycle-Refresh mit sechs Requests. Die erzwungenen
+`process.memoryUsage().heapUsed`-Stichproben des Node-Prozesses (mit explizitem
+GC zwischen Phasen) sind im Bericht enthalten, keine Peak-Messung, kein
+Chromiumwert und keine Tizen-/TV-Prognose.
+
+**Ablehnung und UX:** ein übergroßer Endpoint erhält `XTREAM_FETCH_TOO_LARGE`
+erst nach vollständigem Body-Text. Der Adapter vereinheitlicht Transportfehler
+derzeit zu `XTREAM_PROVIDER_ERROR`; ein fehlgeschlagener Erstaufbau zeigt die
+generische sichere Verbindungsfehlermeldung. Ein fehlgeschlagener manueller
+Bereichsrefresh publiziert die Ersatzdaten nicht und meldet, dass bisherige
+Daten erhalten bleiben. Das ist fail-closed, aber unterscheidet den
+Größenfehler nicht benutzerverständlich. Es gibt keinen Parse-/Teilimport als
+Fallback.
+
+**Tizen 4.0/M56 und Anbieterfähigkeiten:** Samsungs
+[Web Engine Specifications](https://developer.samsung.com/smarttv/develop/specifications/web-engine-specifications.html)
+ordnet 2018/Tizen 4.0/M56 zu, listet Fetch als unterstützt, aber die
+`ReadableStream`-Schnittstelle als nicht unterstützt. Damit ist bounded
+`Response.body.getReader()` für das Ziel laut Tabelle keine verfügbare
+Standardoption; der konkrete Fernseher-Build bleibt ungeprüft. Eine öffentlich
+verfügbare, nicht normative
+[Xtream-kompatible API-Beschreibung](https://github.com/worldofiptvcom/xtream-codes-api/blob/master/docs/player-api/live-streams.md)
+führt `category_id` als optionalen Filter bei Live-Streams auf. Das belegt
+weder Unterstützung auf beliebigen Providern noch dieselben Regeln für VOD
+und Serien. In dieser Referenz ist kein Offset-/Cursor-/Seitengrößenvertrag
+belegt. Die aktuelle Implementierung fordert die sechs Listenendpunkte ohne
+Filter an. Providerfilter und echte Pagination bleiben daher unbekannte
+Fähigkeiten und dürfen nicht als Vollständigkeitsgarantie angenommen werden.
+
+**Optionen und nächste kleine Änderung:** eine pauschale Erhöhung des
+Responsebudgets würde den vollständigen Body-Text und das parse-/normalisierte
+Duplikat gleichzeitig größer machen, ohne ein bekanntes TV-Speicherbudget.
+Sequenzielle Requests senken höchstens die Zahl gleichzeitig aktiver Bodies,
+lösen aber keine einzelne zu große Titelliste. Begrenztes Stream-Lesen ist
+laut Ziel-Engine-Tabelle nicht verfügbar; `Content-Length` allein hilft nicht
+bei fehlendem Header und darf wegen der Body-Terminierung auch nicht zum
+vorzeitigen Freigeben eines Slots führen. Kategorienpartitionierung wäre erst
+nach einer separat belegten Provider-Capability denkbar; die vorhandene
+öffentliche `category_id`-Beschreibung ist dafür nur ein Kandidat, kein
+Vertrag. **Vorgeschlagener nächster Patch 8.5b.2:** das 2-Mi-Limit unverändert
+lassen und den festen Oversize-Fehler ohne Geheimnisse bis zur Xtream-UI
+durchreichen, damit der sichere Erstaufbau-/Refresh-Fehler verständlich
+angezeigt und mit bestehenden Datenbestand-/Fencing-Regeln getestet wird.
+Größere Providerlisten, Chunking oder konfigurierbare Budgets benötigen eine
+separate Entscheidung und belegt begrenzte Providerpartitionierung; hier
+wurde kein Produktcode geändert.
+
 Der isolierte AVPlay-Lab-Hosttest importiert Node-internes Acorn über
 `internal/deps/acorn/acorn/dist/acorn`. Der dokumentierte CI-Befehl verwendet
 `node --expose-internals --test ...`; ein gewöhnliches `node --test` macht

@@ -1,0 +1,1743 @@
+{
+  "kind": "streamx-synthetic-xtream-fetch-budget-analysis",
+  "evidence": "Host Node only; synthetic data; sampled heap is not peak memory or Tizen/TV evidence.",
+  "date": "2026-12-25T07:51:50.532Z",
+  "lifecycle": {
+    "configuredMaxResponseChars": 2097152,
+    "comparisonUnit": "JavaScript string length (UTF-16 code units)",
+    "checkTime": "after response.text() resolves, before JSON.parse()",
+    "contentLengthCaveat": "Numeric Content-Length bytes are compared to the same character limit.",
+    "bodyStreaming": "Not used by current lifecycle; response.text() resolves the complete body."
+  },
+  "metadataProfiles": {
+    "minimum": "Only IDs, names, category IDs, and category names needed for normalization; movie extension and optional metadata omitted.",
+    "representative": "Synthetic live/VOD/series fields commonly present in Xtream-shaped responses; descriptive text and Unicode included; no URLs or credentials.",
+    "representativeFields": {
+      "live": [
+        "stream_type",
+        "added",
+        "is_adult",
+        "epg_channel_id",
+        "tv_archive",
+        "tv_archive_duration",
+        "custom_sid",
+        "direct_source"
+      ],
+      "movies": [
+        "container_extension",
+        "stream_type",
+        "added",
+        "is_adult",
+        "rating",
+        "rating_5based",
+        "year",
+        "genre",
+        "plot",
+        "director",
+        "cast",
+        "custom_sid",
+        "direct_source"
+      ],
+      "series": [
+        "last_modified",
+        "rating",
+        "year",
+        "genre",
+        "plot",
+        "cast",
+        "director"
+      ]
+    },
+    "omissions": "No playback URLs, host URLs, credentials, logos or EPG payloads."
+  },
+  "results": [
+    {
+      "totalTitles": 2000,
+      "titlesByType": {
+        "live": 667,
+        "movies": 667,
+        "series": 666
+      },
+      "categoriesPerType": 50,
+      "perEndpoint": {
+        "auth": {
+          "action": "auth",
+          "profile": "representative",
+          "records": 0,
+          "jsonCodeUnits": 42,
+          "utf8Bytes": 42,
+          "utf16CodeUnits": 42,
+          "utf16Bytes": 84,
+          "wouldExceedCodeUnitBudget": false,
+          "utf8BytesWouldExceedSameNumericBudget": false,
+          "retainedRecords": 0,
+          "retainedJsonCodeUnits": 0,
+          "retainedUtf8Bytes": 0,
+          "retainedUtf16Bytes": 0,
+          "utf8ToUtf16Ratio": 0.5,
+          "sampledNodeHeapUsedBytes": {
+            "beforeEndpoint": 3989904,
+            "withResponseText": 3989968,
+            "withParsedPayload": 3990456,
+            "withNormalizedProjection": 3990472
+          }
+        },
+        "minimumNormalizedFields": [
+          {
+            "action": "get_live_categories",
+            "profile": "minimum",
+            "records": 50,
+            "jsonCodeUnits": 3231,
+            "utf8Bytes": 3381,
+            "utf16CodeUnits": 3231,
+            "utf16Bytes": 6462,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 50,
+            "retainedJsonCodeUnits": 5121,
+            "retainedUtf8Bytes": 5271,
+            "retainedUtf16Bytes": 10242,
+            "utf8ToUtf16Ratio": 0.5232,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 3949880,
+              "withResponseText": 3959136,
+              "withParsedPayload": 3966080,
+              "withNormalizedProjection": 3986832
+            }
+          },
+          {
+            "action": "get_live_streams",
+            "profile": "minimum",
+            "records": 667,
+            "jsonCodeUnits": 57003,
+            "utf8Bytes": 63006,
+            "utf16CodeUnits": 57003,
+            "utf16Bytes": 114006,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 667,
+            "retainedJsonCodeUnits": 136793,
+            "retainedUtf8Bytes": 144797,
+            "retainedUtf16Bytes": 273586,
+            "utf8ToUtf16Ratio": 0.5527,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 3958048,
+              "withResponseText": 4075832,
+              "withParsedPayload": 4205208,
+              "withNormalizedProjection": 4657416
+            }
+          },
+          {
+            "action": "get_vod_categories",
+            "profile": "minimum",
+            "records": 50,
+            "jsonCodeUnits": 3331,
+            "utf8Bytes": 3481,
+            "utf16CodeUnits": 3331,
+            "utf16Bytes": 6662,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 50,
+            "retainedJsonCodeUnits": 5421,
+            "retainedUtf8Bytes": 5571,
+            "retainedUtf16Bytes": 10842,
+            "utf8ToUtf16Ratio": 0.5225,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 3970728,
+              "withResponseText": 3977128,
+              "withParsedPayload": 3984736,
+              "withNormalizedProjection": 4002864
+            }
+          },
+          {
+            "action": "get_vod_streams",
+            "profile": "minimum",
+            "records": 667,
+            "jsonCodeUnits": 58337,
+            "utf8Bytes": 64340,
+            "utf16CodeUnits": 58337,
+            "utf16Bytes": 116674,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 667,
+            "retainedJsonCodeUnits": 143463,
+            "retainedUtf8Bytes": 151467,
+            "retainedUtf16Bytes": 286926,
+            "utf8ToUtf16Ratio": 0.5515,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 3971312,
+              "withResponseText": 4088024,
+              "withParsedPayload": 4218264,
+              "withNormalizedProjection": 4675984
+            }
+          },
+          {
+            "action": "get_series_categories",
+            "profile": "minimum",
+            "records": 50,
+            "jsonCodeUnits": 3331,
+            "utf8Bytes": 3481,
+            "utf16CodeUnits": 3331,
+            "utf16Bytes": 6662,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 50,
+            "retainedJsonCodeUnits": 5421,
+            "retainedUtf8Bytes": 5571,
+            "retainedUtf16Bytes": 10842,
+            "utf8ToUtf16Ratio": 0.5225,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 3971688,
+              "withResponseText": 3978320,
+              "withParsedPayload": 3985344,
+              "withNormalizedProjection": 4003472
+            }
+          },
+          {
+            "action": "get_series",
+            "profile": "minimum",
+            "records": 666,
+            "jsonCodeUnits": 58249,
+            "utf8Bytes": 64243,
+            "utf16CodeUnits": 58249,
+            "utf16Bytes": 116498,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 666,
+            "retainedJsonCodeUnits": 143247,
+            "retainedUtf8Bytes": 151239,
+            "retainedUtf16Bytes": 286494,
+            "utf8ToUtf16Ratio": 0.5515,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 3971952,
+              "withResponseText": 4088456,
+              "withParsedPayload": 4218496,
+              "withNormalizedProjection": 4675504
+            }
+          }
+        ],
+        "representativeMetadata": [
+          {
+            "action": "get_live_categories",
+            "profile": "representative",
+            "records": 50,
+            "jsonCodeUnits": 3931,
+            "utf8Bytes": 4081,
+            "utf16CodeUnits": 3931,
+            "utf16Bytes": 7862,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 50,
+            "retainedJsonCodeUnits": 5121,
+            "retainedUtf8Bytes": 5271,
+            "retainedUtf16Bytes": 10242,
+            "utf8ToUtf16Ratio": 0.5191,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 3972840,
+              "withResponseText": 3980672,
+              "withParsedPayload": 3988392,
+              "withNormalizedProjection": 4006016
+            }
+          },
+          {
+            "action": "get_live_streams",
+            "profile": "representative",
+            "records": 667,
+            "jsonCodeUnits": 171617,
+            "utf8Bytes": 177620,
+            "utf16CodeUnits": 171617,
+            "utf16Bytes": 343234,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 667,
+            "retainedJsonCodeUnits": 136793,
+            "retainedUtf8Bytes": 144797,
+            "retainedUtf16Bytes": 273586,
+            "utf8ToUtf16Ratio": 0.5175,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 3973152,
+              "withResponseText": 4317512,
+              "withParsedPayload": 4554504,
+              "withNormalizedProjection": 4998664
+            }
+          },
+          {
+            "action": "get_vod_categories",
+            "profile": "representative",
+            "records": 50,
+            "jsonCodeUnits": 4031,
+            "utf8Bytes": 4181,
+            "utf16CodeUnits": 4031,
+            "utf16Bytes": 8062,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 50,
+            "retainedJsonCodeUnits": 5421,
+            "retainedUtf8Bytes": 5571,
+            "retainedUtf16Bytes": 10842,
+            "utf8ToUtf16Ratio": 0.5186,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 3974552,
+              "withResponseText": 3982736,
+              "withParsedPayload": 3990536,
+              "withNormalizedProjection": 4008664
+            }
+          },
+          {
+            "action": "get_vod_streams",
+            "profile": "representative",
+            "records": 667,
+            "jsonCodeUnits": 301125,
+            "utf8Bytes": 307795,
+            "utf16CodeUnits": 301125,
+            "utf16Bytes": 602250,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 667,
+            "retainedJsonCodeUnits": 153468,
+            "retainedUtf8Bytes": 161472,
+            "retainedUtf16Bytes": 306936,
+            "utf8ToUtf16Ratio": 0.5111,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 3979120,
+              "withResponseText": 4588240,
+              "withParsedPayload": 5045272,
+              "withNormalizedProjection": 5523352
+            }
+          },
+          {
+            "action": "get_series_categories",
+            "profile": "representative",
+            "records": 50,
+            "jsonCodeUnits": 4031,
+            "utf8Bytes": 4181,
+            "utf16CodeUnits": 4031,
+            "utf16Bytes": 8062,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 50,
+            "retainedJsonCodeUnits": 5421,
+            "retainedUtf8Bytes": 5571,
+            "retainedUtf16Bytes": 10842,
+            "utf8ToUtf16Ratio": 0.5186,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 3986856,
+              "withResponseText": 3995160,
+              "withParsedPayload": 4002960,
+              "withNormalizedProjection": 4021160
+            }
+          },
+          {
+            "action": "get_series",
+            "profile": "representative",
+            "records": 666,
+            "jsonCodeUnits": 219421,
+            "utf8Bytes": 226081,
+            "utf16CodeUnits": 219421,
+            "utf16Bytes": 438842,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 666,
+            "retainedJsonCodeUnits": 143247,
+            "retainedUtf8Bytes": 151239,
+            "retainedUtf16Bytes": 286494,
+            "utf8ToUtf16Ratio": 0.5152,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 3987792,
+              "withResponseText": 4427600,
+              "withParsedPayload": 4798040,
+              "withNormalizedProjection": 5255016
+            }
+          }
+        ],
+        "onDemandSeriesInfo": {
+          "action": "get_series_info",
+          "profile": "representative",
+          "records": 51,
+          "jsonCodeUnits": 8772,
+          "utf8Bytes": 8925,
+          "utf16CodeUnits": 8772,
+          "utf16Bytes": 17544,
+          "wouldExceedCodeUnitBudget": false,
+          "utf8BytesWouldExceedSameNumericBudget": false,
+          "retainedRecords": 52,
+          "retainedJsonCodeUnits": 10233,
+          "retainedUtf8Bytes": 10386,
+          "retainedUtf16Bytes": 20466,
+          "utf8ToUtf16Ratio": 0.5087,
+          "sampledNodeHeapUsedBytes": {
+            "beforeEndpoint": 3990216,
+            "withResponseText": 4009656,
+            "withParsedPayload": 4025992,
+            "withNormalizedProjection": 4057200
+          }
+        }
+      },
+      "refreshLiveOnly": {
+        "endpoints": [
+          {
+            "action": "get_live_categories",
+            "profile": "representative",
+            "records": 50,
+            "jsonCodeUnits": 3931,
+            "utf8Bytes": 4081,
+            "utf16CodeUnits": 3931,
+            "utf16Bytes": 7862,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 50,
+            "retainedJsonCodeUnits": 5121,
+            "retainedUtf8Bytes": 5271,
+            "retainedUtf16Bytes": 10242,
+            "utf8ToUtf16Ratio": 0.5191,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 3989432,
+              "withResponseText": 3997264,
+              "withParsedPayload": 4004984,
+              "withNormalizedProjection": 4022512
+            }
+          },
+          {
+            "action": "get_live_streams",
+            "profile": "representative",
+            "records": 667,
+            "jsonCodeUnits": 171617,
+            "utf8Bytes": 177620,
+            "utf16CodeUnits": 171617,
+            "utf16Bytes": 343234,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 667,
+            "retainedJsonCodeUnits": 136793,
+            "retainedUtf8Bytes": 144797,
+            "retainedUtf16Bytes": 273586,
+            "utf8ToUtf16Ratio": 0.5175,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 3989648,
+              "withResponseText": 4332920,
+              "withParsedPayload": 4569912,
+              "withNormalizedProjection": 5014040
+            }
+          }
+        ],
+        "responseTextCopies": 2,
+        "responseUtf8Bytes": 181701,
+        "responseUtf16Bytes": 351096,
+        "oldNormalizedCatalogUtf8Bytes": 475942,
+        "oldNormalizedCatalogUtf16Bytes": 902984,
+        "newNormalizedLiveScopeUtf8Bytes": 150093,
+        "newNormalizedLiveScopeUtf16Bytes": 283878,
+        "textBodiesAndOldPlusNewNormalizedUtf8Bytes": 807736
+      },
+      "initialSixEndpointBatch": {
+        "responseTextCopies": 6,
+        "responseUtf8Bytes": 723939,
+        "responseUtf16Bytes": 1408312,
+        "parsedPayloadObjects": 6,
+        "oldNormalizedCatalogUtf8Bytes": 475942,
+        "newNormalizedCatalogUtf8Bytes": 473942,
+        "textBodiesAndOldPlusNewNormalizedUtf8Bytes": 1673823
+      },
+      "sampledNodeHeapUsedBytes": [
+        {
+          "label": "baseline",
+          "heapUsedBytes": 3950600
+        },
+        {
+          "label": "old normalized catalog retained",
+          "heapUsedBytes": 4966144
+        },
+        {
+          "label": "old catalog plus two new Live response text bodies",
+          "heapUsedBytes": 5319864
+        },
+        {
+          "label": "old catalog plus response text and parsed Live payloads",
+          "heapUsedBytes": 5562552
+        },
+        {
+          "label": "old catalog plus parsed refresh and new normalized Live scope",
+          "heapUsedBytes": 5819728
+        },
+        {
+          "label": "old catalog plus six new login response text bodies",
+          "heapUsedBytes": 7233304
+        },
+        {
+          "label": "old catalog plus response text and six parsed login payloads",
+          "heapUsedBytes": 8319016
+        },
+        {
+          "label": "old catalog plus parsed login responses and new normalized catalog",
+          "heapUsedBytes": 11161656
+        }
+      ]
+    },
+    {
+      "totalTitles": 10000,
+      "titlesByType": {
+        "live": 3334,
+        "movies": 3333,
+        "series": 3333
+      },
+      "categoriesPerType": 50,
+      "perEndpoint": {
+        "auth": {
+          "action": "auth",
+          "profile": "representative",
+          "records": 0,
+          "jsonCodeUnits": 42,
+          "utf8Bytes": 42,
+          "utf16CodeUnits": 42,
+          "utf16Bytes": 84,
+          "wouldExceedCodeUnitBudget": false,
+          "utf8BytesWouldExceedSameNumericBudget": false,
+          "retainedRecords": 0,
+          "retainedJsonCodeUnits": 0,
+          "retainedUtf8Bytes": 0,
+          "retainedUtf16Bytes": 0,
+          "utf8ToUtf16Ratio": 0.5,
+          "sampledNodeHeapUsedBytes": {
+            "beforeEndpoint": 4022352,
+            "withResponseText": 4023032,
+            "withParsedPayload": 4023120,
+            "withNormalizedProjection": 4023136
+          }
+        },
+        "minimumNormalizedFields": [
+          {
+            "action": "get_live_categories",
+            "profile": "minimum",
+            "records": 50,
+            "jsonCodeUnits": 3231,
+            "utf8Bytes": 3381,
+            "utf16CodeUnits": 3231,
+            "utf16Bytes": 6462,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 50,
+            "retainedJsonCodeUnits": 5121,
+            "retainedUtf8Bytes": 5271,
+            "retainedUtf16Bytes": 10242,
+            "utf8ToUtf16Ratio": 0.5232,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4017944,
+              "withResponseText": 4024488,
+              "withParsedPayload": 4031384,
+              "withNormalizedProjection": 4048912
+            }
+          },
+          {
+            "action": "get_live_streams",
+            "profile": "minimum",
+            "records": 3334,
+            "jsonCodeUnits": 290503,
+            "utf8Bytes": 320509,
+            "utf16CodeUnits": 290503,
+            "utf16Bytes": 581006,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 3334,
+            "retainedJsonCodeUnits": 692137,
+            "retainedUtf8Bytes": 732145,
+            "retainedUtf16Bytes": 1384274,
+            "utf8ToUtf16Ratio": 0.5516,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4018224,
+              "withResponseText": 4599264,
+              "withParsedPayload": 5249384,
+              "withNormalizedProjection": 7465616
+            }
+          },
+          {
+            "action": "get_vod_categories",
+            "profile": "minimum",
+            "records": 50,
+            "jsonCodeUnits": 3331,
+            "utf8Bytes": 3481,
+            "utf16CodeUnits": 3331,
+            "utf16Bytes": 6662,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 50,
+            "retainedJsonCodeUnits": 5421,
+            "retainedUtf8Bytes": 5571,
+            "retainedUtf16Bytes": 10842,
+            "utf8ToUtf16Ratio": 0.5225,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4018616,
+              "withResponseText": 4025200,
+              "withParsedPayload": 4032224,
+              "withNormalizedProjection": 4050352
+            }
+          },
+          {
+            "action": "get_vod_streams",
+            "profile": "minimum",
+            "records": 3333,
+            "jsonCodeUnits": 297081,
+            "utf8Bytes": 327078,
+            "utf16CodeUnits": 297081,
+            "utf16Bytes": 594162,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 3333,
+            "retainedJsonCodeUnits": 725258,
+            "retainedUtf8Bytes": 765254,
+            "retainedUtf16Bytes": 1450516,
+            "utf8ToUtf16Ratio": 0.5505,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4018848,
+              "withResponseText": 4613216,
+              "withParsedPayload": 5263936,
+              "withNormalizedProjection": 7546576
+            }
+          },
+          {
+            "action": "get_series_categories",
+            "profile": "minimum",
+            "records": 50,
+            "jsonCodeUnits": 3331,
+            "utf8Bytes": 3481,
+            "utf16CodeUnits": 3331,
+            "utf16Bytes": 6662,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 50,
+            "retainedJsonCodeUnits": 5421,
+            "retainedUtf8Bytes": 5571,
+            "retainedUtf16Bytes": 10842,
+            "utf8ToUtf16Ratio": 0.5225,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4019928,
+              "withResponseText": 4026080,
+              "withParsedPayload": 4033152,
+              "withNormalizedProjection": 4051232
+            }
+          },
+          {
+            "action": "get_series",
+            "profile": "minimum",
+            "records": 3333,
+            "jsonCodeUnits": 297081,
+            "utf8Bytes": 327078,
+            "utf16CodeUnits": 297081,
+            "utf16Bytes": 594162,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 3333,
+            "retainedJsonCodeUnits": 725258,
+            "retainedUtf8Bytes": 765254,
+            "retainedUtf16Bytes": 1450516,
+            "utf8ToUtf16Ratio": 0.5505,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4019664,
+              "withResponseText": 4613864,
+              "withParsedPayload": 5264584,
+              "withNormalizedProjection": 7546968
+            }
+          }
+        ],
+        "representativeMetadata": [
+          {
+            "action": "get_live_categories",
+            "profile": "representative",
+            "records": 50,
+            "jsonCodeUnits": 3931,
+            "utf8Bytes": 4081,
+            "utf16CodeUnits": 3931,
+            "utf16Bytes": 7862,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 50,
+            "retainedJsonCodeUnits": 5121,
+            "retainedUtf8Bytes": 5271,
+            "retainedUtf16Bytes": 10242,
+            "utf8ToUtf16Ratio": 0.5191,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4020104,
+              "withResponseText": 4027936,
+              "withParsedPayload": 4035656,
+              "withNormalizedProjection": 4053184
+            }
+          },
+          {
+            "action": "get_live_streams",
+            "profile": "representative",
+            "records": 3334,
+            "jsonCodeUnits": 866175,
+            "utf8Bytes": 896181,
+            "utf16CodeUnits": 866175,
+            "utf16Bytes": 1732350,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 3334,
+            "retainedJsonCodeUnits": 692137,
+            "retainedUtf8Bytes": 732145,
+            "retainedUtf16Bytes": 1384274,
+            "utf8ToUtf16Ratio": 0.5173,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4020320,
+              "withResponseText": 5752704,
+              "withParsedPayload": 6937064,
+              "withNormalizedProjection": 9153296
+            }
+          },
+          {
+            "action": "get_vod_categories",
+            "profile": "representative",
+            "records": 50,
+            "jsonCodeUnits": 4031,
+            "utf8Bytes": 4181,
+            "utf16CodeUnits": 4031,
+            "utf16Bytes": 8062,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 50,
+            "retainedJsonCodeUnits": 5421,
+            "retainedUtf8Bytes": 5571,
+            "retainedUtf16Bytes": 10842,
+            "utf8ToUtf16Ratio": 0.5186,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4020648,
+              "withResponseText": 4028696,
+              "withParsedPayload": 4036496,
+              "withNormalizedProjection": 4054624
+            }
+          },
+          {
+            "action": "get_vod_streams",
+            "profile": "representative",
+            "records": 3333,
+            "jsonCodeUnits": 1510293,
+            "utf8Bytes": 1543623,
+            "utf16CodeUnits": 1510293,
+            "utf16Bytes": 3020586,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 3333,
+            "retainedJsonCodeUnits": 775253,
+            "retainedUtf8Bytes": 815249,
+            "retainedUtf16Bytes": 1550506,
+            "utf8ToUtf16Ratio": 0.511,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4020944,
+              "withResponseText": 7041568,
+              "withParsedPayload": 9320104,
+              "withNormalizedProjection": 11702400
+            }
+          },
+          {
+            "action": "get_series_categories",
+            "profile": "representative",
+            "records": 50,
+            "jsonCodeUnits": 4031,
+            "utf8Bytes": 4181,
+            "utf16CodeUnits": 4031,
+            "utf16Bytes": 8062,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 50,
+            "retainedJsonCodeUnits": 5421,
+            "retainedUtf8Bytes": 5571,
+            "retainedUtf16Bytes": 10842,
+            "utf8ToUtf16Ratio": 0.5186,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4021272,
+              "withResponseText": 4029288,
+              "withParsedPayload": 4037088,
+              "withNormalizedProjection": 4055216
+            }
+          },
+          {
+            "action": "get_series",
+            "profile": "representative",
+            "records": 3333,
+            "jsonCodeUnits": 1103667,
+            "utf8Bytes": 1136997,
+            "utf16CodeUnits": 1103667,
+            "utf16Bytes": 2207334,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 3333,
+            "retainedJsonCodeUnits": 725258,
+            "retainedUtf8Bytes": 765254,
+            "retainedUtf16Bytes": 1450516,
+            "utf8ToUtf16Ratio": 0.5151,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4021472,
+              "withResponseText": 6228840,
+              "withParsedPayload": 8080080,
+              "withNormalizedProjection": 10362688
+            }
+          }
+        ],
+        "onDemandSeriesInfo": {
+          "action": "get_series_info",
+          "profile": "representative",
+          "records": 51,
+          "jsonCodeUnits": 8772,
+          "utf8Bytes": 8925,
+          "utf16CodeUnits": 8772,
+          "utf16Bytes": 17544,
+          "wouldExceedCodeUnitBudget": false,
+          "utf8BytesWouldExceedSameNumericBudget": false,
+          "retainedRecords": 52,
+          "retainedJsonCodeUnits": 10233,
+          "retainedUtf8Bytes": 10386,
+          "retainedUtf16Bytes": 20466,
+          "utf8ToUtf16Ratio": 0.5087,
+          "sampledNodeHeapUsedBytes": {
+            "beforeEndpoint": 4023232,
+            "withResponseText": 4041408,
+            "withParsedPayload": 4057592,
+            "withNormalizedProjection": 4086920
+          }
+        }
+      },
+      "refreshLiveOnly": {
+        "endpoints": [
+          {
+            "action": "get_live_categories",
+            "profile": "representative",
+            "records": 50,
+            "jsonCodeUnits": 3931,
+            "utf8Bytes": 4081,
+            "utf16CodeUnits": 3931,
+            "utf16Bytes": 7862,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 50,
+            "retainedJsonCodeUnits": 5121,
+            "retainedUtf8Bytes": 5271,
+            "retainedUtf16Bytes": 10242,
+            "utf8ToUtf16Ratio": 0.5191,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4023136,
+              "withResponseText": 4029744,
+              "withParsedPayload": 4037512,
+              "withNormalizedProjection": 4054992
+            }
+          },
+          {
+            "action": "get_live_streams",
+            "profile": "representative",
+            "records": 3334,
+            "jsonCodeUnits": 866175,
+            "utf8Bytes": 896181,
+            "utf16CodeUnits": 866175,
+            "utf16Bytes": 1732350,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 3334,
+            "retainedJsonCodeUnits": 692137,
+            "retainedUtf8Bytes": 732145,
+            "retainedUtf16Bytes": 1384274,
+            "utf8ToUtf16Ratio": 0.5173,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4022192,
+              "withResponseText": 5754512,
+              "withParsedPayload": 6938872,
+              "withNormalizedProjection": 9155104
+            }
+          }
+        ],
+        "responseTextCopies": 2,
+        "responseUtf8Bytes": 900262,
+        "responseUtf16Bytes": 1740212,
+        "oldNormalizedCatalogUtf8Bytes": 2339082,
+        "oldNormalizedCatalogUtf16Bytes": 4437264,
+        "newNormalizedLiveScopeUtf8Bytes": 737441,
+        "newNormalizedLiveScopeUtf16Bytes": 1394566,
+        "textBodiesAndOldPlusNewNormalizedUtf8Bytes": 3976785
+      },
+      "initialSixEndpointBatch": {
+        "responseTextCopies": 6,
+        "responseUtf8Bytes": 3589244,
+        "responseUtf16Bytes": 6984256,
+        "parsedPayloadObjects": 6,
+        "oldNormalizedCatalogUtf8Bytes": 2339082,
+        "newNormalizedCatalogUtf8Bytes": 2329082,
+        "textBodiesAndOldPlusNewNormalizedUtf8Bytes": 8257408
+      },
+      "sampledNodeHeapUsedBytes": [
+        {
+          "label": "baseline",
+          "heapUsedBytes": 4021376
+        },
+        {
+          "label": "old normalized catalog retained",
+          "heapUsedBytes": 8624208
+        },
+        {
+          "label": "old catalog plus two new Live response text bodies",
+          "heapUsedBytes": 10365952
+        },
+        {
+          "label": "old catalog plus response text and parsed Live payloads",
+          "heapUsedBytes": 11557992
+        },
+        {
+          "label": "old catalog plus parsed refresh and new normalized Live scope",
+          "heapUsedBytes": 12794456
+        },
+        {
+          "label": "old catalog plus six new login response text bodies",
+          "heapUsedBytes": 19779920
+        },
+        {
+          "label": "old catalog plus response text and six parsed login payloads",
+          "heapUsedBytes": 25115144
+        },
+        {
+          "label": "old catalog plus parsed login responses and new normalized catalog",
+          "heapUsedBytes": 38984656
+        }
+      ]
+    },
+    {
+      "totalTitles": 50000,
+      "titlesByType": {
+        "live": 16667,
+        "movies": 16667,
+        "series": 16666
+      },
+      "categoriesPerType": 50,
+      "perEndpoint": {
+        "auth": {
+          "action": "auth",
+          "profile": "representative",
+          "records": 0,
+          "jsonCodeUnits": 42,
+          "utf8Bytes": 42,
+          "utf16CodeUnits": 42,
+          "utf16Bytes": 84,
+          "wouldExceedCodeUnitBudget": false,
+          "utf8BytesWouldExceedSameNumericBudget": false,
+          "retainedRecords": 0,
+          "retainedJsonCodeUnits": 0,
+          "retainedUtf8Bytes": 0,
+          "retainedUtf16Bytes": 0,
+          "utf8ToUtf16Ratio": 0.5,
+          "sampledNodeHeapUsedBytes": {
+            "beforeEndpoint": 4034480,
+            "withResponseText": 4033168,
+            "withParsedPayload": 4033256,
+            "withNormalizedProjection": 4033272
+          }
+        },
+        "minimumNormalizedFields": [
+          {
+            "action": "get_live_categories",
+            "profile": "minimum",
+            "records": 50,
+            "jsonCodeUnits": 3231,
+            "utf8Bytes": 3381,
+            "utf16CodeUnits": 3231,
+            "utf16Bytes": 6462,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 50,
+            "retainedJsonCodeUnits": 5121,
+            "retainedUtf8Bytes": 5271,
+            "retainedUtf16Bytes": 10242,
+            "utf8ToUtf16Ratio": 0.5232,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4027832,
+              "withResponseText": 4034376,
+              "withParsedPayload": 4041272,
+              "withNormalizedProjection": 4058800
+            }
+          },
+          {
+            "action": "get_live_streams",
+            "profile": "minimum",
+            "records": 16667,
+            "jsonCodeUnits": 1474471,
+            "utf8Bytes": 1624474,
+            "utf16CodeUnits": 1474471,
+            "utf16Bytes": 2948942,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 16667,
+            "retainedJsonCodeUnits": 3493395,
+            "retainedUtf8Bytes": 3693399,
+            "retainedUtf16Bytes": 6986790,
+            "utf8ToUtf16Ratio": 0.5509,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4028112,
+              "withResponseText": 6977088,
+              "withParsedPayload": 10229792,
+              "withNormalizedProjection": 21355624
+            }
+          },
+          {
+            "action": "get_vod_categories",
+            "profile": "minimum",
+            "records": 50,
+            "jsonCodeUnits": 3331,
+            "utf8Bytes": 3481,
+            "utf16CodeUnits": 3331,
+            "utf16Bytes": 6662,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 50,
+            "retainedJsonCodeUnits": 5421,
+            "retainedUtf8Bytes": 5571,
+            "retainedUtf16Bytes": 10842,
+            "utf8ToUtf16Ratio": 0.5225,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4029384,
+              "withResponseText": 4035472,
+              "withParsedPayload": 4042544,
+              "withNormalizedProjection": 4060624
+            }
+          },
+          {
+            "action": "get_vod_streams",
+            "profile": "minimum",
+            "records": 16667,
+            "jsonCodeUnits": 1507805,
+            "utf8Bytes": 1657808,
+            "utf16CodeUnits": 1507805,
+            "utf16Bytes": 3015610,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 16667,
+            "retainedJsonCodeUnits": 3660065,
+            "retainedUtf8Bytes": 3860069,
+            "retainedUtf16Bytes": 7320130,
+            "utf8ToUtf16Ratio": 0.5497,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4029056,
+              "withResponseText": 7044800,
+              "withParsedPayload": 10351592,
+              "withNormalizedProjection": 21810696
+            }
+          },
+          {
+            "action": "get_series_categories",
+            "profile": "minimum",
+            "records": 50,
+            "jsonCodeUnits": 3331,
+            "utf8Bytes": 3481,
+            "utf16CodeUnits": 3331,
+            "utf16Bytes": 6662,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 50,
+            "retainedJsonCodeUnits": 5421,
+            "retainedUtf8Bytes": 5571,
+            "retainedUtf16Bytes": 10842,
+            "utf8ToUtf16Ratio": 0.5225,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4030096,
+              "withResponseText": 4036232,
+              "withParsedPayload": 4043304,
+              "withNormalizedProjection": 4061384
+            }
+          },
+          {
+            "action": "get_series",
+            "profile": "minimum",
+            "records": 16666,
+            "jsonCodeUnits": 1507713,
+            "utf8Bytes": 1657707,
+            "utf16CodeUnits": 1507713,
+            "utf16Bytes": 3015426,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 16666,
+            "retainedJsonCodeUnits": 3659843,
+            "retainedUtf8Bytes": 3859835,
+            "retainedUtf16Bytes": 7319686,
+            "utf8ToUtf16Ratio": 0.5497,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4029816,
+              "withResponseText": 7045280,
+              "withParsedPayload": 10351864,
+              "withNormalizedProjection": 21810168
+            }
+          }
+        ],
+        "representativeMetadata": [
+          {
+            "action": "get_live_categories",
+            "profile": "representative",
+            "records": 50,
+            "jsonCodeUnits": 3931,
+            "utf8Bytes": 4081,
+            "utf16CodeUnits": 3931,
+            "utf16Bytes": 7862,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 50,
+            "retainedJsonCodeUnits": 5121,
+            "retainedUtf8Bytes": 5271,
+            "retainedUtf16Bytes": 10242,
+            "utf8ToUtf16Ratio": 0.5191,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4030800,
+              "withResponseText": 4038088,
+              "withParsedPayload": 4045872,
+              "withNormalizedProjection": 4063352
+            }
+          },
+          {
+            "action": "get_live_streams",
+            "profile": "representative",
+            "records": 16667,
+            "jsonCodeUnits": 4363419,
+            "utf8Bytes": 4513422,
+            "utf16CodeUnits": 4363419,
+            "utf16Bytes": 8726838,
+            "wouldExceedCodeUnitBudget": true,
+            "utf8BytesWouldExceedSameNumericBudget": true,
+            "retainedRecords": 16667,
+            "retainedJsonCodeUnits": 3493395,
+            "retainedUtf8Bytes": 3693399,
+            "retainedUtf16Bytes": 6986790,
+            "utf8ToUtf16Ratio": 0.5172,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4030552,
+              "withResponseText": 12757344,
+              "withParsedPayload": 18677504,
+              "withNormalizedProjection": 29803504
+            }
+          },
+          {
+            "action": "get_vod_categories",
+            "profile": "representative",
+            "records": 50,
+            "jsonCodeUnits": 4031,
+            "utf8Bytes": 4181,
+            "utf16CodeUnits": 4031,
+            "utf16Bytes": 8062,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 50,
+            "retainedJsonCodeUnits": 5421,
+            "retainedUtf8Bytes": 5571,
+            "retainedUtf16Bytes": 10842,
+            "utf8ToUtf16Ratio": 0.5186,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4032648,
+              "withResponseText": 4039352,
+              "withParsedPayload": 4047168,
+              "withNormalizedProjection": 4065296
+            }
+          },
+          {
+            "action": "get_vod_streams",
+            "profile": "representative",
+            "records": 16667,
+            "jsonCodeUnits": 7574593,
+            "utf8Bytes": 7741263,
+            "utf16CodeUnits": 7574593,
+            "utf16Bytes": 15149186,
+            "wouldExceedCodeUnitBudget": true,
+            "utf8BytesWouldExceedSameNumericBudget": true,
+            "retainedRecords": 16667,
+            "retainedJsonCodeUnits": 3910070,
+            "retainedUtf8Bytes": 4110074,
+            "retainedUtf16Bytes": 7820140,
+            "utf8ToUtf16Ratio": 0.511,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4031536,
+              "withResponseText": 19180904,
+              "withParsedPayload": 30622440,
+              "withNormalizedProjection": 42581472
+            }
+          },
+          {
+            "action": "get_series_categories",
+            "profile": "representative",
+            "records": 50,
+            "jsonCodeUnits": 4031,
+            "utf8Bytes": 4181,
+            "utf16CodeUnits": 4031,
+            "utf16Bytes": 8062,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 50,
+            "retainedJsonCodeUnits": 5421,
+            "retainedUtf8Bytes": 5571,
+            "retainedUtf16Bytes": 10842,
+            "utf8ToUtf16Ratio": 0.5186,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4033840,
+              "withResponseText": 4040024,
+              "withParsedPayload": 4047840,
+              "withNormalizedProjection": 4065968
+            }
+          },
+          {
+            "action": "get_series",
+            "profile": "representative",
+            "records": 16666,
+            "jsonCodeUnits": 5540885,
+            "utf8Bytes": 5707545,
+            "utf16CodeUnits": 5540885,
+            "utf16Bytes": 11081770,
+            "wouldExceedCodeUnitBudget": true,
+            "utf8BytesWouldExceedSameNumericBudget": true,
+            "retainedRecords": 16666,
+            "retainedJsonCodeUnits": 3659843,
+            "retainedUtf8Bytes": 3859835,
+            "retainedUtf16Bytes": 7319686,
+            "utf8ToUtf16Ratio": 0.515,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4032208,
+              "withResponseText": 15114016,
+              "withParsedPayload": 24420984,
+              "withNormalizedProjection": 35879288
+            }
+          }
+        ],
+        "onDemandSeriesInfo": {
+          "action": "get_series_info",
+          "profile": "representative",
+          "records": 51,
+          "jsonCodeUnits": 8772,
+          "utf8Bytes": 8925,
+          "utf16CodeUnits": 8772,
+          "utf16Bytes": 17544,
+          "wouldExceedCodeUnitBudget": false,
+          "utf8BytesWouldExceedSameNumericBudget": false,
+          "retainedRecords": 52,
+          "retainedJsonCodeUnits": 10233,
+          "retainedUtf8Bytes": 10386,
+          "retainedUtf16Bytes": 20466,
+          "utf8ToUtf16Ratio": 0.5087,
+          "sampledNodeHeapUsedBytes": {
+            "beforeEndpoint": 4033368,
+            "withResponseText": 4050944,
+            "withParsedPayload": 4067128,
+            "withNormalizedProjection": 4095984
+          }
+        }
+      },
+      "refreshLiveOnly": {
+        "endpoints": [
+          {
+            "action": "get_live_categories",
+            "profile": "representative",
+            "records": 50,
+            "jsonCodeUnits": 3931,
+            "utf8Bytes": 4081,
+            "utf16CodeUnits": 3931,
+            "utf16Bytes": 7862,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 50,
+            "retainedJsonCodeUnits": 5121,
+            "retainedUtf8Bytes": 5271,
+            "retainedUtf16Bytes": 10242,
+            "utf8ToUtf16Ratio": 0.5191,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4033816,
+              "withResponseText": 4040480,
+              "withParsedPayload": 4048216,
+              "withNormalizedProjection": 4065744
+            }
+          },
+          {
+            "action": "get_live_streams",
+            "profile": "representative",
+            "records": 16667,
+            "jsonCodeUnits": 4363419,
+            "utf8Bytes": 4513422,
+            "utf16CodeUnits": 4363419,
+            "utf16Bytes": 8726838,
+            "wouldExceedCodeUnitBudget": true,
+            "utf8BytesWouldExceedSameNumericBudget": true,
+            "retainedRecords": 16667,
+            "retainedJsonCodeUnits": 3493395,
+            "retainedUtf8Bytes": 3693399,
+            "retainedUtf16Bytes": 6986790,
+            "utf8ToUtf16Ratio": 0.5172,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4032864,
+              "withResponseText": 12759736,
+              "withParsedPayload": 18679896,
+              "withNormalizedProjection": 29805392
+            }
+          }
+        ],
+        "responseTextCopies": 2,
+        "responseUtf8Bytes": 4517503,
+        "responseUtf16Bytes": 8734700,
+        "oldNormalizedCatalogUtf8Bytes": 11729742,
+        "oldNormalizedCatalogUtf16Bytes": 22258584,
+        "newNormalizedLiveScopeUtf8Bytes": 3698695,
+        "newNormalizedLiveScopeUtf16Bytes": 6997082,
+        "textBodiesAndOldPlusNewNormalizedUtf8Bytes": 19945940
+      },
+      "initialSixEndpointBatch": {
+        "responseTextCopies": 6,
+        "responseUtf8Bytes": 17974673,
+        "responseUtf16Bytes": 34981780,
+        "parsedPayloadObjects": 6,
+        "oldNormalizedCatalogUtf8Bytes": 11729742,
+        "newNormalizedCatalogUtf8Bytes": 11679742,
+        "textBodiesAndOldPlusNewNormalizedUtf8Bytes": 41384157
+      },
+      "sampledNodeHeapUsedBytes": [
+        {
+          "label": "baseline",
+          "heapUsedBytes": 4031904
+        },
+        {
+          "label": "old normalized catalog retained",
+          "heapUsedBytes": 26919936
+        },
+        {
+          "label": "old catalog plus two new Live response text bodies",
+          "heapUsedBytes": 35646704
+        },
+        {
+          "label": "old catalog plus response text and parsed Live payloads",
+          "heapUsedBytes": 41574640
+        },
+        {
+          "label": "old catalog plus parsed refresh and new normalized Live scope",
+          "heapUsedBytes": 47715424
+        },
+        {
+          "label": "old catalog plus six new login response text bodies",
+          "heapUsedBytes": 82697760
+        },
+        {
+          "label": "old catalog plus response text and six parsed login payloads",
+          "heapUsedBytes": 109387464
+        },
+        {
+          "label": "old catalog plus parsed login responses and new normalized catalog",
+          "heapUsedBytes": 178938520
+        }
+      ]
+    },
+    {
+      "totalTitles": 76080,
+      "titlesByType": {
+        "live": 25360,
+        "movies": 25360,
+        "series": 25360
+      },
+      "categoriesPerType": 50,
+      "perEndpoint": {
+        "auth": {
+          "action": "auth",
+          "profile": "representative",
+          "records": 0,
+          "jsonCodeUnits": 42,
+          "utf8Bytes": 42,
+          "utf16CodeUnits": 42,
+          "utf16Bytes": 84,
+          "wouldExceedCodeUnitBudget": false,
+          "utf8BytesWouldExceedSameNumericBudget": false,
+          "retainedRecords": 0,
+          "retainedJsonCodeUnits": 0,
+          "retainedUtf8Bytes": 0,
+          "retainedUtf16Bytes": 0,
+          "utf8ToUtf16Ratio": 0.5,
+          "sampledNodeHeapUsedBytes": {
+            "beforeEndpoint": 4040808,
+            "withResponseText": 4039496,
+            "withParsedPayload": 4039584,
+            "withNormalizedProjection": 4039600
+          }
+        },
+        "minimumNormalizedFields": [
+          {
+            "action": "get_live_categories",
+            "profile": "minimum",
+            "records": 50,
+            "jsonCodeUnits": 3231,
+            "utf8Bytes": 3381,
+            "utf16CodeUnits": 3231,
+            "utf16Bytes": 6462,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 50,
+            "retainedJsonCodeUnits": 5121,
+            "retainedUtf8Bytes": 5271,
+            "retainedUtf16Bytes": 10242,
+            "utf8ToUtf16Ratio": 0.5232,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4035360,
+              "withResponseText": 4041856,
+              "withParsedPayload": 4048800,
+              "withNormalizedProjection": 4066328
+            }
+          },
+          {
+            "action": "get_live_streams",
+            "profile": "minimum",
+            "records": 25360,
+            "jsonCodeUnits": 2255101,
+            "utf8Bytes": 2483341,
+            "utf16CodeUnits": 2255101,
+            "utf16Bytes": 4510202,
+            "wouldExceedCodeUnitBudget": true,
+            "utf8BytesWouldExceedSameNumericBudget": true,
+            "retainedRecords": 25360,
+            "retainedJsonCodeUnits": 5332831,
+            "retainedUtf8Bytes": 5637151,
+            "retainedUtf16Bytes": 10665662,
+            "utf8ToUtf16Ratio": 0.5506,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4035640,
+              "withResponseText": 8545880,
+              "withParsedPayload": 13495376,
+              "withNormalizedProjection": 30455608
+            }
+          },
+          {
+            "action": "get_vod_categories",
+            "profile": "minimum",
+            "records": 50,
+            "jsonCodeUnits": 3331,
+            "utf8Bytes": 3481,
+            "utf16CodeUnits": 3331,
+            "utf16Bytes": 6662,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 50,
+            "retainedJsonCodeUnits": 5421,
+            "retainedUtf8Bytes": 5571,
+            "retainedUtf16Bytes": 10842,
+            "utf8ToUtf16Ratio": 0.5225,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4036528,
+              "withResponseText": 4042616,
+              "withParsedPayload": 4049640,
+              "withNormalizedProjection": 4067768
+            }
+          },
+          {
+            "action": "get_vod_streams",
+            "profile": "minimum",
+            "records": 25360,
+            "jsonCodeUnits": 2305821,
+            "utf8Bytes": 2534061,
+            "utf16CodeUnits": 2305821,
+            "utf16Bytes": 4611642,
+            "wouldExceedCodeUnitBudget": true,
+            "utf8BytesWouldExceedSameNumericBudget": true,
+            "retainedRecords": 25360,
+            "retainedJsonCodeUnits": 5586431,
+            "retainedUtf8Bytes": 5890751,
+            "retainedUtf16Bytes": 11172862,
+            "utf8ToUtf16Ratio": 0.5495,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4036200,
+              "withResponseText": 8647880,
+              "withParsedPayload": 13721056,
+              "withNormalizedProjection": 31188680
+            }
+          },
+          {
+            "action": "get_series_categories",
+            "profile": "minimum",
+            "records": 50,
+            "jsonCodeUnits": 3331,
+            "utf8Bytes": 3481,
+            "utf16CodeUnits": 3331,
+            "utf16Bytes": 6662,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 50,
+            "retainedJsonCodeUnits": 5421,
+            "retainedUtf8Bytes": 5571,
+            "retainedUtf16Bytes": 10842,
+            "utf8ToUtf16Ratio": 0.5225,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4037120,
+              "withResponseText": 4043208,
+              "withParsedPayload": 4050232,
+              "withNormalizedProjection": 4068360
+            }
+          },
+          {
+            "action": "get_series",
+            "profile": "minimum",
+            "records": 25360,
+            "jsonCodeUnits": 2305821,
+            "utf8Bytes": 2534061,
+            "utf16CodeUnits": 2305821,
+            "utf16Bytes": 4611642,
+            "wouldExceedCodeUnitBudget": true,
+            "utf8BytesWouldExceedSameNumericBudget": true,
+            "retainedRecords": 25360,
+            "retainedJsonCodeUnits": 5586431,
+            "retainedUtf8Bytes": 5890751,
+            "retainedUtf16Bytes": 11172862,
+            "utf8ToUtf16Ratio": 0.5495,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4036792,
+              "withResponseText": 8648472,
+              "withParsedPayload": 13721648,
+              "withNormalizedProjection": 31189240
+            }
+          }
+        ],
+        "representativeMetadata": [
+          {
+            "action": "get_live_categories",
+            "profile": "representative",
+            "records": 50,
+            "jsonCodeUnits": 3931,
+            "utf8Bytes": 4081,
+            "utf16CodeUnits": 3931,
+            "utf16Bytes": 7862,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 50,
+            "retainedJsonCodeUnits": 5121,
+            "retainedUtf8Bytes": 5271,
+            "retainedUtf16Bytes": 10242,
+            "utf8ToUtf16Ratio": 0.5191,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4037776,
+              "withResponseText": 4045064,
+              "withParsedPayload": 4052800,
+              "withNormalizedProjection": 4070328
+            }
+          },
+          {
+            "action": "get_live_streams",
+            "profile": "representative",
+            "records": 25360,
+            "jsonCodeUnits": 6656631,
+            "utf8Bytes": 6884871,
+            "utf16CodeUnits": 6656631,
+            "utf16Bytes": 13313262,
+            "wouldExceedCodeUnitBudget": true,
+            "utf8BytesWouldExceedSameNumericBudget": true,
+            "retainedRecords": 25360,
+            "retainedJsonCodeUnits": 5332831,
+            "retainedUtf8Bytes": 5637151,
+            "retainedUtf16Bytes": 10665662,
+            "utf8ToUtf16Ratio": 0.5171,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4037448,
+              "withResponseText": 17350744,
+              "withParsedPayload": 26358624,
+              "withNormalizedProjection": 43318856
+            }
+          },
+          {
+            "action": "get_vod_categories",
+            "profile": "representative",
+            "records": 50,
+            "jsonCodeUnits": 4031,
+            "utf8Bytes": 4181,
+            "utf16CodeUnits": 4031,
+            "utf16Bytes": 8062,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 50,
+            "retainedJsonCodeUnits": 5421,
+            "retainedUtf8Bytes": 5571,
+            "retainedUtf16Bytes": 10842,
+            "utf8ToUtf16Ratio": 0.5186,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4039072,
+              "withResponseText": 4045824,
+              "withParsedPayload": 4053640,
+              "withNormalizedProjection": 4071768
+            }
+          },
+          {
+            "action": "get_vod_streams",
+            "profile": "representative",
+            "records": 25360,
+            "jsonCodeUnits": 11536861,
+            "utf8Bytes": 11790461,
+            "utf16CodeUnits": 11536861,
+            "utf16Bytes": 23073722,
+            "wouldExceedCodeUnitBudget": true,
+            "utf8BytesWouldExceedSameNumericBudget": true,
+            "retainedRecords": 25360,
+            "retainedJsonCodeUnits": 5966831,
+            "retainedUtf8Bytes": 6271151,
+            "retainedUtf16Bytes": 11933662,
+            "utf8ToUtf16Ratio": 0.511,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4038008,
+              "withResponseText": 27111768,
+              "withParsedPayload": 44561920,
+              "withNormalizedProjection": 62790288
+            }
+          },
+          {
+            "action": "get_series_categories",
+            "profile": "representative",
+            "records": 50,
+            "jsonCodeUnits": 4031,
+            "utf8Bytes": 4181,
+            "utf16CodeUnits": 4031,
+            "utf16Bytes": 8062,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 50,
+            "retainedJsonCodeUnits": 5421,
+            "retainedUtf8Bytes": 5571,
+            "retainedUtf16Bytes": 10842,
+            "utf8ToUtf16Ratio": 0.5186,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4040120,
+              "withResponseText": 4046352,
+              "withParsedPayload": 4054168,
+              "withNormalizedProjection": 4072296
+            }
+          },
+          {
+            "action": "get_series",
+            "profile": "representative",
+            "records": 25360,
+            "jsonCodeUnits": 8442941,
+            "utf8Bytes": 8696541,
+            "utf16CodeUnits": 8442941,
+            "utf16Bytes": 16885882,
+            "wouldExceedCodeUnitBudget": true,
+            "utf8BytesWouldExceedSameNumericBudget": true,
+            "retainedRecords": 25360,
+            "retainedJsonCodeUnits": 5586431,
+            "retainedUtf8Bytes": 5890751,
+            "retainedUtf16Bytes": 11172862,
+            "utf8ToUtf16Ratio": 0.515,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4038536,
+              "withResponseText": 20924456,
+              "withParsedPayload": 35127856,
+              "withNormalizedProjection": 52595448
+            }
+          }
+        ],
+        "onDemandSeriesInfo": {
+          "action": "get_series_info",
+          "profile": "representative",
+          "records": 51,
+          "jsonCodeUnits": 8772,
+          "utf8Bytes": 8925,
+          "utf16CodeUnits": 8772,
+          "utf16Bytes": 17544,
+          "wouldExceedCodeUnitBudget": false,
+          "utf8BytesWouldExceedSameNumericBudget": false,
+          "retainedRecords": 52,
+          "retainedJsonCodeUnits": 10233,
+          "retainedUtf8Bytes": 10386,
+          "retainedUtf16Bytes": 20466,
+          "utf8ToUtf16Ratio": 0.5087,
+          "sampledNodeHeapUsedBytes": {
+            "beforeEndpoint": 4039696,
+            "withResponseText": 4057272,
+            "withParsedPayload": 4073456,
+            "withNormalizedProjection": 4102312
+          }
+        }
+      },
+      "refreshLiveOnly": {
+        "endpoints": [
+          {
+            "action": "get_live_categories",
+            "profile": "representative",
+            "records": 50,
+            "jsonCodeUnits": 3931,
+            "utf8Bytes": 4081,
+            "utf16CodeUnits": 3931,
+            "utf16Bytes": 7862,
+            "wouldExceedCodeUnitBudget": false,
+            "utf8BytesWouldExceedSameNumericBudget": false,
+            "retainedRecords": 50,
+            "retainedJsonCodeUnits": 5121,
+            "retainedUtf8Bytes": 5271,
+            "retainedUtf16Bytes": 10242,
+            "utf8ToUtf16Ratio": 0.5191,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4040096,
+              "withResponseText": 4046808,
+              "withParsedPayload": 4054544,
+              "withNormalizedProjection": 4072072
+            }
+          },
+          {
+            "action": "get_live_streams",
+            "profile": "representative",
+            "records": 25360,
+            "jsonCodeUnits": 6656631,
+            "utf8Bytes": 6884871,
+            "utf16CodeUnits": 6656631,
+            "utf16Bytes": 13313262,
+            "wouldExceedCodeUnitBudget": true,
+            "utf8BytesWouldExceedSameNumericBudget": true,
+            "retainedRecords": 25360,
+            "retainedJsonCodeUnits": 5332831,
+            "retainedUtf8Bytes": 5637151,
+            "retainedUtf16Bytes": 10665662,
+            "utf8ToUtf16Ratio": 0.5171,
+            "sampledNodeHeapUsedBytes": {
+              "beforeEndpoint": 4039192,
+              "withResponseText": 17352488,
+              "withParsedPayload": 26360368,
+              "withNormalizedProjection": 43320600
+            }
+          }
+        ],
+        "responseTextCopies": 2,
+        "responseUtf8Bytes": 6888952,
+        "responseUtf16Bytes": 13321124,
+        "oldNormalizedCatalogUtf8Bytes": 17891567,
+        "oldNormalizedCatalogUtf16Bytes": 33956314,
+        "newNormalizedLiveScopeUtf8Bytes": 5642447,
+        "newNormalizedLiveScopeUtf16Bytes": 10675954,
+        "textBodiesAndOldPlusNewNormalizedUtf8Bytes": 30422966
+      },
+      "initialSixEndpointBatch": {
+        "responseTextCopies": 6,
+        "responseUtf8Bytes": 27384316,
+        "responseUtf16Bytes": 53296852,
+        "parsedPayloadObjects": 6,
+        "oldNormalizedCatalogUtf8Bytes": 17891567,
+        "newNormalizedCatalogUtf8Bytes": 17815487,
+        "textBodiesAndOldPlusNewNormalizedUtf8Bytes": 63091370
+      },
+      "sampledNodeHeapUsedBytes": [
+        {
+          "label": "baseline",
+          "heapUsedBytes": 4039192
+        },
+        {
+          "label": "old normalized catalog retained",
+          "heapUsedBytes": 39648248
+        },
+        {
+          "label": "old catalog plus two new Live response text bodies",
+          "heapUsedBytes": 52961352
+        },
+        {
+          "label": "old catalog plus response text and parsed Live payloads",
+          "heapUsedBytes": 61977056
+        },
+        {
+          "label": "old catalog plus parsed refresh and new normalized Live scope",
+          "heapUsedBytes": 71319656
+        },
+        {
+          "label": "old catalog plus six new login response text bodies",
+          "heapUsedBytes": 124615152
+        },
+        {
+          "label": "old catalog plus response text and six parsed login payloads",
+          "heapUsedBytes": 165297656
+        },
+        {
+          "label": "old catalog plus parsed login responses and new normalized catalog",
+          "heapUsedBytes": 271482608
+        }
+      ]
+    }
+  ]
+}
