@@ -204,6 +204,12 @@ test('reset quota model: 152161 entries, 486 groups and an incomplete generation
  const entries=db.inspect(NAME,'catalogEntries'),metadata=db.inspect(NAME,'catalogMeta');
  assert.equal(entries.length,152161);assert.equal(metadata.filter(m=>m.kind==='group').length,486);
  assert.equal(metadata.filter(m=>m.status==='validating').length,1);
+ db.onRequest=i=>i.store==='appState'&&i.method==='put'?'QuotaExceededError':null;
+ await assert.rejects(resetCall(r),{code:'REPO_QUOTA',store:'appState',subphase:'reset'});
+ db.onRequest=null;
+ assert.equal(db.inspect(NAME,'catalogEntries').length,152161);
+ assert.equal(db.inspect(NAME,'catalogMeta').filter(m=>m.kind==='group').length,486);
+ assert.equal((await call(r,'getActive')).catalog.count,76080);
  db.corrupt(NAME,'appState','resetSource',()=>({key:'resetSource',url}));
  db.onRequest=i=>i.store==='appState'&&i.method==='put'?'QuotaExceededError':null;
  await resetCall(r);db.onRequest=null;
