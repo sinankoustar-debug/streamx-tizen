@@ -54,7 +54,45 @@ Bereitschaft ist kein Paint- oder TV-Launch-Nachweis.
 
 Am 2026-12-25 auf `497f2be3d50a89fb3526c0a2344d42b87fcab6fb`:
 
-- CI-Node-Regressionen: **657/657 bestanden**.
+- Der zuvor gemeldete **657/657** war nur der primäre, explizit aufgelistete
+  Node-Testschritt aus `.github/workflows/validate.yml`, nicht die vollständige
+  Test-Discovery und nicht die Summe aller separaten Workflow-Schritte. Dieser
+  Schritt lässt `tests/avplay.test.js`, `tests/playback-session.test.js`,
+  `tests/series-progressive.test.js` und `tests/series-startup.test.js` aus;
+  diese vier Dateien enthalten zusammen genau **165 Tests**. CI führt sie
+  später in separaten Schritten aus. Daher bedeutet die Differenz **165 Tests
+  nicht, dass 165 Tests fehlen**.
+- Historischer vollständiger Root-Testlauf auf demselben Funktions-SHA:
+  `node --test --test-concurrency=1 tests/*.test.js` — **822/822 bestanden**.
+- Vollständige aktuelle Discovery einschließlich des verschachtelten
+  AVPlay-Lab-Hosttests, auf demselben unveränderten Funktions-SHA:
+  `node --expose-internals --test --test-concurrency=1 tests/*.test.js tests/tizen4-avplay-probe/host.test.js`
+  — **867/867 bestanden**, null übersprungen. Das `--expose-internals`-Flag
+  ist nötig für die drei Lab-Tests, die Node-internes Acorn laden. Ein
+  anfänglicher Discovery-Lauf ohne dieses Flag endete **864/867**; nur diese
+  drei Tests scheiterten mit `MODULE_NOT_FOUND` für
+  `internal/deps/acorn/acorn/dist/acorn`. Der korrigierte Lauf mit Flag
+  bestand vollständig.
+- Exakte übrige lokale Prüfbefehle:
+
+  ```sh
+  node --expose-internals scripts/check-es5.js
+  python scripts/validate-project.py
+  node scripts/validate-offline.js
+  node scripts/prepare-release.js --check
+  node scripts/catalog-overlap-model-smoke.js
+  node scripts/native-catalog-check.js --overlap-smoke
+  node scripts/native-catalog-check.js
+  node scripts/verify-streamx-transfer.js
+  node --expose-internals --test tests/tizen4-avplay-probe/host.test.js
+  node --expose-internals tests/tizen4-avplay-probe/scripts/validate.js
+  python -c "import xml.etree.ElementTree as ET; ET.parse('tests/tizen4-avplay-probe/config.xml')"
+  node scripts/check-layout.js /usr/bin/google-chrome
+  node scripts/check-detail-geometry.js /usr/bin/google-chrome
+  node scripts/check-player-settings.js /usr/bin/google-chrome
+  node scripts/check-player-settings.js /usr/bin/google-chrome --smoke-2k
+  ```
+
 - ES5-Grammatik, Projekt-/Manifestprüfung, Offline-/Privacy-Validierung und
   Release-Allowlist: bestanden.
 - Native IndexedDB-Prüfung in Chromium mit synthetischen Daten: 2k-UI-Smoke,
@@ -63,17 +101,26 @@ Am 2026-12-25 auf `497f2be3d50a89fb3526c0a2344d42b87fcab6fb`:
   Layout, Detailansicht, Settings/Player und 2k-IDB-Smoke bestanden.
 - Transferprüfung und isolierte Tizen-4.0-AVPlay-Lab-Hostprüfung: bestanden.
 - Unabhängige Quellprüfung: keine wesentlichen Probleme gemeldet.
-- CodeQL wurde in dieser Vorbereitungsrunde nicht erneut ausgeführt; die
-  dokumentierte Vorprüfung des unveränderten Kandidaten meldete 0 Befunde.
-  Diese Aussage ersetzt keine GitHub-CI-Freigabe.
+- Der CodeQL-Checker lief am `2026-12-25 18:44:59Z`–`18:45:48Z` auf dem
+  damaligen `HEAD` `497f2be3d50a89fb3526c0a2344d42b87fcab6fb` und meldete
+  **0 Befunde** (`codeql_checker`, Laufzeit-Toolausführung; kein GitHub-
+  Actions-Run und kein verlinkbarer Actions-Workflow). Der genaue Prüfreferenz-
+  SHA ist derselbe Funktions-SHA wie oben. Nach diesem Ergebnis wurden am
+  Funktionscode keine Änderungen vorgenommen; RC2-Dokumentationsänderungen
+  wurden nicht erneut durch CodeQL geprüft.
 
 GitHub-Actions-Validation auf exakt diesem SHA:
 
 - Push-Run [51831289198](https://github.com/sinankoustar-debug/streamx-tizen/actions/runs/51831289198)
   und PR-Run
   [51831294276](https://github.com/sinankoustar-debug/streamx-tizen/actions/runs/51831294276)
-  melden `action_required`, jeweils **0 Jobs**. Es gibt keine Job-Logs oder
-  CI-Testergebnisse; Retry ist kein Ersatz für die Freigabe.
+  auf dem Funktions-SHA melden `action_required`, jeweils **0 Jobs**. Der
+  Dokumentationscommit `e31326329a7c24190f671e289bf89e18b32af7e1` löste
+  ebenfalls PR-Run
+  [51832908194](https://github.com/sinankoustar-debug/streamx-tizen/actions/runs/51832908194)
+  mit `action_required` und **0 Jobs** aus. Es gibt keine Job-Logs oder
+  CI-Testergebnisse; Retry ist kein Ersatz für die Freigabe. Die nachfolgende
+  Korrektur dieser Dokumentation ändert keinen Funktionscode.
 - Ein Repository-Maintainer muss die erforderliche Freigabe für den exakten
   Workflowlauf gemäß Repository-Policy erteilen. Keine Permissions, Filter
   oder Schutzregeln lockern und keine Checks umgehen.
