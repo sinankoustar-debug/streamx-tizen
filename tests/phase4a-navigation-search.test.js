@@ -314,10 +314,10 @@ test('Phase 5D remote editor Done, Cancel, Back and clear keep empty results rea
 
 test('Phase 5D results page in both directions without autoplay',async t=>{
  const h=await app(t,synthetic(110));h.search('Fictional');await h.settle();
- assert.match(h.el('search-status').textContent,/100 Treffer auf dieser Seite/);
- api(h).lists.items.focus(99);press(h,40);await h.settle();
- assert.equal(h.document.activeElement.streamxRecord.sequence,100);assert(!h.el('page-prev').disabled);
- press(h,38);await h.settle();assert.equal(h.document.activeElement.streamxRecord.sequence,99);
+ assert.match(h.el('search-status').textContent,/50 Treffer auf dieser Seite/);
+ api(h).lists.items.focus(49);press(h,40);await h.settle();
+ assert.equal(h.document.activeElement.streamxRecord.sequence,50);assert(!h.el('page-prev').disabled);
+ press(h,38);await h.settle();assert.equal(h.document.activeElement.streamxRecord.sequence,49);
  api(h).lists.items.focus(0);press(h,38);assert.equal(h.document.activeElement,h.el('search-scope-live'));
  assert.equal(h.native.calls.filter(c=>c==='open').length,0);
 });
@@ -325,10 +325,10 @@ test('Phase 5D results page in both directions without autoplay',async t=>{
 test('Phase 5D remote can explicitly retry a failed search result page',async t=>{
  const h=await app(t,synthetic(110));h.search('Fictional');await h.settle();
  const query=h.repo.query;let fail=true;
- h.repo.query=(request,cb)=>fail&&request.search&&request.afterSequence>=99?cb({code:'REPO_READ_FAILED'}):query(request,cb);
- api(h).lists.items.focus(99);press(h,40);await h.settle();
- assert.equal(h.document.activeElement.streamxRecord.sequence,99);assert.match(h.el('list-hint').textContent,/erneut/);
+ h.repo.query=(request,cb)=>fail&&request.search&&request.afterSequence>=49?cb({code:'REPO_READ_FAILED'}):query(request,cb);
+ api(h).lists.items.focus(49);press(h,40);await h.settle();
+ assert.equal(h.document.activeElement.streamxRecord.sequence,49);assert.match(h.el('list-hint').textContent,/erneut/);
  press(h,39);assert.equal(h.document.activeElement,h.el('page-next'));
  fail=false;h.advance(1300);press(h,13);await h.settle();
- assert.equal(h.document.activeElement.streamxRecord.sequence,100);assert.equal(h.native.calls.filter(c=>c==='open').length,0);
+ assert.equal(h.document.activeElement.streamxRecord.sequence,50);assert.equal(h.native.calls.filter(c=>c==='open').length,0);
 });

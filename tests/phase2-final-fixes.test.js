@@ -45,7 +45,9 @@ test('cleanup retains orphan entries when their generation metadata is absent',a
 });
 test('1.3.1 series title search keeps every season and episode of a matched show, including off-page episodes',async t=>{
  const {r}=await seed(t,playlist(Array.from({length:134},(_,i)=>'Synthetic Show S01E'+String(i+1).padStart(3,'0'))));const m=await call(r,'getMetadata'),g=(await call(r,'getGroups',{type:'series'})).items[0],view=Series.create({source:Data.create(r)});t.after(()=>view.reset());
- const q={catalogId:m.catalogId,type:'series',groupId:g.id,search:'sHoW',afterSequence:-1};const p=await call(view,'query',q);view.open(p.items[0]);view.open((await call(view,'query',q)).items[0]);assert.equal((await call(view,'query',q)).items.length,100);
+ const q={catalogId:m.catalogId,type:'series',groupId:g.id,search:'sHoW',afterSequence:-1};const p=await call(view,'query',q);view.open(p.items[0]);view.open((await call(view,'query',q)).items[0]);
+ let page=await call(view,'query',q),episodes=[];while(true){assert(page.items.length<=50);episodes.push(...page.items);if(page.done)break;page=await call(view,'query',{...q,afterSequence:page.afterSequence});}
+ assert.equal(episodes.length,134);assert.equal(new Set(episodes.map(e=>e.stableId)).size,134);
  const changed=await call(view,'query',{...q,search:'synthetic'});assert(changed.items[0].uiSeries,'a new search must start at series results, not remain inside an old season');
 });
 test('1.3.1 series search reuses its bounded scoped index instead of scanning the catalog per keystroke',async t=>{

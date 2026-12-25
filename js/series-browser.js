@@ -85,7 +85,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
    run();
   }
   function query(request,cb){var serial=++requestSerial,search=(request.search||'').trim().toLowerCase();if(lastSearch!==search){path=null;lastSearch=search;}flush();
-   var groupKey=search?'':request.groupId||'',back=request.direction==='prev';
+   var groupKey=search?'':request.groupId||'',back=request.direction==='prev',pageSize=search?50:100;
    // Season/episode views and restore still require the completed index.
    var ready=path?null:function(own,waits){var rows=filtered(own,search,groupKey),anchor=back?request.anchorSequence:request.afterSequence;
     if(back)return typeof anchor==='number'&&anchor<=rows.length;
@@ -102,7 +102,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
     if(serial!==requestSerial){cb({code:'REPO_STALE_PAGE'});return;}
     var anchor=back?request.anchorSequence:request.afterSequence;
    if(anchor===undefined||anchor===null)anchor=back?list.length:-1;
-   var last=back?Math.max(0,Math.min(list.length,anchor)):Math.min(list.length,anchor+101),first=back?Math.max(0,last-100):Math.max(0,anchor+1),slice=list.slice(first,last),seq=[],covers=[];
+   var last=back?Math.max(0,Math.min(list.length,anchor)):Math.min(list.length,anchor+pageSize+1),first=back?Math.max(0,last-pageSize):Math.max(0,anchor+1),slice=list.slice(first,last),seq=[],covers=[];
    slice.forEach(function(row,offset){covers[offset]=!selected&&row.cover!==null;if(season)seq.push(row[1]);else if(!selected&&row.direct)seq.push(row.first);else if(covers[offset])seq.push(row.cover);});
    function deliver(actual){if(serial!==requestSerial){cb({code:'REPO_STALE_PAGE'});return;}var at=0,rows=slice.map(function(row,offset){if(season||!selected&&row.direct){var record=Object.create(actual[at++]);record.uiEpisode=true;return record;}
      var cover=covers[offset]?actual[at++].logo:'';

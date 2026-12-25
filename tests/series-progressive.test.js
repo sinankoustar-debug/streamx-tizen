@@ -386,9 +386,9 @@ test('DOM: idle completion at the exact published boundary settles done/pager/la
 });
 
 test('DOM: search during the build at the exact boundary settles search status and moves focus off a disabled Weiter',async t=>{
- const h=await seedApp(t,names(100,30)),g=gateIndex(h,1);t.after(()=>g.restore());
+ const h=await seedApp(t,names(50,30)),g=gateIndex(h,1);t.after(()=>g.restore());
  h.search('Fiction',false);h.el('search').streamxFinish(true);await until(()=>g.held.length===1,20000);await h.settle();
- api(h).setView('series');await h.settle();assert(h.el('item-count').textContent.includes('vorläufig'));assert.equal(rows(h).length,100);
+ api(h).setView('series');await h.settle();assert(h.el('item-count').textContent.includes('vorläufig'));assert.equal(rows(h).length,50);
  assert(h.el('search-status').textContent.startsWith('Erste Treffer verfügbar'));
  h.el('page-next').focus();g.resume();await until(()=>!building(h),20000);await h.settle();
  assert.equal(h.el('page-next').disabled,true);assert(h.el('search-status').textContent.startsWith('Suchbereich abgeschlossen.'));
@@ -403,7 +403,7 @@ test('DOM: failure during an area switch invalidates the provisional search cach
  g.fail('REPO_READ_FAILED');await h.settle();
  assert(!api(h).searchCache().views.series,'provisional series search pages are dropped');assert.equal(h.state.view,'live');assert.equal(h.el('item-count').textContent,liveCount);
  api(h).setView('series');await h.settle();await until(()=>!building(h),20000);await h.settle();
- assert.equal(rows(h).length,100);assert.equal(rows(h)[0].name,'Fiction 0');assert(!/vorläufig|unvollständig/.test(h.el('item-count').textContent));assert.equal(h.el('page-next').disabled,false);
+ assert.equal(rows(h).length,50);assert.equal(rows(h)[0].name,'Fiction 0');assert(!/vorläufig|unvollständig/.test(h.el('item-count').textContent));assert.equal(h.el('page-next').disabled,false);
 });
 
 test('DOM: a title opened while the scan is held waits for its hierarchy; completion does not overwrite the newer Staffeln view',async t=>{
