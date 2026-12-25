@@ -2,8 +2,9 @@
 (function () {
   'use strict';
   var held = false, deferAbort = false, requests = [], version = 0, leak = false, fetchFixtureCount = window.__STREAMX_FETCH_FIXTURE_COUNT__ || 53;
+  var minimalFetchFixture = window.__STREAMX_FETCH_FIXTURE_MINIMAL__ === true;
   var fetchHeld = false, bodyHeld = false, fetchFailure = false, fetchRequests = [], pendingFetch = [], pendingBodies = [], authMarked = false;
-  var fetchStats = { bodyCopies: 0, responseChars: 0, responseUtf16Bytes: 0, encodedRecords: 0 };
+  var fetchStats = { bodyCopies: 0, responseChars: 0, responseUtf16Bytes: 0, encodedRecords: 0, byAction: {} };
   var user = 'fixture_user_84f', pass = 'fixture_pass_84f', host = 'http://example.invalid';
   var fixtureAuthority = /^https?:\/\/([^/?#]+)/i.exec(host)[1].toLowerCase();
   function containsFixtureCredentials(value) {
@@ -56,27 +57,37 @@
       ([49, 50, 51].indexOf(fetchFixtureCount) >= 0 ? fetchFixtureCount : Math.min(50, titleCount));
     if (!action) return { user_info: { auth: 1 } };
     if (action === 'get_live_categories') {
-      for (i = 0; i < groupCount; i += 1) groups.push({ category_id: String(i), category_name: 'Synthetic Group ' + i });
+      for (i = 0; i < groupCount; i += 1) groups.push({ category_id: String(i), category_name: 'Synthetic Group ' + i, parent_id: 0 });
       return groups;
     }
     if (action === 'get_live_streams') {
-      for (i = 0; i < titleCount; i += 1) titles.push({ stream_id: String(i), name: (version ? 'Updated Title ' : 'Synthetic Title ') + i, category_id: fetchFixtureCount === 53 ? (i < 51 ? '0' : '50') : ([49, 50, 51].indexOf(fetchFixtureCount) >= 0 ? (i < fetchFixtureCount - 1 ? '0' : String(fetchFixtureCount - 1)) : String(i % groupCount)) });
+      for (i = 0; i < titleCount; i += 1) titles.push({ stream_id: String(i), name: (version ? 'Updated Title ' : 'Synthetic Title ') + i,
+        category_id: fetchFixtureCount === 53 ? (i < 51 ? '0' : '50') : ([49, 50, 51].indexOf(fetchFixtureCount) >= 0 ?
+          (i < fetchFixtureCount - 1 ? '0' : String(fetchFixtureCount - 1)) : String(i % groupCount)) });
       return titles;
     }
     if (action === 'get_vod_categories') {
-      for (i = 0; i < groupCount; i += 1) groups.push({ category_id: String(i), category_name: 'Synthetic Movie Group ' + i });
+      for (i = 0; i < groupCount; i += 1) groups.push({ category_id: String(i), category_name: 'Synthetic Movie Group ' + i, parent_id: 0 });
       return groups;
     }
     if (action === 'get_vod_streams') {
-      for (i = 0; i < titleCount; i += 1) titles.push({ stream_id: String(i), name: (version > 1 ? 'Refreshed Movie ' : version ? 'Updated Movie ' : 'Synthetic Movie ') + i, category_id: fetchFixtureCount === 53 ? (i < 51 ? '0' : '50') : ([49, 50, 51].indexOf(fetchFixtureCount) >= 0 ? (i < fetchFixtureCount - 1 ? '0' : String(fetchFixtureCount - 1)) : String(i % groupCount)), container_extension: 'MKV' });
+      for (i = 0; i < titleCount; i += 1) {
+        var movie = { stream_id: String(i), name: (version > 1 ? 'Refreshed Movie ' : version ? 'Updated Movie ' : 'Synthetic Movie ') + i,
+          category_id: fetchFixtureCount === 53 ? (i < 51 ? '0' : '50') : ([49, 50, 51].indexOf(fetchFixtureCount) >= 0 ?
+            (i < fetchFixtureCount - 1 ? '0' : String(fetchFixtureCount - 1)) : String(i % groupCount)) };
+        if (!minimalFetchFixture) movie.container_extension = 'MKV';
+        titles.push(movie);
+      }
       return titles;
     }
     if (action === 'get_series_categories') {
-      for (i = 0; i < groupCount; i += 1) groups.push({ category_id: String(i), category_name: 'Synthetic Series Group ' + i });
+      for (i = 0; i < groupCount; i += 1) groups.push({ category_id: String(i), category_name: 'Synthetic Series Group ' + i, parent_id: 0 });
       return groups;
     }
     if (action === 'get_series') {
-      for (i = 0; i < titleCount; i += 1) titles.push({ series_id: String(i), name: (version > 2 ? 'Refreshed Series ' : 'Synthetic Series ') + i, category_id: fetchFixtureCount === 53 ? (i < 51 ? '0' : '50') : ([49, 50, 51].indexOf(fetchFixtureCount) >= 0 ? (i < fetchFixtureCount - 1 ? '0' : String(fetchFixtureCount - 1)) : String(i % groupCount)) });
+      for (i = 0; i < titleCount; i += 1) titles.push({ series_id: String(i), name: (version > 2 ? 'Refreshed Series ' : 'Synthetic Series ') + i,
+        category_id: fetchFixtureCount === 53 ? (i < 51 ? '0' : '50') : ([49, 50, 51].indexOf(fetchFixtureCount) >= 0 ?
+          (i < fetchFixtureCount - 1 ? '0' : String(fetchFixtureCount - 1)) : String(i % groupCount)) });
       return titles;
     }
     if (action === 'get_series_info') {
@@ -98,11 +109,22 @@
       text: function () {
         var data = payload(action);
         var text = JSON.stringify(data);
+        var actionName = action || 'auth';
+        var actionStats = fetchStats.byAction[actionName] || (fetchStats.byAction[actionName] = {
+          bodyCopies: 0, responseChars: 0, utf8Bytes: 0, utf16Bytes: 0, encodedRecords: 0
+        });
+        var records = Array.isArray(data) ? data.length :
+          (data && data.episodes ? Object.keys(data.episodes).reduce(function (total, season) { return total + data.episodes[season].length; }, 0) : 0);
+        var utf8Bytes = unescape(encodeURIComponent(text)).length;
         fetchStats.bodyCopies += 1;
         fetchStats.responseChars += text.length;
         fetchStats.responseUtf16Bytes += text.length * 2;
-        fetchStats.encodedRecords += Array.isArray(data) ? data.length :
-          (data && data.episodes ? Object.keys(data.episodes).reduce(function (total, season) { return total + data.episodes[season].length; }, 0) : 0);
+        fetchStats.encodedRecords += records;
+        actionStats.bodyCopies += 1;
+        actionStats.responseChars += text.length;
+        actionStats.utf8Bytes += utf8Bytes;
+        actionStats.utf16Bytes += text.length * 2;
+        actionStats.encodedRecords += records;
         if (!bodyHeld) return Promise.resolve(text);
         return new Promise(function (resolve) { pendingBodies.push(function () { resolve(text); }); });
       } };
@@ -135,8 +157,7 @@
     count: function () { return requests.length; },
     fetchCount: function () { return fetchRequests.length; },
     fetchRequests: function () { return fetchRequests.slice(); },
-    fetchStats: function () { return { bodyCopies: fetchStats.bodyCopies, responseChars: fetchStats.responseChars,
-      responseUtf16Bytes: fetchStats.responseUtf16Bytes, encodedRecords: fetchStats.encodedRecords }; },
+    fetchStats: function () { return JSON.parse(JSON.stringify(fetchStats)); },
     failFetch: function () { fetchFailure = true; },
     holdFetch: function (value) { fetchHeld = value; },
     holdBody: function (value) { bodyHeld = value; },

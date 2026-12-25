@@ -43,7 +43,7 @@ function stage(liveTest=false,transportType='xhr',fetchCount=53){
  let html=fs.readFileSync('index.html','utf8').replace(/<script src="\$WEBAPIS[^"]*"><\/script>/,'');assert(html.includes('playlist-config.js'));
  if(liveTest){
   fs.copyFileSync('scripts/xtream-live-controller-fixture.js',path.join(root,'js','xtream-live-controller-fixture.js'));
-  const extra='<script>window.__STREAMX_TEST_TRANSPORT__='+JSON.stringify(transportType)+';window.__STREAMX_FETCH_FIXTURE_COUNT__='+JSON.stringify(fetchCount)+'</script><script src="js/xtream-live-controller-fixture.js"></script>';
+  const extra='<script>window.__STREAMX_TEST_TRANSPORT__='+JSON.stringify(transportType)+';window.__STREAMX_FETCH_FIXTURE_COUNT__='+JSON.stringify(fetchCount)+';window.__STREAMX_FETCH_FIXTURE_MINIMAL__='+JSON.stringify(fetchBenchmark)+'</script><script src="js/xtream-live-controller-fixture.js"></script>';
   html=html.replace('<script src="app.js"></script>',extra+'\n<script src="app.js"></script>');
  }
  fs.writeFileSync(path.join(root,'index.html'),html);return pathToFileURL(path.join(root,'index.html')).href;
@@ -806,18 +806,32 @@ async function runFetchBaseline(count,runNumber){
   const {sessionId}=await send('Target.attachToTarget',{targetId:page.targetId,flatten:true}),s=(m,p)=>send(m,p,sessionId);
   async function evaluate(fn,...args){const r=await s('Runtime.evaluate',{expression:'('+fn+')('+args.map(a=>JSON.stringify(a)).join(',')+')',awaitPromise:true,returnByValue:true});
    if(r.exceptionDetails)throw Error('BENCHMARK_PAGE_EXCEPTION '+JSON.stringify(r.exceptionDetails).slice(0,600));return r.result.value;}
-  async function waitFor(fn,label,ms=120000,arg){const end=Date.now()+ms;while(Date.now()<end){if(await evaluate(fn,arg))return;await wait(25);}throw Error('BENCHMARK_TIMEOUT '+label+' '+stderr.slice(-600));}
+  async function waitFor(fn,label,ms=120000,arg){const end=Date.now()+ms;while(Date.now()<end){if(await evaluate(fn,arg))return;await wait(25);}
+   const diagnostic=await evaluate(function(){var p=window.__p3d,v=p&&p.xtreamLiveTest.snapshot(),c=p&&p.xtreamController.snapshot(),q=document.getElementById('xtream-live-test-query'),l=document.getElementById('xtream-live-test-items');
+    return {catalogCount:p&&p.state.catalog&&p.state.catalog.count,catalogCounts:c&&c.counts,requests:window.__xtreamFixture.fetchRequests().length,
+     requestsByAction:window.__xtreamFixture.fetchRequests().reduce(function(out,item){var key=item.action||'auth';out[key]=(out[key]||0)+1;return out;},{}),
+     fixture:window.__xtreamFixture.fetchStats(),activeSlots:p&&p.xtreamController.activeTransportRequests(),
+     view:v&&{type:v.type,total:v.total,rows:v.rows.length,groups:v.groups.length,groupId:v.groupId},
+     listHidden:!!(l&&l.classList.contains('hidden')),renderedRows:document.querySelectorAll('#xtream-live-test-items button:not(.hidden)').length,
+     focusedId:document.activeElement&&document.activeElement.id,query:q&&q.value,status:document.getElementById('xtream-live-test-status').textContent};});
+   const error=new Error('BENCHMARK_TIMEOUT '+label);error.code='BENCHMARK_TIMEOUT';error.stage=label;error.diagnostic=diagnostic;throw error;}
   async function frame(){await evaluate(function(){return new Promise(function(resolve){requestAnimationFrame(function(){requestAnimationFrame(resolve);});});});}
   async function click(id,selector){const point=await evaluate(function(target,query){var n=target?document.getElementById(target):document.querySelector(query),r=n&&n.getBoundingClientRect();return r&&r.width&&r.height?{x:r.left+r.width/2,y:r.top+r.height/2}:null;},id,selector);assert(point,'BENCHMARK_CLICK '+(id||selector));
    await s('Input.dispatchMouseEvent',{type:'mousePressed',x:point.x,y:point.y,button:'left',clickCount:1});await s('Input.dispatchMouseEvent',{type:'mouseReleased',x:point.x,y:point.y,button:'left',clickCount:1});}
   async function key(code,name){for(const type of ['rawKeyDown','keyUp'])await s('Input.dispatchKeyEvent',{type: type,windowsVirtualKeyCode:code,nativeVirtualKeyCode:code,key:name,code:name});}
   async function sample(){return evaluate(function(){var p=window.__p3d.xtreamLiveTest.snapshot(),source=window.__p3d.xtreamController.snapshot(),m=performance.memory||null,stats=window.__xtreamFixture.fetchStats(),requests=window.__xtreamFixture.fetchRequests(),byAction={};
    requests.forEach(function(request){var key=request.action||'auth';byAction[key]=(byAction[key]||0)+1;});
+   var query=document.getElementById('xtream-live-test-query'),list=document.getElementById('xtream-live-test-items'),groups=document.getElementById('xtream-live-test-groups');
+   var renderedRows=document.querySelectorAll('#xtream-live-test-items button:not(.hidden)').length,listHidden=!!(list&&list.classList.contains('hidden'));
    return {elapsedMs:performance.now(),heap:{available:!!m,usedBytes:m?m.usedJSHeapSize:null,totalBytes:m?m.totalJSHeapSize:null,limitBytes:m?m.jsHeapSizeLimit:null},
-    domNodes:document.getElementsByTagName('*').length,visibleRows:document.querySelectorAll('#xtream-live-test-items button:not(.hidden)').length,
+    domNodes:document.getElementsByTagName('*').length,visibleRows:listHidden?0:renderedRows,
     legacyRows:document.querySelectorAll('#items .item:not(.hidden)').length,legacyCatalogCount:window.__p3d.state.catalog&&window.__p3d.state.catalog.count,
     catalogCounts:source&&source.counts,
     view:p&&{type:p.type,total:p.total,rows:p.rows.length,groups:p.groups.length,groupId:p.groupId,first:p.rows[0]&&p.rows[0].name},
+    ui:{query:query&&query.value,focusedId:document.activeElement&&document.activeElement.id,
+      listHidden:!!(list&&list.classList.contains('hidden')),groupRegionHidden:!!(groups&&groups.classList.contains('hidden')),
+      groupId:p&&p.groupId,firstVisibleName:p&&p.rows[0]&&p.rows[0].name,
+      renderedListRows:renderedRows,visibleListRows:listHidden?0:renderedRows},
     requests:requests.length,requestsByAction:byAction,body:stats,activeSlots:window.__p3d.xtreamController.activeTransportRequests()};});}
   async function measured(name,action,condition,conditionArg){const before=await evaluate(function(){return performance.now();}),wall=process.hrtime.bigint();await action();
    if(condition)await waitFor(condition,name,120000,conditionArg);await frame();const after=await sample();after.timing={browserMs:+(after.elapsedMs-before).toFixed(3),harnessMs:+(Number(process.hrtime.bigint()-wall)/1e6).toFixed(3)};delete after.elapsedMs;return {name:name,...after};}
@@ -851,11 +865,10 @@ async function runFetchBaseline(count,runNumber){
   assert(await evaluate(function(){var r=window.__xtreamFixture.fetchRequests();return r.length===7&&r.every(function(x){return x.safe;});}),'BENCHMARK_SYNTHETIC_FETCH_ONLY');
   const category=await measured('categoriesChange',async function(){await click(null,'#xtream-live-test-groups button:nth-child(2)');},
    function(){var p=window.__p3d.xtreamLiveTest.snapshot();return p&&p.groupId!==null&&p.total>0&&p.rows.length>0&&p.groupId.indexOf(':category:1')>=0;});
-  const search=await measured('search',async function(){await click('xtream-live-test-search');await evaluate(function(){var e=document.getElementById('xtream-live-test-query');e.value='Synthetic';e.dispatchEvent(new Event('input',{bubbles:true}));});
+  const search=await measured('search',async function(){await click('xtream-live-test-search');await evaluate(function(){var e=document.getElementById('xtream-live-test-query');e.value='e';e.dispatchEvent(new Event('input',{bubbles:true}));});
     await click('xtream-live-test-search');},function(n){var p=window.__p3d.xtreamLiveTest.snapshot();return p&&p.total===Math.ceil(n/3)&&p.rows.length>0;},count);
   const paging=await measured('paging',async function(){await click('xtream-live-test-next');},
    function(){var p=window.__p3d.xtreamLiveTest.snapshot();return p&&p.rows.length>0&&p.after!==null;});
-  await key(10009,'Escape');
   const series=await measured('seriesDetails',async function(){await click('xtream-live-test-series');await waitFor(function(){var p=window.__p3d.xtreamLiveTest.snapshot();return p&&p.type==='series'&&p.rows.length>0;},'series title results');
     await click(null,'#xtream-live-test-items button:not(.hidden)');},function(){var p=window.__p3d.xtreamLiveTest.snapshot();return p&&p.rows.length>0&&p.rows[0].type==='episode';});
   await key(10009,'Escape');
@@ -865,38 +878,49 @@ async function runFetchBaseline(count,runNumber){
   const refreshStart=process.hrtime.bigint(),refreshBrowserStart=await evaluate(function(){return performance.now();});await click('xtream-live-test-refresh');
   await waitFor(function(){return window.__p3d.xtreamController.activeTransportRequests()>0;},'refresh slots');
   const oldSnapshot=await sample();
+  await evaluate(function(){window.__xtreamFixture.completeFetch();});
+  await waitFor(function(){return window.__xtreamFixture.pendingBodiesCount()>0;},'refresh body pending',15000);
+  const heldBeforeInput=await sample();
   await evaluate(function(){var e=document.getElementById('xtream-live-test-query');e.focus();e.addEventListener('input',function(){performance.mark('streamx-bench-input-during-refresh');},{once:true});});
   const inputStart=process.hrtime.bigint(),inputBrowserStart=await evaluate(function(){return performance.now();});
-  await s('Input.insertText',{text:'x'});
+  await s('Input.insertText',{text:' '});
   await waitFor(function(){return performance.getEntriesByName('streamx-bench-input-during-refresh').length>0;},'input during refresh');
   const inputBrowserEnd=await evaluate(function(){return performance.getEntriesByName('streamx-bench-input-during-refresh')[0].startTime;}),input=await evaluate(function(){return {valueLength:document.getElementById('xtream-live-test-query').value.length};});
   const inputHarnessMs=+(Number(process.hrtime.bigint()-inputStart)/1e6).toFixed(3);
-  await evaluate(function(){window.__xtreamFixture.completeFetch();});
-  await waitFor(function(){return window.__xtreamFixture.pendingBodiesCount()>0;},'refresh body pending',15000);
-  const duringRefresh=await sample();
+  const afterInput=await sample();
   await evaluate(function(){window.__xtreamFixture.completeBodies();});
   await waitFor(function(){return window.__p3d.xtreamController.activeTransportRequests()===0;},'refresh terminal');
   const refresh=await sample();
   refresh.name='refresh';refresh.timing={browserMs:+(refresh.elapsedMs-refreshBrowserStart).toFixed(3),harnessMs:+(Number(process.hrtime.bigint()-refreshStart)/1e6).toFixed(3)};
   delete refresh.elapsedMs;
+  const completedState=refresh.ui;
+  await click('xtream-live-test-live');
+  await waitFor(function(){var p=window.__p3d.xtreamLiveTest.snapshot();return p&&p.rows.length>0&&p.rows[0].name.indexOf('Updated Title')===0;},'restore refreshed search results');
+  const restoredAfterRefresh=await sample();
   return {run:runNumber,count:count,viewport:'1920x1080',measurements:[appStartup,login,firstList,category,search,paging,series,refresh],
    inputDuringRefresh:{browserMs:+(inputBrowserEnd-inputBrowserStart).toFixed(3),harnessMs:inputHarnessMs,valueLength:input.valueLength},
-   refreshOverlap:{oldSnapshot:{visibleRows:oldSnapshot.visibleRows,viewTotal:oldSnapshot.view&&oldSnapshot.view.total,catalogCounts:oldSnapshot.catalogCounts,heapUsedBytes:oldSnapshot.heap.usedBytes},
-    whileBodiesPending:{visibleRows:duringRefresh.visibleRows,viewTotal:duringRefresh.view&&duringRefresh.view.total,heapUsedBytes:duringRefresh.heap.usedBytes,
-      newBodyCopies:duringRefresh.body.bodyCopies-oldSnapshot.body.bodyCopies,newResponseUtf16Bytes:duringRefresh.body.responseUtf16Bytes-oldSnapshot.body.responseUtf16Bytes,
-      encodedRecords:duringRefresh.body.encodedRecords-oldSnapshot.body.encodedRecords,catalogCounts:duringRefresh.catalogCounts},
-    after:{visibleRows:refresh.visibleRows,viewTotal:refresh.view&&refresh.view.total,catalogCounts:refresh.catalogCounts,heapUsedBytes:refresh.heap.usedBytes}},
+   refreshOverlap:{beforeRefresh:{ui:oldSnapshot.ui,view:oldSnapshot.view,catalogCounts:oldSnapshot.catalogCounts,heapUsedBytes:oldSnapshot.heap.usedBytes},
+    whileBodiesHeldBeforeInput:{ui:heldBeforeInput.ui,view:heldBeforeInput.view,catalogCounts:heldBeforeInput.catalogCounts,heapUsedBytes:heldBeforeInput.heap.usedBytes,
+      pendingBodyCopies:heldBeforeInput.body.bodyCopies-oldSnapshot.body.bodyCopies,
+      pendingResponseUtf8Bytes:Object.keys(heldBeforeInput.body.byAction).reduce(function(total,key){return total+heldBeforeInput.body.byAction[key].utf8Bytes-oldSnapshot.body.byAction[key].utf8Bytes;},0),
+      pendingResponseUtf16Bytes:heldBeforeInput.body.responseUtf16Bytes-oldSnapshot.body.responseUtf16Bytes,
+      pendingRecords:heldBeforeInput.body.encodedRecords-oldSnapshot.body.encodedRecords},
+    afterSearchInputDuringRefresh:{ui:afterInput.ui,view:afterInput.view,catalogCounts:afterInput.catalogCounts,heapUsedBytes:afterInput.heap.usedBytes},
+    afterRefreshBeforeCategoryReselect:{ui:completedState,view:refresh.view,catalogCounts:refresh.catalogCounts,heapUsedBytes:refresh.heap.usedBytes},
+    afterCategoryReselect:{ui:restoredAfterRefresh.ui,view:restoredAfterRefresh.view,catalogCounts:restoredAfterRefresh.catalogCounts,heapUsedBytes:restoredAfterRefresh.heap.usedBytes}},
    final:{requestCount:refresh.requests,bodyCopies:refresh.body.bodyCopies,responseUtf16Bytes:refresh.body.responseUtf16Bytes,
     encodedRecords:refresh.body.encodedRecords,domNodes:refresh.domNodes,heap:refresh.heap}};
+ }catch(error){if(error.code==='BENCHMARK_TIMEOUT')return {run:runNumber,count:count,viewport:'1920x1080',failure:{code:error.code,stage:error.stage,diagnostic:error.diagnostic}};throw error;
  }finally{child.kill();await wait(200);}
 }
 async function runFetchBenchmark(){
  const runs=[];for(let i=1;i<=benchmarkRuns;i++)runs.push(await runFetchBaseline(benchmarkCount,i));
  const fields=['appStart','login','firstUsableDOMList','categoriesChange','search','paging','seriesDetails','refresh'];
- const summary={};fields.forEach(function(name){const values=runs.map(function(run){const item=run.measurements.find(function(m){return m.name===name;});return name==='appStart'?item.timing.documentElapsedMs:item.timing.browserMs;}).sort(function(a,b){return a-b;});
-  summary[name]={samplesMs:values,p50Ms:values[Math.floor((values.length-1)/2)],maxMs:values[values.length-1]};});
- const inputValues=runs.map(function(run){return run.inputDuringRefresh.browserMs;}).sort(function(a,b){return a-b;});
- summary.inputDuringRefresh={samplesMs:inputValues,p50Ms:inputValues[Math.floor((inputValues.length-1)/2)],maxMs:inputValues[inputValues.length-1]};
+ const successfulRuns=runs.filter(function(run){return !run.failure;});
+ const summary={};fields.forEach(function(name){const values=successfulRuns.map(function(run){const item=run.measurements.find(function(m){return m.name===name;});return name==='appStart'?item.timing.documentElapsedMs:item.timing.browserMs;}).sort(function(a,b){return a-b;});
+  summary[name]={samplesMs:values,p50Ms:values.length?values[Math.floor((values.length-1)/2)]:null,maxMs:values.length?values[values.length-1]:null};});
+ const inputValues=successfulRuns.map(function(run){return run.inputDuringRefresh.browserMs;}).sort(function(a,b){return a-b;});
+ summary.inputDuringRefresh={samplesMs:inputValues,p50Ms:inputValues.length?inputValues[Math.floor((inputValues.length-1)/2)]:null,maxMs:inputValues.length?inputValues[inputValues.length-1]:null};
  const report={kind:'streamx-synthetic-xtream-chromium-baseline',evidence:'host Chromium only; not Tizen or TV timing; sampled heap is not peak memory',createdAt:new Date().toISOString(),count:benchmarkCount,runs:runs,summary:summary};
  const raw=JSON.stringify(report,null,2);if(benchmarkOutput)fs.writeFileSync(benchmarkOutput,raw+'\n');console.log('FETCH_BENCHMARK_RAW '+raw);
 }

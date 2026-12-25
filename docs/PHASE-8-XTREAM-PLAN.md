@@ -1254,6 +1254,55 @@ alte Controller-Katalog aktiv, während die sichtbare Ergebnisliste kurz leer
 war. Rohdaten werden außerhalb des Repositories im expliziten temporären
 Ausgabepfad gehalten.
 
+### 8.5a.2 Xtream Chromium-Baseline – 2k bis 76,080
+
+Für den Größenvergleich wurden 2k, 10k, 50k und 76,080 Gesamt-Titel mit
+jeweils drei frischen, nacheinander gestarteten Chrome-Profilen und derselben
+Harness-Methode wie 8.5a.1 gemessen. Alle Läufe nutzten dasselbe synthetische
+Minimalformat (IDs, Titel und Kategoriezuordnung); es enthält keine Provider-
+oder Wiedergabedaten. Die zusätzlichen Metadaten des ersten Fixture-Entwurfs
+überschritten bei 50k das unveränderte 2-MiB-Antwortlimit des Fetch-Lifecycles
+(einzelne JSON-Antworten waren 4,063,413, 7,607,927 und 5,557,551 Zeichen).
+Diese Antworten wurden korrekt fail-closed abgewiesen. Daraufhin wurde nur
+das Host-Fixture auf die von der Katalognormalisierung verwendeten Felder
+reduziert und **alle vier Größen** erneut gemessen; Produktionslimit und
+Produktcode blieben unverändert. Der erste fehlgeschlagene Versuch ist kein
+Baseline-Lauf und kein Beleg für einen App-Defekt.
+
+Die folgende Tabelle zeigt p50/max in Millisekunden über jeweils drei Profile.
+„DOM-Liste“ ist die Zeit ab Auth-Akzeptanz bis zur ersten sichtbaren nutzbaren
+Liste; jede Bedienzeit schließt die Harness-Bedingung und zwei Frames ein.
+„Refresh-Eingabe“ ist die Laufzeit des Tastatureintrags während gehaltene
+Refresh-Bodies noch ausstanden.
+
+| Gesamt-Titel | App-Start | Login-Akzeptanz | DOM-Liste | Kategorien | Suche | Paging | Seriendetails | Refresh | Refresh-Eingabe |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2,000 | 1,146/1,172 | 4.3/4.5 | 19.5/19.9 | 26.5/28.9 | 32.8/32.9 | 32.7/32.7 | 32.9/32.9 | 16.8/17.1 | 1.4/1.4 |
+| 10,000 | 1,214/1,263 | 4.4/4.7 | 33.9/37.0 | 32.0/33.7 | 32.6/32.7 | 32.6/32.7 | 33.0/49.3 | 29.5/31.2 | 1.7/1.9 |
+| 50,000 | 1,149/1,177 | 4.2/4.3 | 169.3/170.6 | 39.7/43.6 | 32.5/32.8 | 32.7/32.7 | 66.3/66.4 | 78.9/81.6 | 1.6/1.6 |
+| 76,080 | 1,161/1,256 | 4.0/4.1 | 267.3/268.0 | 58.0/58.5 | 32.8/33.0 | 32.9/35.9 | 83.0/112.8 | 101.0/102.3 | 1.6/1.9 |
+
+Alle Profile meldeten die erwarteten Live/Movies/Series-Titelzahlen; das
+gerenderte Fenster blieb auf 18 sichtbare Zeilen und die DOM-Größe bei 482
+Elementen. Die JSON-Rohmessungen einschließlich Einzelprofilen, Bedienzustand,
+Fixture-Body-Zählern und verfügbaren Heap-Stichproben liegen unter
+`docs/streamx-xtream-chromium-baseline-8.5a.2.json`. Body-Größen sind
+serialisierte Antwortzählungen, `performance.memory` ist eine Stichprobe und
+kein Peak-RAM-Nachweis. Diese Ergebnisse sind synthetische Host-Chromium-
+Messungen; sie belegen weder Browser-/TV-Leistung noch Tizen-4.0-Verhalten.
+
+Die Refresh-Beobachtung wurde in allen Größen reproduziert: vor Refresh und
+solange Fetch-/Body-Antworten gehalten waren, blieben Katalogzahlen, aktuelle
+Gruppe und sichtbare Zeilen erhalten. Während der Suchmodus aktiv war, löste
+die Eingabe eines nachgestellten Leerzeichens absichtlich die bestehende
+`searchCategories(false)`-Transition aus: Suchtrefferseite und Listensnapshot
+werden geleert, die Ergebnisliste wird verborgen und die Kategorieauswahl
+bleibt fokussiert. Controller-Katalogzahlen blieben dabei unverändert. Nach
+Refresh lagen aktualisierte Titel im Snapshot, wurden aber erst nach erneuter
+Live-Kategorieauswahl angezeigt. Das beobachtete kurzzeitige „keine sichtbaren
+Zeilen“ ist damit eine Such-/Kategorieselection-UI-Transition, kein
+Katalogverlust; es wurde keine Produktkorrektur vorgenommen.
+
 Der isolierte AVPlay-Lab-Hosttest importiert Node-internes Acorn über
 `internal/deps/acorn/acorn/dist/acorn`. Der dokumentierte CI-Befehl verwendet
 `node --expose-internals --test ...`; ein gewöhnliches `node --test` macht
