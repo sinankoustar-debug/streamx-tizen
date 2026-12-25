@@ -142,6 +142,8 @@ jobs:
           python -c "import xml.etree.ElementTree as ET; ET.parse('tests/tizen4-avplay-probe/config.xml')"
       - name: Check release source allow-list (no local private config access)
         run: node scripts/prepare-release.js --check
+      - name: Test experimental same-IDB delete diagnostic isolation and state machine
+        run: node --expose-internals --test tests/tizen4-delete-diagnostic.test.js
       - name: Benchmark offline synthetic workloads
         run: node --expose-gc scripts/benchmark-playlist.js
       - name: Benchmark synthetic repository model (not native IDB)

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>StreamX IndexedDB Diagnose</title>
+  <style>
+    html,body { margin:0; min-height:100%; background:#101722; color:#f2f5f8; font:24px Arial,sans-serif; }
+    body { padding:32px; box-sizing:border-box; }
+    h1 { margin:0 0 16px; }
+    p { max-width:1100px; line-height:1.4; }
+    button { min-height:64px; min-width:320px; margin:8px; padding:12px; color:#fff; background:#26394d; border:2px solid #5b7188; font:bold 22px Arial,sans-serif; }
+    button:focus,input:focus { outline:4px solid #ffd166; }
+    button:disabled { color:#9aa8b5; }
+    #warning { padding:18px; background:#402c1c; }
+    #status { font-weight:bold; }
+    #detail { min-height:36px; font-family:monospace; }
+    label { display:block; margin:18px 8px; }
+  </style>
+</head>
+<body>
+  <h1>StreamX – experimentelle IDB-Diagnose</h1>
+  <p>Dieser experimentelle Build lädt ausschließlich diese Diagnoseseite. Die normale StreamX-App, AVPlay und Synchronisierung werden nicht geladen.</p>
+  <p id="warning"><strong>Destruktiv:</strong> Eine bestätigte Löschung entfernt Katalog und alle IDB-Einstellungen einschließlich Playlist-Adresse. Resume in Local Storage wird nicht gelöscht. Vor Bestätigung wird ausschließlich read-only geprüft, dass Katalogspeicher leer sind und kein aktiver Zustand oder Lease besteht.</p>
+  <p id="status" role="status" aria-live="polite">Diagnosemodus</p>
+  <p id="detail"></p>
+  <button id="preflight" type="button">Read-only Vorprüfung</button>
+  <label><input id="accept-loss" type="checkbox"> Ich akzeptiere den Verlust aller IndexedDB-Einstellungen und gebe die Löschung ausdrücklich frei.</label>
+  <button id="confirm" type="button" disabled>Katalogdatenbank jetzt löschen</button>
+  <button id="recreate" type="button" disabled>Gleiches Schema anlegen und Schreib-/Leseprobe</button>
+  <p>Bei „pending“, „blocked“, Timeout oder unbekanntem Ergebnis: nicht wiederholen, keine Datenbank neu öffnen und nicht zur normalen App wechseln. Nach bestätigter Probe bleibt der Build im Diagnosemodus; Installation der normalen App ist ein separater manueller Schritt.</p>
+  <script src="js/idb-store.js"></script>
+  <script src="tests/tizen4-delete-diagnostic/controller.js"></script>
+  <script src="tests/tizen4-delete-diagnostic/diagnostic.js"></script>
+</body>
+</html>

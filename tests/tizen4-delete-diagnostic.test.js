@@ -1,0 +1,158 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),
+  path=require('node:path'),os=require('node:os'),Controller=require('./tizen4-delete-diagnostic/controller'),
+  Builder=require('../scripts/build-streamx-delete-diagnostic');
+function memory(initial){
+  const values=Object.assign({},initial||{});
+  return {values:values,getItem:function(key){return Object.prototype.hasOwnProperty.call(values,key)?values[key]:null;},
+    setItem:function(key,value){values[key]=String(value);},removeItem:function(key){delete values[key];}};
+}
+function harness(overrides){
+  const calls={preflight:0,delete:0,clear:0,recreate:0},storage=memory();
+  let state=null,deleteCallbacks=null,timeoutCallback=null,preflightCallback=null,recreateCallback=null;
+  const api={
+    preflight:function(callback){calls.preflight+=1;preflightCallback=callback;},
+    deleteDatabase:function(callbacks){calls.delete+=1;deleteCallbacks=callbacks;},
+    clearLegacySource:function(){calls.clear+=1;return true;},
+    recreateAndProbe:function(callback){calls.recreate+=1;recreateCallback=callback;}
+  };
+  Object.assign(api,overrides||{});
+  const controller=Controller.create({storage:storage,api:api,setTimeout:function(callback){timeoutCallback=callback;return 1;},
+    onState:function(next){state=next;}});
+  return {calls,storage,controller,state:function(){return state;},deleteCallbacks:function(){return deleteCallbacks;},
+    timeout:function(){timeoutCallback();},preflightResult:function(error,result){preflightCallback(error,result);},
+    recreateResult:function(error){recreateCallback(error);}};
+}
+function ready(h){
+  h.controller.init();assert.equal(h.controller.preflight(),true);
+  h.preflightResult(null,{entries:0,metadata:0,active:false,lease:false});
+  assert.equal(h.controller.state(),'ready');
+}
+function deleteSuccess(h){
+  assert.equal(h.controller.deleteCatalog(true),true);
+  h.deleteCallbacks().onsuccess();
+  assert.equal(h.controller.state(),'deleted');
+}
+function tempWorkspace(t){
+  const base=fs.mkdtempSync(path.join(os.tmpdir(),'streamx-delete-diagnostic-'));
+  t.after(function(){
+    const resolved=fs.realpathSync(base);
+    assert.equal(path.dirname(resolved),fs.realpathSync(os.tmpdir()));
+    assert(path.basename(resolved).startsWith('streamx-delete-diagnostic-'));
+    fs.rmSync(resolved,{recursive:true,force:true});
+  });
+  return base;
+}
+
+test('diagnostic startup is inert and restart with pending marker never opens catalog',()=>{
+  const h=harness();assert.equal(h.controller.init(),'idle');assert.deepEqual(h.calls,{preflight:0,delete:0,clear:0,recreate:0});
+  const restarted=harness();restarted.storage.setItem(Controller.key,'pending');
+  assert.equal(restarted.controller.init(),'pending');
+  assert.equal(restarted.controller.preflight(),false);
+  assert.deepEqual(restarted.calls,{preflight:0,delete:0,clear:0,recreate:0});
+  const interruptedClear=harness();interruptedClear.storage.setItem(Controller.key,'clearing-source');
+  assert.equal(interruptedClear.controller.init(),'failed');
+  assert.equal(interruptedClear.controller.preflight(),false);
+  assert.equal(interruptedClear.calls.preflight,0);
+  const unknown=harness();unknown.storage.setItem(Controller.key,'unknown-future-phase');
+  assert.equal(unknown.controller.init(),'failed');
+  assert.equal(unknown.controller.preflight(),false);
+  assert.equal(unknown.calls.preflight,0);
+});
+
+test('preflight rejects any nonempty catalog, active pair or foreign lease',()=>{
+  for(const result of [
+    {entries:1,metadata:0,active:false,lease:false},
+    {entries:0,metadata:1,active:false,lease:false},
+    {entries:0,metadata:0,active:true,lease:false},
+    {entries:0,metadata:0,active:false,lease:true}
+  ]){
+    const h=harness();h.controller.init();h.controller.preflight();h.preflightResult(null,result);
+    assert.equal(h.controller.state(),'blocked');assert.equal(h.calls.delete,0);
+  }
+});
+
+test('delete requires separate affirmative confirmation and a readable pending marker',()=>{
+  const h=harness();ready(h);
+  assert.equal(h.controller.deleteCatalog(false),false);assert.equal(h.calls.delete,0);
+  h.storage.setItem=function(){};assert.equal(h.controller.deleteCatalog(true),false);
+  assert.equal(h.calls.delete,0);
+});
+
+test('blocked and timeout remain pending; only late native success enables manual recreate',()=>{
+  const h=harness();ready(h);assert.equal(h.controller.deleteCatalog(true),true);
+  h.deleteCallbacks().onblocked();h.timeout();
+  assert.equal(h.controller.state(),'pending');assert.equal(h.controller.recreateAndProbe(),false);
+  assert.equal(h.calls.recreate,0);
+  h.deleteCallbacks().onsuccess();assert.equal(h.controller.state(),'deleted');
+  assert.equal(h.calls.clear,1);
+  assert.equal(h.controller.recreateAndProbe(),true);
+  assert.equal(h.controller.state(),'probing');h.recreateResult(null);
+  assert.equal(h.controller.state(),'complete');assert.equal(h.storage.getItem(Controller.key),'complete');
+});
+
+test('native terminal error and failed legacy-source clear fail closed',()=>{
+  const failed=harness();ready(failed);failed.controller.deleteCatalog(true);
+  failed.deleteCallbacks().onblocked();failed.deleteCallbacks().onerror();
+  assert.equal(failed.controller.state(),'failed');assert.equal(failed.controller.recreateAndProbe(),false);
+  const noClear=harness({clearLegacySource:function(){return false;}});ready(noClear);
+  noClear.controller.deleteCatalog(true);noClear.deleteCallbacks().onsuccess();
+  assert.equal(noClear.controller.state(),'failed');assert.equal(noClear.calls.recreate,0);
+});
+
+test('confirmed-reset cleanup removes only the legacy playlist mirror and leaves Resume untouched',()=>{
+  const storage=memory({streamx_playlist_url:'legacy-value',streamx_resume_v1:'resume-record'});
+  assert.equal(Controller.clearLegacySource(storage),true);
+  assert.equal(storage.getItem('streamx_playlist_url'),null);
+  assert.equal(storage.getItem('streamx_resume_v1'),'resume-record');
+});
+
+test('interrupted schema/write probe stays locked after restart',()=>{
+  const h=harness();ready(h);deleteSuccess(h);
+  assert.equal(h.controller.recreateAndProbe(),true);
+  const restarted=harness();restarted.storage.setItem(Controller.key,'probing');
+  assert.equal(restarted.controller.init(),'probing');
+  assert.equal(restarted.controller.recreateAndProbe(),false);
+  assert.equal(restarted.calls.recreate,0);
+});
+
+test('diagnostic staging keeps production allow-list and app startup out of experimental bundle',t=>{
+  const destination=Builder.stage(path.join(tempWorkspace(t),'experiment'));
+  const files=[];
+  function walk(dir,prefix){
+    fs.readdirSync(dir).forEach(function(name){
+      const current=path.join(dir,name),relative=prefix?prefix+'/'+name:name;
+      if(fs.statSync(current).isDirectory())walk(current,relative);else files.push(relative);
+    });
+  }
+  walk(destination,'');
+  assert.deepEqual(files.sort(),Builder.FILES.map(function(pair){return pair[1];}).sort());
+  const html=fs.readFileSync(path.join(destination,'index.html'),'utf8');
+  assert(!/app\.js|catalog-repository|player-avplay|resume-store/.test(html));
+  assert(/controller\.js/.test(html)&&/diagnostic\.js/.test(html)&&/idb-store\.js/.test(html));
+  const stagedConfig=fs.readFileSync(path.join(destination,'config.xml'),'utf8');
+  const productionConfig=fs.readFileSync(path.resolve('config.xml'),'utf8');
+  for(const value of ['id="StrmX2026A.StreamX"','package="StrmX2026A"','required_version="4.0"'])
+    assert(stagedConfig.includes(value)&&productionConfig.includes(value));
+  assert(!fs.existsSync(path.join(destination,'playlist-config.js')));
+  const productionIndex=fs.readFileSync(path.resolve('index.html'),'utf8');
+  assert(!productionIndex.includes('tizen4-delete-diagnostic'));
+  assert(!productionIndex.includes('deleteDatabase'));
+  const guard=fs.readFileSync(path.resolve('scripts/validate-offline.js'),'utf8');
+  assert(/deleteDatabase/.test(guard));
+  for(const file of ['tests/tizen4-delete-diagnostic/controller.js','tests/tizen4-delete-diagnostic/diagnostic.js']){
+    const source=fs.readFileSync(path.resolve(file),'utf8');
+    require('internal/deps/acorn/acorn/dist/acorn').parse(source,{ecmaVersion:5});
+    assert(!source.includes('streamx_resume_v1'));
+  }
+});
+
+test('diagnostic builder rejects symlinked sources',t=>{
+  const base=tempWorkspace(t),real=path.join(base,'real'),inside=path.join(base,'inside');
+  fs.mkdirSync(real);fs.writeFileSync(path.join(real,'source.js'),'synthetic');
+  fs.symlinkSync(path.join(real,'source.js'),path.join(base,'source.js'));
+  fs.symlinkSync(real,inside);
+  assert.throws(()=>Builder.checkedSource('source.js',base),/DIAGNOSTIC_SOURCE_INVALID/);
+  assert.throws(()=>Builder.checkedSource('inside/source.js',base),/DIAGNOSTIC_SOURCE_INVALID/);
+  assert.throws(()=>Builder.checkedSource('../outside.js',base),/DIAGNOSTIC_SOURCE_INVALID/);
+});

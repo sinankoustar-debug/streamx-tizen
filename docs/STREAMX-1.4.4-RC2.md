@@ -68,14 +68,85 @@ verschieben. Zusätzliche Klartextkopien bleiben ausgeschlossen, und die
 Migration löst weder blockierte Fremdverbindungen noch beweist sie physische
 Freigabe. Eine spätere gesonderte Design- und Migrationsfreigabe wäre nötig.
 
-Die kleinste noch offene Nutzerentscheidung ist daher: **STOP beibehalten**
-und auf vollständige DB-Löschung verzichten, oder ausdrücklich den Verlust
-der IDB-Einstellungen und eine erneute manuelle Quelleneingabe bei einem
-destruktiven Reset akzeptieren. Letzteres ist noch keine Freigabe und löst
-Fencing, fremde Verbindungen, Crash-Unsicherheit oder Quota nicht; auch
-Resume müsste weiterhin geschützt werden. Bis diese Punkte gelöst und
-gesondert geprüft sind, bleibt Variante B blockiert. Keine TV-Aktion,
-kein Merge und kein Release.
+## Experimenteller StreamX-Diagnosebuild
+
+Owner-Freigabe für einen kontrollierten Gerätetest ist erteilt. Der
+experimentelle Einstieg liegt ausschließlich unter
+`tests/tizen4-delete-diagnostic/`; der normale `index.html`, `app.js`, die
+Produktions-Resetlogik und `scripts/validate-offline.js` bleiben unverändert.
+`scripts/build-streamx-delete-diagnostic.js` erzeugt eine getrennte, unsigned
+Staging-Kopie mit exakt der bestehenden StreamX-ID, Package-ID,
+Tizen-Profil/Version und dem gleichen Katalog-DB-Namen. Das Bundle lädt nur
+`idb-store.js` und den Diagnosecode, nicht die normale App, AVPlay,
+Resume-Store oder Synchronisierung. Das Staging kopiert weder
+`playlist-config.js` noch private Playlist-Daten. Der unveränderte
+Produktions-Release-Allowlist-Check läuft vor dem Staging.
+
+Lokaler Host-Befehl, aus dem Repository-Root und mit noch nicht existierendem
+Zielverzeichnis:
+
+```sh
+node scripts/build-streamx-delete-diagnostic.js --stage /tmp/streamx-delete-diagnostic
+```
+
+Das ist **kein WGT-Build oder Signiervorgang**. Es wurde kein Artefakt erstellt,
+installiert oder am TV getestet. Ein späterer Betreiber muss das staged
+Verzeichnis mit dem genehmigten Tizen-Werkzeug paketieren/signieren und vor
+Installation die ausgegebenen Quellen-SHA/Artefakt-SHA dokumentieren. Da
+App-ID/Package-ID dieselben sind, ersetzt die Installation vorübergehend die
+normale StreamX-App. Die UI bleibt auch nach Testabschluss ein
+Diagnosemodus; die normale App darf erst nach separat bestätigtem Abschluss
+manuell zurückinstalliert werden.
+Der Stager prüft alle Quellpfade als reguläre Nicht-Symlink-Dateien und gibt
+nur die festgelegte Dateiliste aus.
+
+Flow und Fail-closed Regeln:
+
+1. Start führt keine IDB-Operation aus. `pending`, `probing` oder
+   `clearing-source` sowie jeder unbekannte Journalwert sperren den Flow auf
+   jedem Neustart; ein verlorenes oder nicht lesbares Journal wird nicht als
+   Erfolgsbeweis behandelt. Kein automatischer Open, Retry oder Import.
+2. „Read-only Vorprüfung“ ist ein bewusster Bedienvorgang. Sie öffnet nur
+   Version 1; `onupgradeneeded` wird sofort abgebrochen, damit eine fehlende
+   DB nicht initialisiert wird. Erst nach terminalem Abschluss einer
+   readonly Transaktion und Schließen der Verbindung kann die UI „bereit“
+   anzeigen. Geprüft werden beide leeren Katalogstores, fehlender aktiver
+   Zustand/Lease und das vorhandene Reset-Bootstrap-Merkmal. Ein bestehender
+   fremder Lease oder ein abweichender Zustand verweigert den Test.
+3. Checkbox plus separater Löschbutton ist die explizite Bestätigung. Vor dem
+   API-Aufruf wird ein nicht geheimes `pending`-Journal geschrieben und
+   zurückgelesen. `blocked` und 60-s-UI-Timeout bleiben **pending**; es gibt
+   keine Wiederholung und keinen DB-Open. Nur natives `onsuccess` darf
+   fortfahren. Ein terminales `onerror` sperrt. Bei Erfolg werden erst
+   `clearing-source` markiert und dann ausschließlich der alte
+   `streamx_playlist_url`-Mirror entfernt; Resume (`streamx_resume_v1`) wird
+   nicht gelesen, geschrieben oder gelöscht.
+4. Erst danach wird `deleted` markiert. Eine weitere explizite Bedienung
+   öffnet dasselbe DB-Schema über den vorhandenen Adapter und verlangt
+   `fresh === true`, dann führt sie in `appState` eine synthetische
+   Put/Get/Delete-Probe in einer readwrite Transaktion aus. `probing` bleibt
+   bei Unterbrechung gesperrt. Nur erfolgreiches natives Transaktionsende
+   schreibt `complete`. Die Playlist muss danach in der separat installierten
+   normalen App manuell neu eingegeben werden; kein Import startet automatisch.
+
+`tests/tizen4-delete-diagnostic.test.js` deckt die Controllerzustände,
+Bestands-/Lease-Verweigerung, Marker-Schreibfehler, `blocked`, Timeout,
+spätes natives Success, terminalen Fehler, unterbrochene Probe,
+Resume-Isolation und exakte Bundle-Dateiliste ab. Der CI-Workflow führt den
+Test mit `node --expose-internals --test
+tests/tizen4-delete-diagnostic.test.js` aus. Diese Hosttests verwenden
+modellierte Adapter: Sie beweisen nicht, dass Tizen 4.0 Local Storage nach
+Stromausfall erhält, wie Samsung `deleteDatabase` nach Prozessabbruch
+behandelt, ob Fremdverbindungen existieren oder ob physische Quota frei wird.
+Die kontrollierte Einzelinstanz ist Testannahme, keine Produktionsgarantie.
+Wenn der Prozess beim Löschauftrag endet, muss der Betreiber den Test
+abbrechen; die UI wird bei gespeichertem Pending-Marker nicht öffnen. Ein
+verlorener Marker bleibt eine auf dem Gerät nicht ausschließbare Restunsicherheit;
+darum darf der Hosttest nicht als Crash-Sicherheitsbeleg gelten. Bei
+`blocked`, fehlendem terminalen Event oder unklarem Resultat keine normale App
+installieren und keine neue DB öffnen.
+
+Keine TV-Aktion, kein Merge und kein Release wurden ausgeführt.
 
 ## Nachtrag: TV-Befund und offene Analyse
 
