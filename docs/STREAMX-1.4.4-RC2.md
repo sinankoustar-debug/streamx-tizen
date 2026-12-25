@@ -161,6 +161,88 @@ Vor jeglicher späteren Wiederanlage müssten die Datenbanklöschung terminal
 bestätigt sowie IDB-Version und Stores geprüft sein. Kein TV-Versuch, Merge
 oder Release aus diesem Analyseauftrag.
 
+### Nachtrag: TV-Variante A und gesperrter Plan für Variante B
+
+Der Nutzer meldet für Variante A einen vollständigen App-Neustart und danach
+genau einen manuell ausgelösten Synchronisierungsversuch. Der Katalog blieb
+leer (`total/count/gen/groups 0`, `idle OK`), die Playlist-Adresse war
+vorhanden, und der Sync scheiterte erneut mit
+`REPO_QUOTA / QuotaExceededError / acquire`. Die logische Größenmessung zeigte
+`0 bytes`, blieb aber wegen Timeout unvollständig; native Quota und physische
+Belegung bleiben unbekannt. Das ist ein weiterer gemeldeter Befund, keine
+unabhängige Messung. Der Prozessabschluss wurde nicht separat verifiziert;
+daher belegt der Versuch nicht, dass alle Prozessressourcen oder IDB-
+Verbindungen tatsächlich beendet waren. In diesem Versuch hat der gemeldete
+Neustart den beobachteten Fehler nicht behoben.
+
+**Variante B bleibt nur ein Implementierungsplan, keine Freigabe zur
+Ausführung.** Vor produktiver `deleteDatabase()`-Nutzung wären mindestens
+folgende kleine, getrennt reviewbare Schritte nötig:
+
+1. Zuerst eine Owner-Entscheidung zu Datenverlust und einem dauerhaft
+   verfügbaren Schutz von `appState`. Vor der Löschung müsste ein vollständiger,
+   validierter und crash-sicherer Snapshot aller zu erhaltenden Werte
+   (`resetSource`/aktive Playlist-Adresse, `preferences`, `navigation`,
+   `bootstrap`) außerhalb der zu löschenden Datenbank vorhanden sein. Er darf
+   keine zusätzliche Klartextkopie einer credential-tragenden URL erzeugen,
+   muss nach Neustart verfügbar und lesbar sein und darf bei Quota-Fehlern
+   nicht als vollständig gelten. Der vorhandene LocalStorage-URL-Spiegel ist
+   kein nachgewiesener Ersatz: er enthält nicht alle `appState`-Werte und kann
+   gegenüber dem kanonischen `appState` veraltet sein. Es gibt im aktuellen
+   Code keinen nachgewiesenen, dafür geeigneten sicheren Backup-Speicher.
+   **Bis Speicher-/Schutzkonzept und Verlustgrenzen ausdrücklich genehmigt
+   sind, ist Variante B blockiert; RAM-Kopie oder der bestehende Spiegel
+   reichen nicht.**
+2. Vor dem Löschrequest müsste eine einzige Recovery-Operation exklusiv
+   gesperrt werden: keine Synchronisierung, Reset, Bereinigung, Hintergrund-
+   Maintenance oder sonstige DB-Öffnung; vorherige Schreibvorgänge müssen ein
+   natives `complete`/`abort` erreicht und ihre Reconciliation beendet haben.
+   Bei Unsicherheit/Fence darf nicht fortgesetzt werden. Alle app-eigenen
+   Repository-/IDB-Verbindungen müssen geschlossen und ausstehende Requests
+   terminal sein. `blocked` bleibt nicht-terminal; währenddessen weder
+   parallel öffnen/löschen noch erneut versuchen. Für Absturzsicherheit muss
+   außerdem vorab ein dauerhaftes, geheimnisfreies Recovery-Journal außerhalb
+   der IDB geschrieben und rückgelesen sein. Schlägt das Journal fehl, wird
+   nicht gelöscht.
+3. Erst nach obigen Gates könnte ein separat freigegebener Prototyp
+   `deleteDatabase()` anfordern und ausschließlich dessen `success` als
+   bestätigte Löschung werten. `blocked`, `error`, Timeout, Prozessende oder
+   fehlendes Terminalereignis lassen die Operation im Zustand **ungewiss**;
+   späte Events müssen weiterhin dem selben Recovery-Journal zugeordnet
+   bleiben. Nach bestätigter Löschung würde derselbe DB-Name mit
+   Schema-Version 1 neu geöffnet, die bestehenden Stores/Indizes geprüft und
+   `appState` aus dem validierten Snapshot wiederhergestellt. `bootstrap`
+   müsste vor Freigabe des normalen App-Starts als bereits versucht markiert
+   sein, damit kein automatischer Import ausgelöst wird. Kein Schreib-/Sync-
+   Versuch, bevor Wiederherstellung und Verifikation terminal erfolgreich sind.
+4. Die unabhängige Resume-Historie (`streamx_resume_v1` in LocalStorage) wird
+   bei jeder Stufe unangetastet gelassen; vorher/nachher dürfen nur begrenzte
+   Statistik-/Integritätsmerkmale verglichen werden, niemals Resume-Identitäten
+   oder Inhalte in Diagnoseausgaben kopieren. DB-Löschung und Recreate ändern
+   dieses separate Storage nicht absichtlich, garantieren aber keine
+   Geräte-/Prozessausfallsicherheit für LocalStorage.
+5. Vor TV-Einsatz wären Modelltests für Abbruch/Crash zwischen Journal,
+   Snapshot, Delete-Request, terminalem Erfolg, Schema-Recreate,
+   `appState`-Restore und Journal-Cleanup nötig. Dazu gehören Quota bei
+   Snapshot, Journal, Schemaaufbau und Restore, `blocked` plus spätes
+   `success`, terminales `abort`, restart mit jedem Journalzustand,
+   unveränderte Resume-Historie und ein Nachweis, dass kein Sync startet,
+   solange Recovery unvollständig ist. Hostmodelle wären keine native Tizen-
+   Quota-/Crash-Evidenz.
+
+**Harte Stopps für Variante B:** Fehlendes oder nicht verifizierbares
+Backup/Journal, irgendein Credential-Klartext-Duplikat, Quota-Fehler in einer
+Vorbereitungs-/Wiederherstellungsstufe, aktiver oder ungewisser Fence,
+unerwartete Verbindung, `blocked`, fehlender terminaler Event oder Crash
+stoppen den Ablauf ohne Retry, konkurrierendes `open()`, Sync oder behauptete
+Reclamation. Insbesondere wäre ein Crash nach bestätigter DB-Löschung, aber
+vor gesicherter Wiederherstellung, ein möglicher Verlust der Quelle/Einstellungen;
+ohne zuvor genehmigte, überprüfbare Absicherung darf dieser Zustand nicht
+herbeigeführt werden. Auch erfolgreicher Delete-/Recreate- und Schreibtest
+beweist keine physische Speicherfreigabe. Der Nutzer hat keine produktive
+Löschung freigegeben; keine Implementierung, TV-Aktion, Merge oder Release
+wurde durchgeführt.
+
 ## Status und gepinnte Quelle
 
 Zum Zeitpunkt der ursprünglichen Vorbereitung: RC2 ist ein Kandidat, keine
