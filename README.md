@@ -11,7 +11,11 @@ reset first, then explicitly import. These are separate operations: another
 controller can act between them, and an uncertain reset must be reconciled.
 Reset can itself fail under quota pressure, including on state writes or clear;
 there is no guarantee of physical storage reclamation. No automatic quota reset
-or workaround is implied. A safe quota recovery change needs separate review.
+or workaround is implied. Reset avoids rewriting an already identical source or
+an already claimed bootstrap marker; a changed source or unclaimed marker still
+requires a write. Lease checking, both clears, pointer deletion and empty
+verification remain in one transaction. Model fault injection does not establish
+native quota behaviour, successful reset on a full TV, or physical reclamation.
 
 **StreamX 1.4.0 — owner-approved consolidated TV acceptance candidate.**
 Phase 2 and Phase 3 development and host validation are complete at `fb872147`.

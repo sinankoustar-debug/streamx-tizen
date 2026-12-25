@@ -132,6 +132,86 @@ test('reset retains source and settings; no automatic re-import',async t=>{
  assert.equal((await call(r,'getConfiguration',{})).seedUrl,url);assert.equal(await call(r,'claimBootstrap'),false);
 });
 
+test('reset skips unchanged source and bootstrap puts under injected quota',async t=>{
+ const {db,r}=await seed(t,10);
+ db.corrupt(NAME,'appState','resetSource',()=>({key:'resetSource',url}));
+ db.corrupt(NAME,'appState','bootstrap',()=>({key:'bootstrap',attempted:true}));
+ db.onRequest=i=>i.store==='appState'&&i.method==='put'?'QuotaExceededError':null;
+ await resetCall(r);db.onRequest=null;
+ assert.equal(db.inspect(NAME,'catalogEntries').length,0);
+ assert.equal((await call(r,'getConfiguration',{})).seedUrl,url);
+ assert.equal(await call(r,'claimBootstrap'),false);
+});
+
+test('reset updates a stale saved source from the active catalog',async t=>{
+ const {db,r}=await seed(t,10);
+ db.corrupt(NAME,'appState','resetSource',()=>({key:'resetSource',url:url+'-old'}));
+ db.corrupt(NAME,'appState','bootstrap',()=>({key:'bootstrap',attempted:true}));
+ db.onRequest=i=>i.store==='appState'&&i.method==='put'&&i.key==='resetSource'?'QuotaExceededError':null;
+ await assert.rejects(resetCall(r),{code:'REPO_QUOTA',store:'appState'});
+ db.onRequest=null;assert.equal((await call(r,'getActive')).catalog.count,10);
+ await resetCall(r);assert.equal((await call(r,'getConfiguration',{})).seedUrl,url);
+});
+
+for(const key of ['resetSource','bootstrap']){
+ test('reset required '+key+' put quota aborts atomically',async t=>{
+  const {db,r,old}=await seed(t,10);
+  if(key==='bootstrap')db.corrupt(NAME,'appState','resetSource',()=>({key:'resetSource',url}));
+  const before=STORES.map(s=>db.inspect(NAME,s));
+  db.onRequest=i=>i.store==='appState'&&i.method==='put'&&i.key===key?'QuotaExceededError':null;
+  await assert.rejects(resetCall(r),{code:'REPO_QUOTA',store:'appState',subphase:'reset'});
+  db.onRequest=null;assert.deepEqual(STORES.map(s=>db.inspect(NAME,s)),before);
+  assert.equal((await call(r,'getActive')).catalog.catalogId,old);
+ });
+}
+
+for(const operation of ['clear-meta','clear-entries','verify','commit']){
+ test('reset quota at '+operation+' preserves active and stores atomically',async t=>{
+  const {db,r,old}=await seed(t,10);const before=STORES.map(s=>db.inspect(NAME,s));let clearSeen=false;
+  db.onRequest=i=>{
+   if(i.method==='clear')clearSeen=true;
+   if(operation==='clear-meta'&&i.store==='catalogMeta'&&i.method==='clear')return 'QuotaExceededError';
+   if(operation==='clear-entries'&&i.store==='catalogEntries'&&i.method==='clear')return 'QuotaExceededError';
+   if(operation==='verify'&&clearSeen&&i.store==='catalogEntries'&&i.method==='count')return 'QuotaExceededError';
+   return null;
+  };
+  if(operation==='commit')db.beforeCommit=()=>clearSeen?'QuotaExceededError':null;
+  await assert.rejects(resetCall(r),{code:'REPO_QUOTA',subphase:'reset'});
+  db.onRequest=null;db.beforeCommit=null;
+  assert.deepEqual(STORES.map(s=>db.inspect(NAME,s)),before);
+  assert.equal((await call(r,'getActive')).catalog.catalogId,old);
+ });
+}
+
+test('reset quota model: 152161 entries, 486 groups and an incomplete generation', {timeout:300000},async t=>{
+ function playlist(count){
+  const lines=['#EXTM3U'];
+  for(let i=0;i<count;i++){
+   lines.push('#EXTINF:-1 group-title="Synthetic group '+(i%243)+'",Synthetic channel '+i);
+   lines.push('https://streamx-test.invalid/live/'+i+'.m3u8');
+  }
+  return lines.join('\n')+'\n';
+ }
+ const db=model(),r=Repo.create({indexedDB:db,keyRange:db.keyRange});t.after(()=>r.close());
+ await call(r,'init');assert.equal(await call(r,'claimBootstrap'),true);
+ await call(r,'sync',{sourceUrl:url,text:playlist(76080)});
+ const first=(await call(r,'query',{type:'live'})).items[0];await call(r,'setLiveGroup',first.groupId);
+ const preferences=db.inspect(NAME,'appState').find(v=>v.key==='preferences');
+ let validating=false;
+ db.onRequest=i=>validating&&i.store==='appState'&&i.method==='put'&&i.key==='syncLease'?'QuotaExceededError':null;
+ await assert.rejects(call(r,'sync',{sourceUrl:url,text:playlist(76081),onProgress(p){if(p.phase==='validating')validating=true;}}),{code:'REPO_QUOTA'});
+ db.onRequest=null;
+ const entries=db.inspect(NAME,'catalogEntries'),metadata=db.inspect(NAME,'catalogMeta');
+ assert.equal(entries.length,152161);assert.equal(metadata.filter(m=>m.kind==='group').length,486);
+ assert.equal(metadata.filter(m=>m.status==='validating').length,1);
+ db.corrupt(NAME,'appState','resetSource',()=>({key:'resetSource',url}));
+ db.onRequest=i=>i.store==='appState'&&i.method==='put'?'QuotaExceededError':null;
+ await resetCall(r);db.onRequest=null;
+ assert.equal(db.inspect(NAME,'catalogEntries').length,0);assert.equal(db.inspect(NAME,'catalogMeta').length,0);
+ assert.deepEqual(db.inspect(NAME,'appState').find(v=>v.key==='preferences'),preferences);
+ assert.equal((await call(r,'getConfiguration',{})).seedUrl,url);assert.equal(await call(r,'claimBootstrap'),false);
+});
+
 test('single catalog import refuses active or partial stores without cleanup or download',async t=>{
  const {db,r,old}=await seed(t,12);let loads=0;
  const input={sourceUrl:url,singleCatalog:true,load(){loads++;}};

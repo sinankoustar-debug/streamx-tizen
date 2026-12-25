@@ -1325,8 +1325,9 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
                 if (activeState && !sourceUrl(activeState.activePlaylistUrl)) throw err('REPO_RESET_SOURCE_INVALID');
                 if (saved && !sourceUrl(saved.url)) throw err('REPO_RESET_SOURCE_INVALID');
                 var retained=activeState?activeState.activePlaylistUrl:saved&&saved.url||null;
-                if(retained)state.put({key:'resetSource',url:retained});
-                state.put({key:'bootstrap',attempted:true});
+                api.request(state.get('bootstrap'),function(bootstrap){
+                if(retained&&(!saved||saved.url!==retained))state.put({key:'resetSource',url:retained});
+                if(!bootstrap||bootstrap.attempted!==true)state.put({key:'bootstrap',attempted:true});
                 state.delete('active');state.delete('syncLease');state.delete('quarantine');
                 var pending=2;
                 function cleared(){
@@ -1351,6 +1352,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
                   api.request(api.store(name).clear(),function(){
                     api.request(api.store(name).count(),function(count){if(count!==0)throw err('REPO_RESET_INCOMPLETE');cleared();});
                   });
+                });
                 });
               });
             });
