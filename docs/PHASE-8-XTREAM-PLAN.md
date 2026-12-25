@@ -1430,6 +1430,71 @@ Keine Annahme zu Cursor-/Offset-Paging oder Chunking. Das Design benötigt
 separate Entscheidung und Tests, bevor eine Capability oder ein Providerpfad
 hinzugefügt wird.
 
+### 8.5b.3 Isolierter sequenzieller Scope-Prototyp
+
+`tests/helpers/xtream-sequential-scope-prototype.js` ist ausschließlich ein
+Hostmodell und nicht in App, WGT oder Controller eingebunden. Für einen
+manuellen Scope-Refresh startet es Kategorien und danach Titel: Erst ein
+erfolgreicher Callback des bestehenden Fetch-Lifecycle nach terminalem Body
+und freiem Slot erlaubt den zweiten Request. Timeout/Cancel melden sofort,
+behalten aber den Lifecycle-Slot bis zum tatsächlichen Ende; verspätete Bodies
+können keinen neuen Request oder Commit auslösen. Eine neue Scope-Version wird
+erst nach erfolgreicher vollständiger Form-, ID- und Kategorieprüfung atomar
+sichtbar. Fehler lassen die alte Scope-Version erhalten. Suche meldet nur dann
+vollständig, wenn alle drei modellierten Scopes vollständig vorliegen; Logout
+verwirft die Sitzung. Das Modell ist kein produktiver Adapter und enthält keine
+Anmeldung, Wiedergabe, UI oder Providererkennung.
+
+Reproduzierbar mit `node --expose-gc
+scripts/benchmark-xtream-sequential-scope.js`. Beide Varianten verwenden die
+identischen repräsentativen Fixtures aus 8.5b.1, 50 Gruppen je Scope, keine
+Header und das unveränderte Standardlimit von 2.097.152 Code-Units. Drei
+Scopes werden nacheinander erneuert; **parallel** startet pro Scope beide
+Requests gleichzeitig, **sequenziell** erst nach terminalem Kategorien-Body
+die Titelliste. Alte vollständige synthetische Scopes sind vorgegeben und
+bleiben während des Modelllaufs referenziert. Der parallele Vergleich ist ein
+separates Hostmodell, keine Messung des Produktionscontrollers. Die Laufzeit
+enthält Fixture-Erzeugung, Stringify, Parse und Validierung ohne simulierte
+Netzlatenz; sie ist keine TV- oder Providerprognose. Ein Hostlauf:
+
+| Titel gesamt | Modell | Gesamt ms | Requests / `text()`-Kopien | max. gleichzeitig offene Text-Promises | größter sampled Heap MiB | Scope-Ergebnisse |
+| ---: | --- | ---: | ---: | ---: | ---: | --- |
+| 2.000 | parallel | 18,3 | 6 / 6 | 2 | 7,3 | 3 komplett |
+| 2.000 | sequenziell | 19,1 | 6 / 6 | 1 | 7,7 | 3 komplett |
+| 10.000 | parallel | 108,8 | 6 / 6 | 2 | 20,0 | 3 komplett |
+| 10.000 | sequenziell | 91,9 | 6 / 6 | 1 | 23,2 | 3 komplett |
+| 50.000 | parallel | 253,5 | 6 / 6 | 2 | 75,5 | 3 × `XTREAM_FETCH_TOO_LARGE` |
+| 50.000 | sequenziell | 197,8 | 6 / 6 | 1 | 89,1 | 3 × `XTREAM_FETCH_TOO_LARGE` |
+| 76.080 | parallel | 240,4 | 6 / 6 | 2 | 113,0 | 3 × `XTREAM_FETCH_TOO_LARGE` |
+| 76.080 | sequenziell | 262,1 | 6 / 6 | 1 | 97,8 | 3 × `XTREAM_FETCH_TOO_LARGE` |
+
+Alle fehlgeschlagenen Scopes behielten ihre alte Generation. Die Summen der
+sechs Body-Texte betrugen je Größe 704.156 / 3.492.128 / 17.490.890 /
+26.648.426 Code-Units je Modell; endpointweise UTF-8-Bytes und Code-Units
+sind bei jedem reproduzierten Lauf im JSON enthalten. Die Heapwerte sind
+gezielte `process.memoryUsage().heapUsed`-Stichproben ohne Peak-Garantie;
+der Zähler offener Text-Promises erfasst keine Engine-/Netz-/Parsekopien.
+Ein einzelner Lauf und künstliche Terminierung erlauben keine Aussage über
+echte Parallelität, Performancegewinn oder den Speicherbedarf auf Tizen.
+Ein zu großer einzelner Titel-Body bleibt auch sequenziell ein Fehler.
+
+**Separater Capability-Testplan, noch nicht implementiert oder freigegeben:**
+Zunächst nur kontrollierte synthetische Endpunkte für Live, VOD und Series
+mit bekanntem vollständigem Referenzbestand einsetzen. Je Typ ungefilterten
+Gesamtbestand und jede angekündigte `category_id`-Antwort auf stabile
+ID-Mengen, Metadaten und Zuordnung vergleichen; leere, fehlende, unbekannte,
+mehrfach zugeordnete Kategorien und doppelte IDs getrennt erfassen. Server,
+die Filter ignorieren, abschneiden, Fehler liefern, unvollständige oder
+inkonsistente Antworten geben, müssen fail-closed als unbekannt gelten.
+Änderungen während der Abfragen, Cancel/Timeout, späte Bodies und
+Generationswechsel dürfen keine gemischte Generation als vollständig
+veröffentlichen. Ohne nachgewiesenen stabilen Snapshot bzw. vollständigen
+Vergleich bleibt Vollständigkeit unbekannt; ein bei großen Daten selbst
+übergroßer ungefilterter Referenzabruf ist kein solcher Nachweis. Erst nach
+separater Autorisierung, dokumentiertem Capability-Vertrag und
+providerbezogenen Datenschutz-/Sicherheitsprüfungen wäre weitere Erprobung
+möglich. Keine Pagination, Filterunterstützung oder Chunking angenommen.
+
 Der isolierte AVPlay-Lab-Hosttest importiert Node-internes Acorn über
 `internal/deps/acorn/acorn/dist/acorn`. Der dokumentierte CI-Befehl verwendet
 `node --expose-internals --test ...`; ein gewöhnliches `node --test` macht
