@@ -1558,6 +1558,105 @@ offen. Ein signiertes WGT und physischer TV-Test bedürfen gesonderter
 Freigabe; F12 bleibt Blocker. Keine Providerfreischaltung, kein TV, Merge oder
 Release.
 
+### 8.5c.1 Isolierter Category-on-demand-Adapter und RAM-LRU
+
+Die Entwicklung eines hybriden Kategorie-on-demand-Pfads ist für diesen
+Prototyp autorisiert; das ist weder App-Aktivierung noch Provider- oder
+Releasefreigabe. `js/xtream-category-on-demand.js` und
+`js/xtream-category-ram-cache.js` sind ES5-UMD-Module, werden nicht in
+`index.html` geladen und sind nicht in der Release-Allowlist. Der Adapter
+erhält ausschließlich einen injizierten bestehenden Fetch-Lifecycle und eine
+URL-Builder-Funktion. Er lädt Kategorien getrennt; Titel werden nur nach
+explizitem Aufruf für genau eine ausgewählte Kategorie angefragt. Es gibt
+keinen Kategorie-Vollabruf, keine automatische Wiederholung, keinen
+XHR-Fallback und keine HTTP-Fallback-/Downgrade-Logik. Builder-URLs werden vor
+dem Fetch auf HTTPS und exakt dieselbe Origin geprüft; Auth bleibt außerhalb
+des Cache und wird nicht geloggt.
+
+Cache-Schlüssel binden opake Quellkennung, Scope, Kategorie bzw.
+Kategorienlistenmarker und Generation. Konfiguration verlangt explizite
+Grenzen: 1–500 Cacheeinträge, 1–16.777.216 logische Bytes,
+1–100.000 Titel pro Kategorie und 1–10.000 Kategorien. Der Cache schätzt
+logische Größe als `2 × JSON.stringify(items).length` (UTF-16-Code-Units);
+das ist keine Messung oder Garantie für JavaScript-Objekt-, transienten
+Response-, Clone-, DOM- oder Peak-RAM. Der Eintragstausch ist atomar; die
+aktive Kategorie ist bei LRU-Eviction geschützt. Duplikate werden nach
+scopebezogener Titel-ID entfernt und als `partial` markiert. Jeder erfolgreiche
+unabhängige Antwortsatz bleibt `partial`, nie global oder kategoriespezifisch
+bewiesen vollständig. Fehler/Timeout/Oversize erhalten vorhandene Zeilen als
+`stale`; ein fehlgeschlagener oder nicht in den Budgetrahmen passender Ersatz
+überschreibt den letzten Eintrag nicht. Source-/Generationswechsel fence’n
+späte Antworten, Logout leert den RAM-Cache, und der Fetch-Slot bleibt bis
+zum terminalen Body-Abschluss durch den Lifecycle belegt.
+
+Die Tests verwenden ausschließlich synthetische Hosts und Datensätze mit
+insgesamt **34.199 Titeln in 243 ungleich großen Kategorien** (Live
+20.530/175, VOD 10.977/41, Series 2.692/27). Sie prüfen getrennte
+Kategorien-/Titelabrufe, keine unbeabsichtigte Gesamtladung, Duplikate,
+ignorierte Filter, Serien-Fehlzuordnung (196 erwartete gegenüber 199
+gelieferten IDs), zu große Einzelantwort, atomaren Refresh-Fehler, aktive
+Kategorie/LRU-Eviction, Eintrags-/Bytebudgets, Timeout/Cancel/Logout,
+Quell-/Generations-Fencing, terminale Slots und HTTPS-only. Diese Fixture
+reproduziert keine Providerantworten; ein Testtreffer ist kein
+Capability-Vertrag.
+
+#### Anonymisierte, vom Nutzer berichtete Read-only-Beobachtung
+
+Die folgenden Werte stammen aus einer lokalen, tatsächlichen Providerprüfung
+des Nutzers; der Agent hat keine Provideranfrage gestellt und speichert
+weder Host noch Zugangsdaten. Sie sind einzelne Beobachtungen, keine
+repräsentative Stichprobe oder Vollständigkeits-/Stabilitätsgarantie:
+
+| Scope | Titel | Kategorien | Ungefilterter Body (UTF-16-Code-Units) | berichtete Zeit |
+| --- | ---: | ---: | ---: | ---: |
+| Live | 20.530 | 175 | 8.506.070 | 10.810 ms |
+| VOD | 10.977 | 41 | 13.275.283 | 19.781 ms |
+| Series | 2.692 | 27 | 3.125.333 | 5.050 ms |
+
+Berichtete Filterstichproben: Live `1535/1535`, `1200/1200`, `1097/1097`
+mit identischen ID-Mengen; VOD `975/975`, `897/897`, `728/728` ebenfalls
+identisch. Die drei berichteten Größen je Scope waren Live
+`626968/450389/446190`, VOD `1327387/918641/964768` und Series
+`476725/264601/285272`; die Einheit dieser Stichprobengrößen war im Bericht
+nicht angegeben. Series enthielt eine Abweichung `196 erwartet / 199
+geliefert` mit unterschiedlichen ID-Mengen. Diese Stichproben sprechen für
+weiteres gezieltes Laden als zu untersuchende Option, beweisen aber weder
+stabile Filtersemantik noch Vollständigkeit jeder Kategorie oder jeden
+Scopes. Deshalb bleibt der Modulzustand `partial`.
+
+Die berichteten `limit=10, offset=0/10`-Aufrufe lieferten in allen drei
+Scopes jeweils die ganze Liste mit vollständiger Überschneidung. Das belegt
+keine Pagination; `offset` wird von diesem Prototyp nicht verwendet. HTTPS
+Auth ergab laut Bericht 403, HTTP Auth funktionierte in 590 ms. Dies ist
+kein Grund, TLS abzuschwächen: Es wird kein Downgrade versucht oder
+automatisch zugelassen. HTTPS-Fehler müssen sichtbar/fail-closed bleiben,
+bis Transport und Zertifikat außerhalb dieser Aufgabe sicher geklärt sind.
+
+#### Genehmigte Entwicklungs-Roadmap, noch nicht aktiviert
+
+1. **8.5c.1 (dieser Schritt):** isolierter on-demand Fetch und bounded RAM-LRU,
+   keine Produktintegration; unbewiesene/geladene Bereiche sind ausdrücklich
+   partiell.
+2. **Folgeschritt UI, weiter default-off:** gezielte Kategorieauswahl mit
+   stale/partial/error/oversize-Anzeige, Fokus-/Remote-Regressionen und
+   Refresh, ohne Legacy/M3U-Default oder Playback zu ändern.
+3. **Danach inkrementeller kompakter Suchindex:** nur aus geladenen Kategorien
+   und Generationen aufbauen, mit Cursor/Work-Budgets und explizitem Coverage-
+   Zustand. Ergebnisse aus Cache/Index bleiben unvollständig; keine Aussage
+   „keine Treffer“/global vollständig ohne bewiesene Coverage. Serienepisoden
+   sind getrennt und weiterhin on-demand.
+4. **Persistenter IDB-Index erst nach eigenen Speicher- und Recovery-Gates:**
+   gemessene Transient-/Retention-/Quota-Auswirkungen, atomare Generationen,
+   Abbruch/Prozessneustart/korruptes oder partielles Index-Recovery,
+   Fehlererhaltung alter Daten, Datenschutz und explizite Freigabe. Vor
+   Bestehen dieser Gates keine IDB-Persistenz, Schemaänderung oder automatische
+   Wiederaufnahme.
+
+Die lokale Providerbeobachtung ändert keine Fetch-Limits und autorisiert keine
+Provideranfrage durch Agent/CI, keine Manifest-/Schema-/KeyManager-Änderung
+und keine echte App-Umschaltung. Tizen 4.0, physisches TV und AVPlay sind
+weiter nicht geprüft; F12 bleibt Releaseblocker.
+
 Der isolierte AVPlay-Lab-Hosttest importiert Node-internes Acorn über
 `internal/deps/acorn/acorn/dist/acorn`. Der dokumentierte CI-Befehl verwendet
 `node --expose-internals --test ...`; ein gewöhnliches `node --test` macht

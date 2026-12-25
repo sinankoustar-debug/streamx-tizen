@@ -82,6 +82,9 @@ jobs:
           node --check tests/helpers/xtream-category-capability-prototype.js
           node --check tests/helpers/xtream-category-synthetic-provider.js
           node --check tests/xtream-category-capability-prototype.test.js
+          node --check js/xtream-category-ram-cache.js
+          node --check js/xtream-category-on-demand.js
+          node --check tests/xtream-category-on-demand.test.js
           node --check scripts/benchmark-xtream-category-capability.js
           node --check tests/xtream-source-adapter.test.js
           node --check tests/xtream-page-bridge.test.js
@@ -150,6 +153,8 @@ jobs:
         run: |
           node --test tests/xtream-category-capability-prototype.test.js
           node scripts/benchmark-xtream-category-capability.js > "$RUNNER_TEMP/streamx-category-capability.json"
+      - name: Test isolated category-on-demand adapter and bounded RAM cache
+        run: node --test --test-concurrency=1 tests/xtream-category-on-demand.test.js
       - name: Test composed Xtream source controller
         run: node --test tests/xtream-source-controller.test.js
       - name: Test Xtream view, global title search and search Back
