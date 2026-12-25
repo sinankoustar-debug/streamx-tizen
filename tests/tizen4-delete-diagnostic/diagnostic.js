@@ -144,10 +144,11 @@
       var direction, next;
       if (key === 37 || key === 38) direction = -1;
       else if (key === 39 || key === 40) direction = 1;
-      else if (key === 13 && root.document.activeElement === byId('accept-loss') &&
-          !byId('accept-loss').disabled) {
+      else if (key === 13) {
         event.preventDefault();
-        if (!enterHeld && !event.repeat) byId('accept-loss').click();
+        if (!enterHeld && !event.repeat && current >= 0 && !byId(ids[current]).disabled) {
+          byId(ids[current]).click();
+        }
         enterHeld = true;
         return;
       } else return;

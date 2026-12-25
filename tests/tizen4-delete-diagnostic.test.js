@@ -118,8 +118,9 @@ test('browser adapter preflight and remote focus work against the existing IDB m
   function key(keyCode){handlers.keydown({keyCode,preventDefault(){}});}
   key(40);assert.equal(document.activeElement.id,'accept-loss');
   key(13);key(13);assert.equal(elements['accept-loss'].checked,true);assert.equal(elements.confirm.disabled,false);
-  handlers.keyup({keyCode:13});
   key(40);assert.equal(document.activeElement.id,'confirm');
+  key(13);assert.equal(storage.getItem(Controller.key),null);
+  handlers.keyup({keyCode:13});
   key(38);key(13);assert.equal(elements.confirm.disabled,true);
 });
 
