@@ -1931,3 +1931,146 @@ Vollständigkeitsnachweise, sichere Recovery bei tatsächlich voller Quote,
 Migration und Auswirkungen eines App-Updates. ES5/Tizen 4.0 und vorhandene
 Abhängigkeiten beibehalten; keine EPG-Funktion. Freigabe bleibt blockiert,
 bis reale F12-Recovery und eine gesondert genehmigte Geräteabnahme belegt sind.
+
+## 8. Betreiberentscheidung: manueller Sync löscht vor dem Import
+
+Dieser Abschnitt dokumentiert die spätere Richtungsentscheidung für einen
+separat freizugebenden Produktpatch. Die Xtream-/Hybrid-Entwicklung ist
+angehalten; ihre vorhandenen Änderungen bleiben im Branch. Hier gibt es keine
+Änderung an Produktcode, Schema, UI, Manifest, AVPlay oder Release-Allowlist.
+
+### Ausgangspunkt und F12-Evidenz
+
+Der vom Betreiber benannte 1.4.3-Teststand ist
+`4cadf0992afca9f9e40ae51f53d832738eddf7fb`. Der Phase-8-Plan führt ihn als
+getesteten Produktstand. Remote-Commit-Metadaten weisen für diesen SHA nur
+`docs/PHASE-7-PLAN.md` als geänderte Datei aus; der lokale flache Checkout
+enthält den Commit nicht. Damit ist der SHA ein dokumentarischer Anker, aber
+sein zugrunde liegender Produkt-Tree und die zugehörigen TV-Nachweise wurden
+hier nicht erneut unabhängig verifiziert.
+
+Der berichtete F12-Lauf erreichte mit 76.080 aktiven Einträgen einen zweiten
+Sync bis ungefähr 76.000 Einträge und scheiterte bei `validate-staged` mit
+`REPO_QUOTA` / `QuotaExceededError`. Die spätere Diagnose meldete 152.161
+Einträge in zwei Generationen und 486 Gruppen; weitere Quota-Fehler traten
+bei `failed-stage-cleanup` und `acquire` auf. Ein späterer
+`cleanupIncomplete=false`-Wert beweist nicht, dass die frühere Bereinigung
+erfolgreich war: ein Vorgang kann bereits beim Lease-`acquire` scheitern.
+Die logische Teilschätzung von 68.685.098 Bytes für 43.250 gezählte Einträge
+ist weder eine native Quota-Messung noch ein Beleg für physische
+Speicherbelegung oder Flash-Freigabe.
+
+`tests/storage-134.test.js` deckt `validate-staged`,
+fehlgeschlagene Cleanup-Löschung, `acquire`, ungewisse terminale Ereignisse
+und den synthetischen Fall 76.080 + 76.081 ab. Der große Test verwendet ein
+IDB-Modell mit injiziertem Quota-Fehler; er reproduziert nicht die
+Speichergrenze eines Fernsehers. Diese Fehlerstellen bleiben auch für einen
+destruktiven Sync relevant: alte Daten zu löschen verhindert nicht, dass der
+neue Import an einer kleineren tatsächlichen Quote scheitert.
+
+### Bestehende Datengrenzen
+
+`streamx-catalog-v1` ist IndexedDB Version 1 mit `catalogMeta`,
+`catalogEntries` und `appState`. `resetCatalog()` leert die ersten beiden
+Stores, entfernt Katalogzeiger und Lease-/Quarantäne-Metadaten und prüft
+anschließend die Leere. Es erhält `appState.preferences`, `resetSource` und
+den Bootstrap-Zustand; der Test `reset retains source and settings; no
+automatic re-import` prüft unter anderem die gespeicherte Live-Gruppe, die
+Quell-URL und ausbleibenden automatischen Import. Die Playlist-URL wird
+zusätzlich unter `streamx_playlist_url` gespiegelt. Resume-Historie liegt
+separat unter `streamx_resume_v1`. In den geprüften Stores und Tests wurde
+keine Favoritenfunktion gefunden.
+
+Die bestehende Reset-UI verlangt Bestätigung, verweigert den Vorgang während
+eines Syncs bzw. bei unsicherem Speicherzustand und stoppt AVPlay sicher vor
+dem Reset. Nach erfolgreichem Reset lädt sie die App neu. Das ist kein
+bewiesener Ersatz für „Reset und sofort Import“: `resetCatalog()` löscht
+seine Sync-Lease und setzt den Reset-Vorgang vor dem Callback zurück; ein
+naives anschließendes `sync()` hätte eine Lücke, in der ein zweiter
+Controller starten könnte. Außerdem würde ein Reload den bereits geprüften
+Preflight-Kontext verlieren. Die vorhandene `sync()`-Reihenfolge erhält
+aktuell die aktive Generation bis zur atomaren Veröffentlichung und ist
+deshalb nicht unverändert für einen destruktiven Vorab-Reset geeignet.
+
+### Löschoptionen und vorgeschlagener Minimalpfad
+
+| Option | Bewertung für diesen Auftrag |
+| --- | --- |
+| `deleteDatabase()` | Nicht bevorzugt. Es entfernt auch `appState` und das Schema; offene Verbindungen können `blocked` auslösen. Erfordert Verbindungskoordination, erneute DB-Erstellung und Wiederherstellung nicht-katalogbezogener Zustände. Ein Erfolg garantiert keine physische Quota-/Flash-Freigabe. |
+| `objectStore.clear()` | Bevorzugte Grundlage: die vorhandene Reset-Implementierung leert genau `catalogMeta` und `catalogEntries` und prüft die Leere; Einstellungen und Quelle bleiben erhalten. Die Löschungen und Zeigeränderungen müssen in einer atomaren `readwrite`-Transaktion enden. Erst bestätigtes Transaktions-`complete` plus Leereprüfung darf den Import freigeben. Ein ungewisser/abgebrochener Abschluss sperrt Import bis zur Reconciliation. |
+| Begrenztes Löschen | Die bestehende 250er-Generation-Bereinigung ist für das Ersetzen des gesamten Katalogs unnötig komplex und behält absichtlich aktive Daten. Schrittweises Leeren könnte nach Prozessabbruch teilweise gelöschte Daten hinterlassen und bräuchte einen dauerhaften Reset-Fence samt Restart-Reconciliation. Das ist kein kleinerer oder sicherer Patch ohne zusätzliche Zustandslogik. |
+
+Der spätere Minimalpatch sollte einen eigenen manuellen „Katalog ersetzen“-
+Ablauf in Repository und UI vorsehen, nicht `resetCatalog()` mit einem
+anschließenden ungeschützten `sync()` verketten:
+
+1. Vor dem Löschen eine quellenbezogene Preflight-Prüfung ausführen und bei
+   Fehler, Timeout oder nicht belegbarer Prüfbarkeit unverändert abbrechen.
+   Sie darf keine neue Kataloggeneration importieren oder veröffentlichen.
+   Für beliebige M3U-URLs ist derzeit kein unterstützter leichter
+   Erreichbarkeits-/Inhaltsvertrag belegt; `HEAD` oder ein Anbieter-Verhalten
+   darf nicht unterstellt werden. Falls eine Quelle keine sichere Preflight-
+   Möglichkeit hat, muss der Ablauf bis zu einer expliziten Betreiberentscheidung
+   fail-closed bleiben.
+2. Danach eine unmissverständliche Bestätigung anzeigen: der bisherige
+   Katalog wird unwiederbringlich gelöscht; es gibt keine Backup-Generation;
+   bei anschließendem Importfehler bleibt kein alter Katalog zum Zurückfallen.
+   Abbruch lässt Katalog, Query, Fokus und Playback unverändert.
+3. Vor jeder Mutation einen durchgängigen Replacement-Fence erwerben bzw.
+   erneut validieren. AVPlay muss sicher beendet sein; Fehler oder ungewisser
+   Stop brechen vor dem Löschen ab. Der Fence muss während Leeren, Leereprüfung
+   und Import bestehen bleiben und auch konkurrierende Repository-Controller
+   abweisen. Das bestehende `resetCatalog()` allein hält diesen Fence nicht
+   über den Callback hinaus.
+4. In einer atomaren Transaktion nur `catalogMeta` und `catalogEntries`
+   leeren sowie Katalogzeiger/obsolete Generation-Metadaten entfernen.
+   `appState.preferences`, `resetSource`, die gespeicherte Playlist-Quelle
+   und Resume-Historie bleiben erhalten. Kein Download und kein Import darf
+   vor bestätigtem Transaktionsabschluss und nachgewiesener Leere beginnen.
+5. Unter demselben Fence genau einen neuen Kandidaten importieren, alle
+   bestehenden Record-/Metadatenprüfungen beibehalten und erst nach
+   vollständiger Validierung atomar aktivieren. Kein altes oder neues
+   Teilresultat wird als vollständiger aktiver Katalog angezeigt. Nach Erfolg
+   den Fence freigeben; bei Fehler keinen automatischen Neuversuch starten.
+
+Ein Crash nach bestätigter Leere, aber vor oder während des Imports bedeutet
+bewusst einen leeren/noch nicht aktiven Katalog. Neustart darf nicht
+automatisch importieren. Ein expliziter manueller Retry muss unvollständige
+Kandidaten erkennen und sicher bereinigen; solange IDB-Abschluss oder
+Reconciliation ungewiss ist, bleiben Sync und weitere destruktive Aktionen
+gesperrt. Die akzeptierte Datenverlustentscheidung beseitigt nicht die
+Anforderung, dass niemals ein partieller Kandidat als vollständig aktiv
+erscheint.
+
+### Erforderliche Host-Fault-Tests vor Produktfreigabe
+
+- Preflight: Erfolg, Providerfehler, Offline, Timeout und verspätete Antwort;
+  vor Freigabe der Leere darf der Fetch-/Importpfad nicht starten. Quellen ohne
+  belegten Preflight-Vertrag müssen fail-closed getestet werden.
+- Bestätigung und Playback: Ablehnung erhält Katalog, Quelle, Query/Fokus und
+  laufende Wiedergabe. Zustimmung stoppt AVPlay zuerst; Stop-Fehler oder
+  ungewisser Terminalzustand verhindert Löschung und Import.
+- Löschtransaktion: Fehler/Abort vor Commit erhält den alten Katalog; Import
+  startet in keinem Fehlerfall. Nach `complete` müssen beide Katalog-Stores
+  nachweislich leer sein, während `preferences`, `resetSource`,
+  `streamx_playlist_url` und `streamx_resume_v1` erhalten bleiben.
+- Race/Fencing: paralleler Sync, Reset, Quellwechsel, Logout/Cancel und späte
+  Callbacks an den Grenzen Preflight → Bestätigung → Clear → Import;
+  höchstens ein Replacement darf fortschreiten. Ein spät gemeldeter
+  Commit/Abort verlangt Reconciliation, keinen zweiten Import.
+- Restart/Retry: Prozessende unmittelbar nach Clear, während Append, bei
+  `validate-staged`, `failed-stage-cleanup` und `acquire`; Neustart zeigt
+  keinen partiellen Katalog und startet keinen automatischen Import. Ein
+  ausdrücklicher Retry darf erst nach sicherem Lease-/Kandidaten-Reconcile
+  importieren.
+- Größen-/Quota-Regression: 76.080 bestehende + 76.081 neue synthetische
+  Einträge sowie injizierte Fehler bei den genannten F12-Phasen. Verifizieren,
+  dass kein Backup aufgebaut wird, kein Import vor leerem Katalog beginnt und
+  Fehler weder Reset noch automatischen Retry auslösen.
+
+Nur diese Doku-Ergänzung ist in diesem Schritt beabsichtigt. Sie ist keine
+Implementierungsfreigabe, keine Bestätigung realer Quote oder TV-Laufzeit und
+keine Aussage, dass ein Lösch-Commit physischen Speicher freigibt. Eine spätere
+Implementierung braucht einen separaten Auftrag, die oben genannten Gates
+und eine reale, ausdrücklich genehmigte F12-/TV-Abnahme; kein TV, Merge oder
+Release ist hier erfolgt.
