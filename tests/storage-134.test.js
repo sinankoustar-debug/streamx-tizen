@@ -58,7 +58,7 @@ test('R1 quota at lease acquisition: no download, active/source kept, exact subp
  assert.equal(d.acquire.open,'ok');assert.equal(d.acquire.read,'ok');assert.equal(d.acquire.put,'error');
  assert.equal(d.acquire.requestError.operation,'lease-put');assert.equal(d.acquire.requestError.nativeName,'QuotaExceededError');
  assert.equal(d.acquire.nativeTerminal.kind,'abort');assert.equal(typeof d.acquire.nativeTerminal.elapsedMs,'number');
- assert(!JSON.stringify(d.acquire).includes(url));assert(!JSON.stringify(d.acquire).includes('token'));
+ assert.deepEqual(Object.keys(d.acquire).sort(),['open','openMs','openError','read','readMs','put','putMs','requestError','transactionError','nativeTerminal'].sort());
  db.onRequest=null;assert.equal((await call(r,'getActive')).catalog.catalogId,old);
  assert.equal((await call(r,'getConfiguration',{})).activeUrl,url);
 });
