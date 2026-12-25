@@ -332,6 +332,7 @@ function runSize(total) {
   return result;
 }
 
+if (require.main === module) {
 const report = {
   kind: 'streamx-synthetic-xtream-fetch-budget-analysis',
   evidence: 'Host Node only; synthetic data; sampled heap is not peak memory or Tizen/TV evidence.',
@@ -357,3 +358,6 @@ const report = {
 };
 
 process.stdout.write(JSON.stringify(report, null, 2) + '\n');
+}
+
+module.exports = { payloadFor, normalizedGeneration };
