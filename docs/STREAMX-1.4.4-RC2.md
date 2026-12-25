@@ -239,9 +239,37 @@ Reclamation. Insbesondere wäre ein Crash nach bestätigter DB-Löschung, aber
 vor gesicherter Wiederherstellung, ein möglicher Verlust der Quelle/Einstellungen;
 ohne zuvor genehmigte, überprüfbare Absicherung darf dieser Zustand nicht
 herbeigeführt werden. Auch erfolgreicher Delete-/Recreate- und Schreibtest
-beweist keine physische Speicherfreigabe. Der Nutzer hat keine produktive
-Löschung freigegeben; keine Implementierung, TV-Aktion, Merge oder Release
-wurde durchgeführt.
+beweist keine physische Speicherfreigabe. Der historische Erfolg nach
+Deinstallation erfüllt keine dieser Sicherungs-/Fencing-Gates und ist keine
+gleichwertige, freigegebene Recovery-Alternative. Der Nutzer hat keine
+produktive Löschung freigegeben; keine Implementierung, TV-Aktion, Merge oder
+Release wurde durchgeführt.
+
+### Historischer Befund: Deinstallation und Neuinstallation
+
+Der Nutzer berichtet zusätzlich, dass eine Synchronisierung nach
+Deinstallation und Neuinstallation der StreamX-App erfolgreich war. Version,
+Zeitablauf und begleitende Bedingungen wurden nicht erneut verifiziert; dies
+ist ein historischer physischer Befund aus Nutzerangabe, kein reproduzierter
+Test und kein Beleg für die Ursache des vorherigen `REPO_QUOTA`.
+
+Eine App-Deinstallation kann je nach Plattform-/Installationsverhalten mehr
+persistente app- oder originbezogene Daten entfernen als das Löschen genau
+einer IndexedDB-Datenbank. Das macht sie weder gleichwertig mit
+`indexedDB.deleteDatabase()` noch zu einem Nachweis, welche Daten tatsächlich
+entfernt wurden. Der Erfolgsbericht nach Neuinstallation beweist insbesondere
+weder native Quota-Freigabe noch Flash-Reclamation; Version, Zeit, erneute
+Initialisierung oder andere nicht protokollierte Bedingungen könnten ebenfalls
+abweichen.
+
+Deinstallation ist zudem umfassender destruktiv: neben `streamx-catalog-v1`
+könnten app-private Einstellungen, der gespeicherte Playlist-Quellwert und
+separates Resume-Storage verloren gehen. Deren Erhalt nach dem gemeldeten
+Vorgang ist nicht belegt. Daher ist Deinstallation/Neuinstallation weder
+Variante B noch eine freigegebene Recovery oder Testanweisung. Sie darf nicht
+als Ersatz für den weiterhin gesperrten, verlustgeschützten DB-Plan verwendet
+werden; keine Gleichwertigkeit und keine physische Reclamation behaupten.
+Eine erneute Deinstallation oder TV-Aktion ist nicht beauftragt.
 
 ## Status und gepinnte Quelle
 
