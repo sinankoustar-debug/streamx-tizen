@@ -61,7 +61,7 @@
       api.preflight(function (error, result) {
         if (phase !== 'preflight') return;
         if (error || !result || result.entries !== 0 || result.metadata !== 0 ||
-            result.active || result.lease) {
+            result.active || result.lease || result.quarantine) {
           phase = 'blocked';
           show(error || 'preflight-rejected');
           return;
@@ -72,7 +72,8 @@
       return true;
     }
     function deleteCatalog(confirmed) {
-      if (phase !== 'ready' || confirmed !== true || !persist('pending')) return false;
+      if (phase !== 'ready' || confirmed !== true) return false;
+      if (!persist('pending')) { fail(); return false; }
       phase = 'pending'; terminal = false; show();
       if (typeof api.deleteDatabase !== 'function') { fail(); return false; }
       timer = schedule(function () {
@@ -101,7 +102,8 @@
       return true;
     }
     function recreateAndProbe() {
-      if (phase !== 'deleted' || !persist('probing') || typeof api.recreateAndProbe !== 'function') return false;
+      if (phase !== 'deleted') return false;
+      if (typeof api.recreateAndProbe !== 'function' || !persist('probing')) { fail(); return false; }
       phase = 'probing'; show();
       try {
         api.recreateAndProbe(function (error) {

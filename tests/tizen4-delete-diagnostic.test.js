@@ -1,7 +1,8 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),
   path=require('node:path'),os=require('node:os'),Controller=require('./tizen4-delete-diagnostic/controller'),
-  Builder=require('../scripts/build-streamx-delete-diagnostic');
+  Builder=require('../scripts/build-streamx-delete-diagnostic'),vm=require('node:vm'),
+  Store=require('../js/idb-store'),model=require('./helpers/idb-model').model;
 function memory(initial){
   const values=Object.assign({},initial||{});
   return {values:values,getItem:function(key){return Object.prototype.hasOwnProperty.call(values,key)?values[key]:null;},
@@ -65,7 +66,8 @@ test('preflight rejects any nonempty catalog, active pair or foreign lease',()=>
     {entries:1,metadata:0,active:false,lease:false},
     {entries:0,metadata:1,active:false,lease:false},
     {entries:0,metadata:0,active:true,lease:false},
-    {entries:0,metadata:0,active:false,lease:true}
+    {entries:0,metadata:0,active:false,lease:true},
+    {entries:0,metadata:0,active:false,lease:false,quarantine:true}
   ]){
     const h=harness();h.controller.init();h.controller.preflight();h.preflightResult(null,result);
     assert.equal(h.controller.state(),'blocked');assert.equal(h.calls.delete,0);
@@ -76,7 +78,49 @@ test('delete requires separate affirmative confirmation and a readable pending m
   const h=harness();ready(h);
   assert.equal(h.controller.deleteCatalog(false),false);assert.equal(h.calls.delete,0);
   h.storage.setItem=function(){};assert.equal(h.controller.deleteCatalog(true),false);
-  assert.equal(h.calls.delete,0);
+  assert.equal(h.calls.delete,0);assert.equal(h.controller.state(),'failed');
+});
+
+test('storage access and marker failures lock the diagnostic',()=>{
+  const unavailable=Controller.create({storage:null});
+  assert.equal(unavailable.init(),'failed');
+  const h=harness();ready(h);deleteSuccess(h);
+  h.storage.setItem=function(){throw new Error('unavailable');};
+  assert.equal(h.controller.recreateAndProbe(),false);
+  assert.equal(h.controller.state(),'failed');assert.equal(h.calls.recreate,0);
+  const broken=memory();broken.removeItem=function(){throw new Error('unavailable');};
+  assert.equal(Controller.clearLegacySource(broken),false);
+});
+
+test('browser adapter preflight and remote focus work against the existing IDB model',async()=>{
+  const factory=model(),driver=Store.create({indexedDB:factory}),storage=memory();
+  await new Promise((resolve,reject)=>driver.open(error=>error?reject(error):resolve()));
+  await new Promise((resolve,reject)=>driver.run(['appState'],'readwrite',
+    api=>api.store('appState').put({key:'bootstrap',attempted:true}),
+    error=>error?reject(error):resolve()));
+  driver.close();
+  const elements={},handlers={};
+  const document={readyState:'complete',activeElement:null,
+    getElementById:id=>elements[id],addEventListener:(name,fn)=>{handlers[name]=fn;}};
+  for(const id of ['status','detail','preflight','accept-loss','confirm','recreate']){
+    const element=elements[id]={id,disabled:false,checked:false,textContent:''};
+    element.focus=()=>{document.activeElement=element;};
+    element.click=()=>{if(element.disabled)return;if(id==='accept-loss'){element.checked=!element.checked;if(element.onchange)element.onchange();}else if(element.onclick)element.onclick();};
+  }
+  const context={document,indexedDB:factory,localStorage:storage,StreamXIDBStore:Store,
+    StreamXDeleteDiagnosticController:Controller,setTimeout};
+  vm.runInNewContext(fs.readFileSync(path.resolve('tests/tizen4-delete-diagnostic/diagnostic.js'),'utf8'),context);
+  assert.equal(document.activeElement.id,'preflight');
+  elements.preflight.click();
+  for(let i=0;i<100&&elements['accept-loss'].disabled;i++)await new Promise(resolve=>setTimeout(resolve,1));
+  assert.equal(elements['accept-loss'].disabled,false);
+  assert.equal(elements.confirm.disabled,true);
+  function key(keyCode){handlers.keydown({keyCode,preventDefault(){}});}
+  key(40);assert.equal(document.activeElement.id,'accept-loss');
+  key(13);key(13);assert.equal(elements['accept-loss'].checked,true);assert.equal(elements.confirm.disabled,false);
+  handlers.keyup({keyCode:13});
+  key(40);assert.equal(document.activeElement.id,'confirm');
+  key(38);key(13);assert.equal(elements.confirm.disabled,true);
 });
 
 test('blocked and timeout remain pending; only late native success enables manual recreate',()=>{

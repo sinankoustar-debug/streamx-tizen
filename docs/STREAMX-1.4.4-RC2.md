@@ -90,15 +90,67 @@ node scripts/build-streamx-delete-diagnostic.js --stage /tmp/streamx-delete-diag
 ```
 
 Das ist **kein WGT-Build oder Signiervorgang**. Es wurde kein Artefakt erstellt,
-installiert oder am TV getestet. Ein späterer Betreiber muss das staged
-Verzeichnis mit dem genehmigten Tizen-Werkzeug paketieren/signieren und vor
-Installation die ausgegebenen Quellen-SHA/Artefakt-SHA dokumentieren. Da
-App-ID/Package-ID dieselben sind, ersetzt die Installation vorübergehend die
-normale StreamX-App. Die UI bleibt auch nach Testabschluss ein
-Diagnosemodus; die normale App darf erst nach separat bestätigtem Abschluss
-manuell zurückinstalliert werden.
-Der Stager prüft alle Quellpfade als reguläre Nicht-Symlink-Dateien und gibt
-nur die festgelegte Dateiliste aus.
+installiert oder am TV getestet. Gleiche App-/Package-ID allein beweisen weder
+ein mögliches In-place-Update noch dieselbe Storage-Origin. Der Owner muss vor
+einem späteren Test zusätzlich dieselbe vertrauenswürdige Autoridentität,
+Signaturen und Referenz-Digests sowie den Erhalt der Origin prüfen. Bei Update-,
+Identitäts- oder Signaturfehler: **STOP, niemals deinstallieren oder App-Daten
+löschen**. Die normale App darf ausschließlich nach beobachtetem `complete`
+und separater Bestätigung zurückinstalliert werden, niemals nach `pending`,
+`deleted`, `probing`, Fehler, Neustart mit ungewissem Ergebnis oder verlorenem
+Marker. Das ist eine organisatorische Sperre: Die normale App erzwingt sie
+nicht. Ein fehlender Marker kann auch nach Verlust wie ein Erststart aussehen;
+Local-Storage-Dauerhaftigkeit und Crash-Sicherheit sind nicht nachgewiesen.
+
+Für einen später separat freigegebenen **Windows**-Build, nach grüner CI auf
+dem exakt freigegebenen Diagnose-SHA, im sauberen Repository:
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$ExpectedHead = 'OWNER_APPROVED_EXACT_DIAGNOSTIC_COMMIT_SHA'
+if ((git rev-parse HEAD).Trim() -ne $ExpectedHead -or (git status --porcelain)) { throw 'Wrong SHA or dirty tree' }
+$Base = Join-Path ([IO.Path]::GetTempPath()) ('StreamX-Diagnostic-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $Base | Out-Null
+$Project = Join-Path $Base 'project'
+node scripts/build-streamx-delete-diagnostic.js --stage "$Project"
+if ($LASTEXITCODE -ne 0) { throw 'Staging failed' }
+$Files = @('config.xml','icon.png','index.html','js/idb-store.js',
+  'tests/tizen4-delete-diagnostic/controller.js','tests/tizen4-delete-diagnostic/diagnostic.js')
+$Actual = @(Get-ChildItem -LiteralPath $Project -File -Recurse | ForEach-Object {
+  $_.FullName.Substring($Project.Length + 1).Replace('\','/')
+} | Sort-Object)
+if (Compare-Object ($Files | Sort-Object) $Actual) { throw 'Unexpected staged file set' }
+"Source commit: $ExpectedHead"
+foreach ($File in $Files) { Get-FileHash -LiteralPath (Join-Path $Project $File) -Algorithm SHA256 }
+$Tizen = (Get-Command tizen.bat -ErrorAction Stop).Source
+& $Tizen build-web -- "$Project"
+if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+$Build = Join-Path $Project '.buildResult'
+& $Tizen package -t wgt -s 'StreamX-Samsung' -- "$Build"
+if ($LASTEXITCODE -ne 0) { throw 'Signing failed' }
+$Packages = @(Get-ChildItem -LiteralPath $Build -Filter '*.wgt' -File)
+if ($Packages.Count -ne 1) { throw 'Expected exactly one WGT' }
+$Wgt = $Packages[0].FullName
+Get-FileHash -LiteralPath $Wgt -Algorithm SHA256
+$Unpacked = Join-Path $Base 'unpacked'
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[IO.Compression.ZipFile]::ExtractToDirectory($Wgt, $Unpacked)
+$Signed = @($Files + 'author-signature.xml' + 'signature1.xml' | Sort-Object)
+$Actual = @(Get-ChildItem -LiteralPath $Unpacked -File -Recurse | ForEach-Object {
+  $_.FullName.Substring($Unpacked.Length + 1).Replace('\','/')
+} | Sort-Object)
+if (Compare-Object $Signed $Actual) { throw 'Unexpected signed file set' }
+foreach ($File in $Files) {
+  if ((Get-FileHash -LiteralPath (Join-Path $Project $File) -Algorithm SHA256).Hash -ne
+      (Get-FileHash -LiteralPath (Join-Path $Unpacked $File) -Algorithm SHA256).Hash) { throw "Content mismatch: $File" }
+}
+```
+
+Diese Dateilisten-/Hashprüfung ist keine Signaturprüfung; beide Signaturen,
+Zertifikatsidentität und Referenz-Digests müssen unabhängig mit dem vorhandenen
+vertrauenswürdigen Verfahren geprüft werden. Der Stager prüft Quellpfade als
+reguläre Nicht-Symlink-Dateien. Windows-Ausführung und Signierung wurden hier
+nicht getestet; keine Credentials oder WGTs hochladen.
 
 Flow und Fail-closed Regeln:
 
@@ -111,8 +163,9 @@ Flow und Fail-closed Regeln:
    DB nicht initialisiert wird. Erst nach terminalem Abschluss einer
    readonly Transaktion und Schließen der Verbindung kann die UI „bereit“
    anzeigen. Geprüft werden beide leeren Katalogstores, fehlender aktiver
-   Zustand/Lease und das vorhandene Reset-Bootstrap-Merkmal. Ein bestehender
-   fremder Lease oder ein abweichender Zustand verweigert den Test.
+   Zustand/Lease/Quarantäne, `bootstrap.attempted === true` und dieselben
+   Schlüsselpfade und Indexdefinitionen wie der bestehende Adapter. Ein
+   bestehender fremder Lease oder ein abweichender Zustand verweigert den Test.
 3. Checkbox plus separater Löschbutton ist die explizite Bestätigung. Vor dem
    API-Aufruf wird ein nicht geheimes `pending`-Journal geschrieben und
    zurückgelesen. `blocked` und 60-s-UI-Timeout bleiben **pending**; es gibt
@@ -132,7 +185,9 @@ Flow und Fail-closed Regeln:
 `tests/tizen4-delete-diagnostic.test.js` deckt die Controllerzustände,
 Bestands-/Lease-Verweigerung, Marker-Schreibfehler, `blocked`, Timeout,
 spätes natives Success, terminalen Fehler, unterbrochene Probe,
-Resume-Isolation und exakte Bundle-Dateiliste ab. Der CI-Workflow führt den
+Resume-Isolation und exakte Bundle-Dateiliste ab. Ein zusätzlicher Test
+verbindet Browseradapter und Fernbedienungs-Handler mit dem bestehenden
+IDB-Hostmodell; das ist keine native Browser-Engine. Der CI-Workflow führt den
 Test mit `node --expose-internals --test
 tests/tizen4-delete-diagnostic.test.js` aus. Diese Hosttests verwenden
 modellierte Adapter: Sie beweisen nicht, dass Tizen 4.0 Local Storage nach
@@ -145,6 +200,17 @@ verlorener Marker bleibt eine auf dem Gerät nicht ausschließbare Restunsicherh
 darum darf der Hosttest nicht als Crash-Sicherheitsbeleg gelten. Bei
 `blocked`, fehlendem terminalen Event oder unklarem Resultat keine normale App
 installieren und keine neue DB öffnen.
+
+Ein manuell gesteuerter Host-Chromium-Test (158.0.8127.0, ausschließlich
+synthetische Daten auf localhost) prüfte den tatsächlichen Browseradapter:
+nichtleere Stores und ein inkompatibles Schema wurden verweigert; nach leerer
+Vorprüfung hielten eine native Fremdverbindung und `blocked` die Neuanlage
+gesperrt. Nach deren Schließen folgte ein natives spätes `success`, danach
+explizite frische Schemaanlage und Schreib-/Leseprobe bis `complete`.
+Synthetisches Resume blieb erhalten, der alte Mirror wurde entfernt. Pfeile,
+Enter, Checkbox, Fokus und deaktivierte Schaltflächen wurden dabei im Browser
+geprüft. Dieser manuelle Browserlauf ist kein CI-Test und beweist weder
+Tizen-Fernbedienung noch Verhalten nach Prozessabbruch oder Stromverlust.
 
 Keine TV-Aktion, kein Merge und kein Release wurden ausgeführt.
 

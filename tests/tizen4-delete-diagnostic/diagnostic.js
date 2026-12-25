@@ -3,8 +3,8 @@
   var DB = 'streamx-catalog-v1';
   var STORES = ['catalogMeta', 'catalogEntries', 'appState'];
   var KEY = 'streamx_delete_diagnostic_probe';
-  var factory = root.webkitIndexedDB || root.indexedDB;
-  var controller;
+  var factory = root.indexedDB;
+  var controller, enterHeld = false;
   function byId(id) { return root.document.getElementById(id); }
   function close(db) { try { if (db) db.close(); } catch (ignore) {} }
   function report(state) {
@@ -12,8 +12,33 @@
     byId('detail').textContent = typeof state.detail === 'string' ? state.detail :
       (state.detail ? 'Datensätze: ' + state.detail.entries + ' · Metadaten: ' + state.detail.metadata : '');
     byId('preflight').disabled = state.phase !== 'idle';
-    byId('confirm').disabled = state.phase !== 'ready';
+    byId('confirm').disabled = state.phase !== 'ready' || !byId('accept-loss').checked;
     byId('recreate').disabled = state.phase !== 'deleted';
+    byId('accept-loss').disabled = state.phase !== 'ready';
+    if (root.document.activeElement && root.document.activeElement.disabled) {
+      if (state.phase === 'ready') byId('accept-loss').focus();
+      else if (state.phase === 'deleted') byId('recreate').focus();
+      else byId('status').focus();
+    }
+  }
+  function checkSchema(tx) {
+    var expected = [
+      ['catalogMeta', 'key', [['byGroupOrder', ['catalogId', 'type', 'firstSequence'], true], ['byCatalog', 'catalogId', false]]],
+      ['catalogEntries', ['catalogId', 'sequence'], [['byType', ['catalogId', 'type', 'sequence'], false],
+        ['byGroup', ['catalogId', 'type', 'groupId', 'sequence'], false], ['byIdentity', ['catalogId', 'stableId'], true]]],
+      ['appState', 'key', []]
+    ];
+    var i, j, store, index;
+    for (i = 0; i < expected.length; i += 1) {
+      store = tx.objectStore(expected[i][0]);
+      if (JSON.stringify(store.keyPath) !== JSON.stringify(expected[i][1])) return false;
+      for (j = 0; j < expected[i][2].length; j += 1) {
+        index = store.index(expected[i][2][j][0]);
+        if (JSON.stringify(index.keyPath) !== JSON.stringify(expected[i][2][j][1]) ||
+            index.unique !== expected[i][2][j][2]) return false;
+      }
+    }
+    return true;
   }
   function preflight(callback) {
     if (!factory || typeof factory.open !== 'function') { callback('idb-unavailable'); return; }
@@ -31,7 +56,7 @@
     request.onblocked = function () { blocked = true; answer('open-blocked'); };
     request.onerror = function () { answer(upgrading ? 'database-not-present-or-schema-mismatch' : 'open-failed'); };
     request.onsuccess = function () {
-      var db = request.result, tx, values = {}, pending = 5, versionChanged = false;
+      var db = request.result, tx, values = {}, pending = 6, versionChanged = false;
       if (answered || blocked || upgrading) { close(db); answer('preflight-uncertain'); return; }
       if (db.version !== 1 || db.objectStoreNames.length !== STORES.length) {
         close(db); answer('schema-mismatch'); return;
@@ -39,6 +64,7 @@
       db.onversionchange = function () { versionChanged = true; close(db); };
       try {
         tx = db.transaction(STORES, 'readonly');
+        if (!checkSchema(tx)) { close(db); answer('schema-mismatch'); return; }
         function read(requestValue, name) {
           requestValue.onerror = function () { answer('readonly-request-failed'); };
           requestValue.onsuccess = function () { values[name] = requestValue.result; pending -= 1; };
@@ -47,6 +73,7 @@
         read(tx.objectStore('catalogMeta').count(), 'metadata');
         read(tx.objectStore('appState').get('active'), 'active');
         read(tx.objectStore('appState').get('syncLease'), 'lease');
+        read(tx.objectStore('appState').get('quarantine'), 'quarantine');
         read(tx.objectStore('appState').get('bootstrap'), 'bootstrap');
         tx.onerror = function () { answer('readonly-transaction-error'); };
         tx.onabort = function () { close(db); answer('readonly-transaction-aborted'); };
@@ -55,7 +82,7 @@
           if (versionChanged || pending !== 0 || !values.bootstrap ||
               values.bootstrap.attempted !== true) { answer('preflight-state-uncertain'); return; }
           answer(null, { entries: values.entries, metadata: values.metadata,
-            active: !!values.active, lease: !!values.lease });
+            active: !!values.active, lease: !!values.lease, quarantine: !!values.quarantine });
         };
       } catch (ignore) { close(db); answer('readonly-open-failed'); }
     };
@@ -95,18 +122,45 @@
     });
   }
   function boot() {
+    var storage;
+    try { storage = root.localStorage; } catch (ignore) { storage = null; }
     controller = root.StreamXDeleteDiagnosticController.create({
-      storage: root.localStorage, api: { preflight: preflight, deleteDatabase: deleteDatabase,
+      storage: storage, api: { preflight: preflight, deleteDatabase: deleteDatabase,
         clearLegacySource: function () {
-          return root.StreamXDeleteDiagnosticController.clearLegacySource(root.localStorage);
+          return root.StreamXDeleteDiagnosticController.clearLegacySource(storage);
         }, recreateAndProbe: recreateAndProbe }, onState: report
     });
     byId('preflight').onclick = function () { controller.preflight(); };
     byId('confirm').onclick = function () {
       controller.deleteCatalog(byId('accept-loss').checked === true);
     };
+    byId('accept-loss').onchange = function () {
+      byId('confirm').disabled = controller.state() !== 'ready' || !this.checked;
+    };
     byId('recreate').onclick = function () { controller.recreateAndProbe(); };
+    root.document.addEventListener('keydown', function (event) {
+      var key = event.keyCode, ids = ['preflight', 'accept-loss', 'confirm', 'recreate'];
+      var current = ids.indexOf(root.document.activeElement && root.document.activeElement.id);
+      var direction, next;
+      if (key === 37 || key === 38) direction = -1;
+      else if (key === 39 || key === 40) direction = 1;
+      else if (key === 13 && root.document.activeElement === byId('accept-loss') &&
+          !byId('accept-loss').disabled) {
+        event.preventDefault();
+        if (!enterHeld && !event.repeat) byId('accept-loss').click();
+        enterHeld = true;
+        return;
+      } else return;
+      event.preventDefault();
+      next = current < 0 ? (direction > 0 ? -1 : ids.length) : current;
+      do { next += direction; } while (next >= 0 && next < ids.length && byId(ids[next]).disabled);
+      if (next >= 0 && next < ids.length) byId(ids[next]).focus();
+    });
+    root.document.addEventListener('keyup', function (event) {
+      if (event.keyCode === 13) enterHeld = false;
+    });
     controller.init();
+    if (controller.state() === 'idle') byId('preflight').focus();
   }
   if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', boot);
   else boot();
