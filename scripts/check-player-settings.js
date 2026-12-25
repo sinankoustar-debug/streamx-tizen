@@ -73,9 +73,9 @@ async function run(w,h){
   await s('Page.enable');await s('Page.navigate',{url});
   await until(function(){var p=window.__p3d;return !!(p&&!p.busy()&&!document.getElementById('load-playlist').disabled);},'empty startup',60000);
   assert(await evaluate(function(){return !window.__p3d.state.catalog;}),'NO_AUTOMATIC_IMPORT');
-  await evaluate(function(){document.getElementById('load-playlist').click();});
+  await evaluate(function(){document.getElementById('load-playlist').focus();});await key(13,'Enter');
   await until(function(){var p=window.__p3d;return !!(p&&p.state.local&&p.view()&&!p.busy());},'startup',60000);
-  await evaluate(function(){document.getElementById('close-settings').click();});
+  await evaluate(function(){document.getElementById('close-settings').focus();});await key(13,'Enter');
   await until(function(){return document.getElementById('settings').classList.contains('hidden')&&window.__p3d.view().rows.length>0;},'live rows');
   await frame();
 

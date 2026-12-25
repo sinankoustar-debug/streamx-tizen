@@ -53,9 +53,9 @@ async function main(){
   await viewport(1920,1080);await s('Page.enable');await s('Page.navigate',{url});
   await until(function(){var p=window.__detailProbe;return !!(p&&!p.busy()&&!document.getElementById('load-playlist').disabled);},'empty startup',60000);
   assert(await evaluate(function(){return !window.__detailProbe.state.catalog;}),'NO_AUTOMATIC_IMPORT');
-  await evaluate(function(){document.getElementById('load-playlist').click();});
+  await evaluate(function(){document.getElementById('load-playlist').focus();});await key(13,'Enter');
   await until(settled,'app sync/startup',60000);
-  await evaluate(function(){document.getElementById('close-settings').click();});
+  await evaluate(function(){document.getElementById('close-settings').focus();});await key(13,'Enter');
   const liveMeasure=function(){var p=window.__detailProbe,items=document.getElementById('items'),r=items.getBoundingClientRect(),a=document.activeElement,ar=a&&a.getBoundingClientRect(),g=document.getElementById('group-pages').getBoundingClientRect(),c=document.getElementById('catalog-pages').getBoundingClientRect(),buttons=Array.prototype.slice.call(document.querySelectorAll('#group-pages button,#catalog-pages button:not(.hidden)')).filter(function(b){return b.offsetWidth;}).map(function(b){return b.getBoundingClientRect().height;});
    return {w:innerWidth,h:innerHeight,rowHeight:p.items.stats().rowHeight,clientHeight:items.clientHeight,items:{top:r.top,bottom:r.bottom},focus:ar&&{top:ar.top,bottom:ar.bottom},focusIndex:a&&a.streamxIndex,groupPager:{top:g.top,bottom:g.bottom,height:g.height},catalogPager:{top:c.top,bottom:c.bottom,height:c.height},buttonHeights:buttons};};
   const liveStart=await evaluate(liveMeasure);assert.equal(liveStart.rowHeight,64);assert.equal(liveStart.clientHeight%liveStart.rowHeight,0,'LIVE_1080_COMPLETE_ROWS '+JSON.stringify(liveStart));assert.deepEqual(liveStart.buttonHeights,[44,44,44,44]);assert.equal(liveStart.groupPager.top,liveStart.catalogPager.top,'PAGER_ALIGNMENT_1080 '+JSON.stringify(liveStart));assert.equal(liveStart.groupPager.height,liveStart.catalogPager.height);
