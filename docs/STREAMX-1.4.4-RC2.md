@@ -6,7 +6,10 @@ RC2 ist ein Kandidat, keine TV-Abnahme oder Release-Freigabe. Kein WGT wurde
 für RC2 gebaut oder signiert und nichts wurde auf einem Fernseher installiert.
 Nicht mergen, taggen, veröffentlichen oder automatisch deinstallieren.
 
-- Funktionaler Build-SHA: `497f2be3d50a89fb3526c0a2344d42b87fcab6fb`.
+- Gepinnter Build-SHA: `f6bf06467f8a2e839ad39f42c929f3ceec00ec50`.
+  Der zuvor geprüfte App-Funktionsstand
+  `497f2be3d50a89fb3526c0a2344d42b87fcab6fb` ist unverändert; danach
+  wurden nur diese Dokumentation und der Host-Benchmark geändert.
 - TV-getesteter 1.4.3 Vergleichsstand: `4cadf0992afca9f9e40ae51f53d832738eddf7fb`.
 - RC1 Vergleichsstand: funktionaler SHA
   `7669b54b48a3f7b058d49904eb49eb39778d745d`, Manifest-Commit
@@ -50,7 +53,7 @@ Serienindex die berichtete Startzeit verursacht. Die Messung muss „erste
 bedienbare Ansicht“ und vollständigen Restore getrennt erfassen; JS-/DOM-
 Bereitschaft ist kein Paint- oder TV-Launch-Nachweis.
 
-## Prüfung auf dem gepinnten Kandidaten
+## Prüfung des App-Funktionsstands
 
 Am 2026-12-25 auf `497f2be3d50a89fb3526c0a2344d42b87fcab6fb`:
 
@@ -105,25 +108,39 @@ Am 2026-12-25 auf `497f2be3d50a89fb3526c0a2344d42b87fcab6fb`:
   damaligen `HEAD` `497f2be3d50a89fb3526c0a2344d42b87fcab6fb` und meldete
   **0 Befunde** (`codeql_checker`, Laufzeit-Toolausführung; kein GitHub-
   Actions-Run und kein verlinkbarer Actions-Workflow). Der genaue Prüfreferenz-
-  SHA ist derselbe Funktions-SHA wie oben. Nach diesem Ergebnis wurden am
-  Funktionscode keine Änderungen vorgenommen; RC2-Dokumentationsänderungen
-  wurden nicht erneut durch CodeQL geprüft.
+  SHA ist der oben genannte App-Funktionsstand. Nach diesem Ergebnis wurden
+  am App-Funktionscode keine Änderungen vorgenommen.
 
-GitHub-Actions-Validation auf exakt diesem SHA:
+## CI-Korrektur und Build-Gate
 
-- Push-Run [51831289198](https://github.com/sinankoustar-debug/streamx-tizen/actions/runs/51831289198)
-  und PR-Run
-  [51831294276](https://github.com/sinankoustar-debug/streamx-tizen/actions/runs/51831294276)
-  auf dem Funktions-SHA melden `action_required`, jeweils **0 Jobs**. Der
-  Dokumentationscommit `e31326329a7c24190f671e289bf89e18b32af7e1` löste
-  ebenfalls PR-Run
-  [51832908194](https://github.com/sinankoustar-debug/streamx-tizen/actions/runs/51832908194)
-  mit `action_required` und **0 Jobs** aus. Es gibt keine Job-Logs oder
-  CI-Testergebnisse; Retry ist kein Ersatz für die Freigabe. Die nachfolgende
-  Korrektur dieser Dokumentation ändert keinen Funktionscode.
-- Ein Repository-Maintainer muss die erforderliche Freigabe für den exakten
-  Workflowlauf gemäß Repository-Policy erteilen. Keine Permissions, Filter
-  oder Schutzregeln lockern und keine Checks umgehen.
+Die freigegebenen Runs
+[51834174377](https://github.com/sinankoustar-debug/streamx-tizen/actions/runs/51834174377)
+und [51834181714](https://github.com/sinankoustar-debug/streamx-tizen/actions/runs/51834181714)
+auf Dokumentations-SHA `7d5c93ac4f53052a7c3bc13630fc878abc49135e`
+scheiterten im Schritt `Compare paired synthetic series-index benchmark`:
+`1.3.3_EPISODES_MISSING_50`. Der Benchmark erwartete 100 Episoden auf einer
+Suchseite, obwohl F18 diese auf 50 begrenzt. Native-Catalog und
+Catalog-Phase-Benchmark waren erfolgreich; spätere Static-Schritte wurden
+übersprungen.
+
+Der Build-SHA `f6bf06467f8a2e839ad39f42c929f3ceec00ec50` ändert nur den
+Host-Benchmark: Er prüft die jeweilige erste Seitengröße und alle 100 Episoden
+über sämtliche Seiten in richtiger Reihenfolge. Der exakt fehlgeschlagene
+Benchmark bestand lokal für alle sechs Größen; die zuvor übersprungenen
+Static-Schritte und vier gezielte Paging-Tests bestanden ebenfalls. CodeQL
+meldete für den Benchmark-Fix **0 Befunde**. Der App-Code, Manifest und
+Workflow bleiben unverändert.
+
+Auf dem gepinnten Build-SHA meldeten Push-Run
+[51835955987](https://github.com/sinankoustar-debug/streamx-tizen/actions/runs/51835955987)
+und PR-Run
+[51835960939](https://github.com/sinankoustar-debug/streamx-tizen/actions/runs/51835960939)
+zunächst `action_required`, jeweils **0 Jobs**. Sie sind kein CI-Erfolg.
+Erst nach erfolgreicher vollständiger CI auf genau diesem Build-SHA darf der
+Build erwogen werden. Falls erforderlich, muss ein Maintainer den jeweiligen
+Run gemäß Repository-Policy freigeben; keine Permissions, Filter oder
+Schutzregeln lockern und keine Checks umgehen. Die nachfolgende Korrektur
+dieses Dokuments ist nicht Teil des gepinnten Builds.
 
 Host-Chromium/IndexedDB und native Modelle sind keine Samsung-TV-, Tizen-
 IndexedDB- oder AVPlay-Abnahme. Kein WGT-Build und keine Signaturprüfung
@@ -140,7 +157,7 @@ Providerdaten oder WGTs hochladen. Bei Fehlern stoppen.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
-$ExpectedHead = '497f2be3d50a89fb3526c0a2344d42b87fcab6fb'
+$ExpectedHead = 'f6bf06467f8a2e839ad39f42c929f3ceec00ec50'
 if (git status --porcelain) { throw 'Working tree must be clean.' }
 git fetch origin
 if ($LASTEXITCODE -ne 0) { throw 'Fetch failed.' }
