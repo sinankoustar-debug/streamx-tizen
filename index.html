@@ -9,6 +9,10 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <main id="startup-blocked" class="dialog hidden" role="alert">
+    <h1>Start aus Sicherheitsgründen gesperrt</h1>
+    <p>Der Speicherzustand ist nicht bestätigt. Bitte den Support kontaktieren. Nicht synchronisieren, löschen oder die App neu installieren.</p>
+  </main>
   <div id="app" class="area-live">
     <header class="topbar">
       <div class="brand">STREAM<span class="accent">X</span></div>
@@ -154,6 +158,7 @@
   <script src="js/catalog.js"></script>
   <script>try { window.StreamXBoot.load("idb-store"); } catch (ignore) {}</script>
   <script src="js/idb-store.js"></script>
+  <script src="js/maintenance-source.js"></script>
   <script>try { window.StreamXBoot.load("catalog-repository"); } catch (ignore) {}</script>
   <script src="js/catalog-repository.js"></script>
   <script>try { window.StreamXBoot.load("list-data"); } catch (ignore) {}</script>

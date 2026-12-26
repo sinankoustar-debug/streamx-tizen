@@ -1,6 +1,20 @@
 try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoot.enter("app"); } catch (streamxTraceIgnored) {}
 (function(){
 'use strict';
+function startupMaintenanceSafe(){
+ try{
+  var old=localStorage.getItem('streamx_delete_diagnostic_v1');
+  var source=localStorage.getItem('streamx_source_diagnostic_v1');
+  var maintenance=localStorage.getItem('streamx_maintenance_v1');
+  // Diagnostic completion follows native success and verification; maintenance has no terminal contract yet.
+  return (old===null||old==='complete')&&(source===null||source==='complete')&&maintenance===null;
+ }catch(ignore){return false;}
+}
+if(!startupMaintenanceSafe()){
+ document.getElementById('app').classList.add('hidden');
+ document.getElementById('startup-blocked').classList.remove('hidden');
+ return;
+}
 var state={entries:[],catalog:null,view:'live',category:'',groupId:null,selected:null,episodeList:null,xtream:null,local:false,activeUrl:null};
 var loadGeneration=0,episodeGeneration=0,navRevision=0,readGeneration=0,viewLoading=false,liveGroup=null,pageAfter=-1,groupAfter=-1,pageHistory=[],groupHistory=[];
 var syncRun=null,startupBusy=true,xtreamBusy=false,localSnapshot=null,settingsReturnFocus=null;

@@ -73,7 +73,7 @@ function harness(options={}){
  }
  // The simplified parser deliberately ignores text: behavior assertions use actual
  // text produced by app.js and public IDs/attributes, not a layout/browser claim.
- const mirror={failRead:false,failWrite:false,getItem(k){if(mirror.failRead)throw Error('synthetic-sensitive-error');return store.get(k)||null;},setItem(k,v){if(mirror.failWrite)throw Error('synthetic-sensitive-error');writes.push([k,v]);store.set(k,v);}};
+ const mirror={failRead:false,failWrite:false,getItem(k){if(mirror.failRead)throw Error('synthetic-sensitive-error');return store.has(k)?store.get(k):null;},setItem(k,v){if(mirror.failWrite)throw Error('synthetic-sensitive-error');writes.push([k,v]);store.set(k,v);}};
  const location={reloaded:false,reload(){location.reloaded=true;if(options.onReload)options.onReload();}};
  const context=vm.createContext({document,window:null,location,Promise,URLSearchParams,indexedDB:db,IDBKeyRange:db.keyRange,localStorage:mirror,
   Image:function(){const img=element('img');images.push(img);if(!options.manualImages)queueMicrotask(()=>{if(img.onload)img.onload();});return img;},
@@ -123,7 +123,7 @@ function harness(options={}){
   async settle(){let stable=0;await until(()=>{if(!context.__testAPI.busy()&&calls.pending===0){stable++;return stable>=3;}stable=0;return false;},options.waitMs||30000);calls.assertExactlyOnce();},
   async settleForeground(){let stable=0;await until(()=>{const auditPending=(calls.methods.auditStartup||0)-(calls.completed.auditStartup||0);if(!context.__testAPI.busy()&&calls.pending===auditPending){stable++;return stable>=3;}stable=0;return false;},options.waitMs||30000);calls.assertExactlyOnce();},
   async awaitStartupAudit(){await until(()=>{const phase=context.StreamXMetrics.session.snapshot().totals['startup.audit'];return !!(phase&&phase.runs);},options.waitMs||30000);},
-  close(){context.__testAPI.seriesView.reset();context.__testAPI.vod.destroy();context.__testAPI.player.destroy();if(native.busy)native.complete();context.__testAPI.remote.destroy();context.__testAPI.playback.destroy();context.__testAPI.logos.destroy();context.__testRepo.close();closed=true;for(const timer of timers)clearTimeout(timer);timers.clear();calls.assertExactlyOnce();}
+  close(){if(context.__testAPI){context.__testAPI.seriesView.reset();context.__testAPI.vod.destroy();context.__testAPI.player.destroy();if(native.busy)native.complete();context.__testAPI.remote.destroy();context.__testAPI.playback.destroy();context.__testAPI.logos.destroy();context.__testRepo.close();}closed=true;for(const timer of timers)clearTimeout(timer);timers.clear();calls.assertExactlyOnce();}
  };return api;
 }
 module.exports={harness,until,tick,trackExactlyOnce};

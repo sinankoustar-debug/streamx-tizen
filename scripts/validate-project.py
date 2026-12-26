@@ -100,7 +100,7 @@ except OSError as exc:
     errors.append(f"app.js: {exc}")
 
 try:
-    scripts = ["js/startup-trace.js","$WEBAPIS/webapis/webapis.js","playlist-config.js","js/performance-metrics.js","js/m3u-parser.js","js/catalog.js","js/idb-store.js","js/catalog-repository.js","js/list-data.js","js/series-browser.js","js/virtual-list.js","js/catalog-browser.js","js/logo-loader.js","js/remote-controller.js","js/player-avplay.js","js/resume-store.js","js/playback-session.js","js/vod-controls.js","js/playback-ui.js","app.js"]
+    scripts = ["js/startup-trace.js","$WEBAPIS/webapis/webapis.js","playlist-config.js","js/performance-metrics.js","js/m3u-parser.js","js/catalog.js","js/idb-store.js","js/maintenance-source.js","js/catalog-repository.js","js/list-data.js","js/series-browser.js","js/virtual-list.js","js/catalog-browser.js","js/logo-loader.js","js/remote-controller.js","js/player-avplay.js","js/resume-store.js","js/playback-session.js","js/vod-controls.js","js/playback-ui.js","app.js"]
     positions = [html.find('src="' + name + '"') for name in scripts]
     require(all(p >= 0 for p in positions) and positions == sorted(positions),
             "index.html: config/parser/catalog/app script order invalid")

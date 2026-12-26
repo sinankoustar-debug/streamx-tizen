@@ -56,23 +56,36 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
     entries.createIndex('byIdentity', ['catalogId', 'stableId'], { unique: true });
     db.createObjectStore('appState', { keyPath: 'key' }).put({ key: 'bootstrap', attempted: false });
   }
-  function checkSchema(db) {
+  function checkSchema(db, trackNative, callback) {
     if (db.objectStoreNames.length !== STORES.length) throw error('REPO_SCHEMA_UNSUPPORTED');
     var tx = db.transaction(STORES, 'readonly');
+    var release = trackNative(), validationError = null, settled = false;
+    function settle(err) {
+      if (settled) return;
+      settled = true;
+      try { callback(err); } finally { release(); }
+    }
+    tx.onerror = function () {
+      if (!validationError) validationError = safeError(tx.error, 'REPO_SCHEMA_UNSUPPORTED');
+    };
+    tx.oncomplete = function () { settle(validationError); };
+    tx.onabort = function () { settle(validationError || safeError(tx.error, 'REPO_SCHEMA_UNSUPPORTED')); };
     var expected = [
       ['catalogMeta', 'key', [['byGroupOrder', ['catalogId','type','firstSequence'], true], ['byCatalog','catalogId',false]]],
       ['catalogEntries', ['catalogId','sequence'], [['byType',['catalogId','type','sequence'],false], ['byGroup',['catalogId','type','groupId','sequence'],false], ['byIdentity',['catalogId','stableId'],true]]],
       ['appState', 'key', []]
     ];
     var i, j;
-    for (i = 0; i < expected.length; i += 1) {
-      var store = tx.objectStore(expected[i][0]);
-      if (JSON.stringify(store.keyPath) !== JSON.stringify(expected[i][1])) throw error('REPO_SCHEMA_UNSUPPORTED');
-      for (j = 0; j < expected[i][2].length; j += 1) {
-        var index = store.index(expected[i][2][j][0]);
-        if (JSON.stringify(index.keyPath) !== JSON.stringify(expected[i][2][j][1]) || index.unique !== expected[i][2][j][2]) throw error('REPO_SCHEMA_UNSUPPORTED');
+    try {
+      for (i = 0; i < expected.length; i += 1) {
+        var store = tx.objectStore(expected[i][0]);
+        if (JSON.stringify(store.keyPath) !== JSON.stringify(expected[i][1])) throw error('REPO_SCHEMA_UNSUPPORTED');
+        for (j = 0; j < expected[i][2].length; j += 1) {
+          var index = store.index(expected[i][2][j][0]);
+          if (JSON.stringify(index.keyPath) !== JSON.stringify(expected[i][2][j][1]) || index.unique !== expected[i][2][j][2]) throw error('REPO_SCHEMA_UNSUPPORTED');
+        }
       }
-    }
+    } catch (e) { validationError = safeError(e, 'REPO_SCHEMA_UNSUPPORTED'); }
   }
   function create(options) {
     function measure(action,phase,h,counts){try{if(options.metrics)return action==='begin'?options.metrics.begin(phase):options.metrics.end(h,phase,counts);}catch(ignore){}}
@@ -83,7 +96,94 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
     // event before reporting an uncertain outcome to the caller.
     var grace = options.terminalGraceMs || Math.min(timeout, 5000);
     var uncertain = 0, late = { committed: 0, aborted: 0 };
+    var maintenance = false, maintenanceComplete = false, maintenanceFailure = null;
+    var maintenanceWaiters = [], maintenanceTimer, nativeOperations = 0, connections = [];
+    var maintenanceCloseAttempted = false;
+    var quiescenceTimeout = options.quiescenceTimeoutMs || timeout + grace;
+    function trackNative() {
+      var ended = false;
+      nativeOperations += 1;
+      return function () {
+        if (ended) return;
+        ended = true;
+        nativeOperations -= 1;
+        settleMaintenance();
+      };
+    }
+    function knownConnection(connection) {
+      var i;
+      for (i = 0; i < connections.length; i += 1) if (connections[i].db === connection) return connections[i];
+      var record = { db: connection, closed: false };
+      connections.push(record);
+      return record;
+    }
+    function closeConnection(record) {
+      if (record.closed) return;
+      record.db.close();
+      record.closed = true;
+      if (db === record.db) db = null;
+      var i;
+      for (i = connections.length - 1; i >= 0; i -= 1) {
+        if (connections[i] === record) { connections.splice(i, 1); break; }
+      }
+    }
+    function notifyMaintenance(err) {
+      var list = maintenanceWaiters, i;
+      maintenanceWaiters = [];
+      for (i = 0; i < list.length; i += 1) {
+        try { list[i](err || null); } catch (ignore) { /* Caller callbacks do not affect the barrier. */ }
+      }
+    }
+    function settleMaintenance() {
+      var i;
+      if (!maintenance || nativeOperations) return;
+      if (maintenanceCloseAttempted) {
+        if (maintenanceFailure) notifyMaintenance(maintenanceFailure);
+        else if (maintenanceComplete) notifyMaintenance(null);
+        return;
+      }
+      maintenanceCloseAttempted = true;
+      try {
+        for (i = connections.length - 1; i >= 0; i -= 1) closeConnection(connections[i]);
+      } catch (e) {
+        if (!maintenanceFailure) {
+          maintenanceFailure = error('REPO_QUIESCENCE_UNCERTAIN');
+          maintenanceFailure.outcome = 'uncertain';
+        }
+        notifyMaintenance(maintenanceFailure);
+        return;
+      }
+      if (maintenanceFailure) {
+        if (maintenanceTimer !== undefined) { unschedule(maintenanceTimer); maintenanceTimer = undefined; }
+        notifyMaintenance(maintenanceFailure);
+        return;
+      }
+      maintenanceComplete = true;
+      if (maintenanceTimer !== undefined) { unschedule(maintenanceTimer); maintenanceTimer = undefined; }
+      notifyMaintenance(null);
+    }
+    function quiesce(callback) {
+      maintenance = true;
+      if (typeof callback === 'function') maintenanceWaiters.push(callback);
+      if (maintenanceFailure) {
+        if (nativeOperations) notifyMaintenance(maintenanceFailure);
+        else settleMaintenance();
+        return;
+      }
+      settleMaintenance();
+      if (!maintenanceComplete && maintenanceTimer === undefined) {
+        maintenanceTimer = schedule(function () {
+          maintenanceTimer = undefined;
+          if (nativeOperations && !maintenanceComplete) {
+            maintenanceFailure = error('REPO_QUIESCENCE_UNCERTAIN');
+            maintenanceFailure.outcome = 'uncertain';
+            notifyMaintenance(maintenanceFailure);
+          } else settleMaintenance();
+        }, quiescenceTimeout);
+      }
+    }
     function open(callback) {
+      if (maintenance) { callback(error('REPO_MAINTENANCE')); return; }
       if (db) { callback(null, { fresh: fresh }); return; }
       if (pendingOpen && !opening) { callback(error('REPO_OPEN_PENDING')); return; }
       waiters.push(callback);
@@ -103,29 +203,63 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
       try {
         if (!options.indexedDB || typeof options.indexedDB.open !== 'function') throw error('REPO_IDB_UNAVAILABLE');
         request = options.indexedDB.open(NAME, VERSION); pendingOpen = true;
+        var openRelease = trackNative(), upgradeRelease = null;
         request.onupgradeneeded = function () {
           if (finished) { try { request.transaction.abort(); } catch (ignore) {} return; }
+          if (!upgradeRelease && request.transaction) {
+            upgradeRelease = trackNative();
+            request.transaction.oncomplete = function () { upgradeRelease(); upgradeRelease = null; };
+            request.transaction.onabort = function () { upgradeRelease(); upgradeRelease = null; };
+          }
           var schemaTime=measure('begin','db.schema');
           try { schema(request.result, request.transaction); fresh = true; }
           catch (e) { reason = safeError(e, 'REPO_SCHEMA_UNSUPPORTED'); request.transaction.abort(); }
           measure('end',reason?'error':'ok',schemaTime);
         };
         request.onblocked = function () { finish(error('REPO_OPEN_BLOCKED')); };
-        request.onerror = function () { pendingOpen = false; finish(reason || safeError(request.error, 'REPO_OPEN_FAILED')); };
+        request.onerror = function () {
+          pendingOpen = false;
+          try { finish(reason || safeError(request.error, 'REPO_OPEN_FAILED')); }
+          finally { openRelease(); }
+        };
         request.onsuccess = function () {
           pendingOpen = false;
           var candidate = request.result;
-          if (finished) { candidate.close(); return; }
+          var record = knownConnection(candidate);
+          if (finished) {
+            try { if (!maintenance) closeConnection(record); }
+            finally { openRelease(); }
+            return;
+          }
           try {
             if (candidate.version !== VERSION) throw error('REPO_VERSION_UNSUPPORTED');
-            checkSchema(candidate);
-            db = candidate; epoch += 1;
-            candidate.onversionchange = function () {
-              epoch += 1; db = null; candidate.close();
-              if (options.onVersionChange) options.onVersionChange();
-            };
-            finish(null);
-          } catch (e) { candidate.close(); finish(safeError(e, 'REPO_SCHEMA_UNSUPPORTED')); }
+            checkSchema(candidate, trackNative, function (schemaError) {
+              if (finished) {
+                if (!maintenance) closeConnection(record);
+                return;
+              }
+              if (schemaError) {
+                if (!maintenance) closeConnection(record);
+                finish(schemaError);
+                return;
+              }
+              if (maintenance) {
+                finish(error('REPO_MAINTENANCE'));
+                return;
+              }
+              db = candidate; epoch += 1;
+              candidate.onversionchange = function () {
+                epoch += 1; db = null;
+                if (!maintenance) closeConnection(record);
+                else settleMaintenance();
+                if (options.onVersionChange) options.onVersionChange();
+              };
+              finish(null);
+            });
+          } catch (e) {
+            if (!maintenance) closeConnection(record);
+            finish(safeError(e, 'REPO_SCHEMA_UNSUPPORTED'));
+          } finally { openRelease(); }
         };
       } catch (e) { finish(safeError(e, 'REPO_OPEN_FAILED')); }
     }
@@ -133,6 +267,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
       var tx, finished = false, reason = null, result, timer, watchdog, startEpoch = epoch, requests = 0, timedOut = false, pendingOutcome = false;
       var began = now(), measured, nativeStart;
       var transactionTimeout = runOptions && runOptions.timeoutMs || timeout;
+      if (maintenance) { callback(error('REPO_MAINTENANCE')); return { abort: function () {} }; }
       // A readwrite transaction whose native outcome is still unknown fences all
       // further mutations. Reads continue; the native terminal event lifts it.
       if (uncertain && mode !== 'readonly') { callback(error('REPO_STORAGE_UNCERTAIN')); return { abort: function () {} }; }
@@ -171,9 +306,16 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
       try {
         if (!db) throw error('REPO_NOT_OPEN');
         tx = db.transaction(names, mode);
+        var releaseNative = trackNative();
         try { nativeStart = now(); } catch (ignore) { /* Timing is optional. */ }
-        tx.oncomplete = function () { observe('complete'); if (finished) settled('committed'); else finish(null); };
-        tx.onabort = function () { observe('abort', tx.error); if (finished) settled('aborted'); else finish(reason || safeError(tx.error, 'REPO_TRANSACTION_ABORTED')); };
+        tx.oncomplete = function () {
+          try { observe('complete'); if (finished) settled('committed'); else finish(null); }
+          finally { releaseNative(); }
+        };
+        tx.onabort = function () {
+          try { observe('abort', tx.error); if (finished) settled('aborted'); else finish(reason || safeError(tx.error, 'REPO_TRANSACTION_ABORTED')); }
+          finally { releaseNative(); }
+        };
         tx.onerror = function (event) {
           observe('error');
           if (reason) return;
@@ -229,8 +371,13 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
       } catch (e) { if (tx) abort(e); else finish(safeError(e)); }
       return { abort: function () { abort(error('REPO_CANCELLED')); } };
     }
-    return { open: open, run: run, uncertain: function () { return uncertain; },
-      outcomes: function () { return { uncertain: uncertain, lateCommits: late.committed, lateAborts: late.aborted }; }, close: function () { epoch += 1; fresh = false; if (cancelOpen) cancelOpen(); if (db) db.close(); db = null; }, name: NAME, version: VERSION };
+    return { open: open, run: run, quiesce: quiesce, uncertain: function () { return uncertain; },
+      outcomes: function () { return { uncertain: uncertain, lateCommits: late.committed, lateAborts: late.aborted }; },
+      close: function () {
+        epoch += 1; fresh = false; if (cancelOpen) cancelOpen();
+        if (maintenance) settleMaintenance();
+        else if (db) closeConnection(knownConnection(db));
+      }, name: NAME, version: VERSION };
   }
   return { create: create, error: error, safeError: safeError, NATIVE_NAMES: NATIVE_NAMES, NAME: NAME, VERSION: VERSION };
 }));

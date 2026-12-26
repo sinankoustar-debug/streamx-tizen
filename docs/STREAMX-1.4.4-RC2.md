@@ -21,7 +21,42 @@ unverändert.
 
 ## 26.12.2026: Playlist-Quellerhalt und Spiegel
 
+### In-App-Wartung: sichere Teilintegration, Löschung noch gesperrt
+
+Die aktuelle Owner-Direktive ersetzt weitere Diagnose-App- und TV-Arbeit.
+Die normale App prüft vor Repository-Erzeugung und IDB-Open die bekannten
+Diagnosemarker und den reservierten Wartungsmarker. Ein unbekannter,
+unlesbarer oder nicht abgeschlossener Zustand zeigt eine feste
+Support-Meldung und startet weder Repository noch Synchronisierung.
+Bestätigte `complete`-Marker der bisherigen Diagnose werden akzeptiert;
+der neue Wartungsmarker bleibt bis zur Definition eines überprüften
+Terminalprotokolls vollständig gesperrt.
+
+Der normale Build enthält einen separaten read-only Quellprüfer und der
+IDB-Treiber eine explizite, einseitige Quieszenz-Sperre. Der Quellprüfer
+prüft committed Paar und Indexzähler bzw. einen leeren Katalog mit gültigem
+`resetSource`, nicht jeden Datensatz. Die Sperre verhindert neue lokale
+Treiberarbeit und wartet auf native Terminalereignisse; sie kontrolliert
+keine anderen Instanzen oder nach Neustart unbekannte Requests. Beide
+Bausteine sind **noch nicht zu einer vollständigen Wartungsaktion
+verbunden**. Es existiert keine zusätzliche Reset-Schaltfläche und kein
+produktives `deleteDatabase`.
+
+Vor der destruktiven Verdrahtung müssen insbesondere App-weite Arbeit
+(einschließlich Audit, Playback und eigener Vorprüfungsverbindung) sicher
+beendet, eine explizite Fernbedienungsbestätigung, Markerschreiben und
+Rohspiegel-Prüfung mit der nativen Löschung verbunden und der
+Terminal-/Restart-Ablauf einschließlich wiederholter legitimer Wartung
+end-to-end geprüft werden. Der bestehende logische Katalogreset bleibt
+unverändert. Der reservierte Marker hat derzeit keinen produktiven Writer;
+ein gesperrter Zustand darf nicht durch automatisches Löschen des Markers
+umgangen werden. Local-Storage-Marker und Readback sind nur best effort,
+keine nachgewiesene Crash-Dauerhaftigkeit. Keine TV-Aktion oder Release.
+
 ### Getrennter Rohspiegel-Diagnosebuild (experimentell)
+
+Historische Diagnose; nach aktueller Owner-Direktive nicht weiterentwickeln
+oder für einen neuen TV-Versuch bauen oder installieren.
 
 Der neue opt-in Einstieg `tests/tizen4-source-diagnostic/` ersetzt weder die
 Produktions-App noch den alten Leer-Katalog-Diagnosebuild. Er prüft in einer

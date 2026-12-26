@@ -20,6 +20,43 @@ function pair(h){const s=h.db.inspect(NAME,'appState').find(v=>v.key==='active')
 function videoSnapshot(h){const v=h.el('video');return {src:v.src,time:v.currentTime,pauses:v.pauseCalls,plays:v.playCalls,loads:v.loadCalls,writes:v.srcWrites};}
 function decorateProgress(h,hook){const original=h.repo.sync;h.repo.sync=(input,cb)=>original({...input,onProgress(p){input.onProgress(p);hook(p);}},cb);}
 
+test('startup maintenance gate blocks unsafe markers and all interactive routes before repository creation',async t=>{
+ const keys=['streamx_delete_diagnostic_v1','streamx_source_diagnostic_v1','streamx_maintenance_v1'];
+ const cases=[];
+ for(const key of keys)for(const value of ['pending','unknown','blocked','timeout','interrupted','failed','', '{}'])cases.push({key,value});
+ for(const value of ['clearing-source','deleted','probing'])cases.push({key:keys[0],value});
+ cases.push({key:keys[2],value:'complete'});
+ for(const key of keys)cases.push({readFailure:key});
+ cases.push({storageFailure:true});
+ for(const item of cases){
+  let opens=0,creates=0;
+  const store=new Map(item.key?[[item.key,item.value]]:[]);
+  const h=harness({store,beforeStart(c){
+   const open=c.indexedDB.open;c.indexedDB.open=function(...args){opens++;return open.apply(this,args);};
+   const create=c.StreamXRepository.create;c.StreamXRepository.create=function(...args){creates++;return create.apply(this,args);};
+   if(item.readFailure){const get=c.localStorage.getItem;c.localStorage.getItem=function(key){if(key===item.readFailure)throw Error('private-error');return get.call(this,key);};}
+   if(item.storageFailure)Object.defineProperty(c,'localStorage',{get(){throw Error('private-error');}});
+  }});
+  t.after(()=>h.close());
+  assert.equal(creates,0,JSON.stringify(item));assert.equal(opens,0,JSON.stringify(item));
+  assert(h.el('app').classList.contains('hidden'));assert(!h.el('startup-blocked').classList.contains('hidden'));
+  for(const id of ['settings-btn','load-playlist','storage-info','catalog-reset'])h.el(id).click();
+  await tick();assert.equal(opens,0);assert.equal(h.requests.length,0);assert.deepEqual(h.writes,[]);
+  assert.deepEqual([...store],item.key?[[item.key,item.value]]:[]);
+  h.close();
+ }
+});
+test('completed diagnostics permit ordinary offline startup',async t=>{
+ const data=await seed(4,small());data.store.set('streamx_delete_diagnostic_v1','complete');data.store.set('streamx_source_diagnostic_v1','complete');
+ const h=await app(t,data);assert.equal(h.calls.methods.init,1);assert.equal(h.state.catalog.count,4);
+ assert.equal(h.requests.length,0);assert(h.el('startup-blocked').classList.contains('hidden'));
+});
+test('completed source diagnostic permits explicit sync after a fresh empty database restart',async t=>{
+ const store=new Map([['streamx_source_diagnostic_v1','complete'],['streamx_playlist_url',url('seed')]]);
+ const h=await app(t,{store});assert.equal(h.requests.length,0);assert.equal(h.state.catalog,null);
+ h.start(url('seed'));await h.settle();assert.equal(h.requests.length,1);assert.equal(h.state.catalog.count,10);
+});
+
 test('existing empty DB is not a bootstrap, even with a legacy seed and missing attempt',async t=>{
  const db=model(),r=Repository.create({indexedDB:db,keyRange:db.keyRange});await call(r,'init');r.close();
  const h=await app(t,{db,saved:url('seed')});assert.equal(h.requests.length,0);assert.equal(h.state.catalog,null);assert(!h.el('settings').classList.contains('hidden'));
