@@ -21,6 +21,47 @@ unverändert.
 
 ## 26.12.2026: Playlist-Quellerhalt und Spiegel
 
+### Neubewertung unter Owner-Annahme einer einzelnen App-Instanz
+
+Unabhängige parallele App-Schreiber liegen außerhalb des unterstützten
+Betriebs. Damit ist kein verteiltes Mehrschreiberprotokoll allein wegen
+solcher Instanzen Voraussetzung. Die Annahme beweist jedoch nicht, dass
+ausstehende native Requests beim Prozessende beendet werden, oder dass
+`localStorage`-Schreibvorgänge nach einem Crash dauerhaft sind.
+
+Eine direkte Integration des Prototyps in den vorhandenen Spiegel ist noch
+nicht sicher: `getConfiguration` behandelt dessen nichtleeren Inhalt als
+rohe Legacy-Adresse; ein JSON-Record würde dort als Adresse angezeigt und
+von älteren Versionen nicht verstanden. Der neue Host-Test zeigt beide
+Richtungen: rohe Legacy-Adresse ist für den Prototyp ungültig, sein JSON
+wird vom bestehenden Leser als Legacy-Adresse interpretiert. Ein weiterer
+Storage-Key würde eine zusätzliche Credential-Kopie schaffen. Die bestehende
+IDB-Paartransaktion bleibt die Autorität; nach bestätigtem Store-Clear
+bewahrt `resetSource` die Quelle, und der Spiegel bleibt best effort.
+
+Ein kleiner Integrationsschritt benötigt daher zuerst einen kompatiblen,
+versionserkannten Lese-/Migrationspfad am bestehenden Key mit festgelegtem
+Downgrade-Verhalten, ohne zweite Klartextkopie. Writes nur nach bestätigtem
+Commit; verspätete Konfigurations-/Reconciliation-Callbacks innerhalb der
+Instanz müssen über eine lokale Generation gesperrt und bei unklarem
+IDB-Resultat aus der autoritativen DB neu abgeglichen werden. Eine
+Storage-Ausnahme darf nicht als garantiert unveränderter Spiegel gelten.
+Für die Unterscheidung „bewusst entfernt“ von fehlendem Marker nach Crash
+fehlt weiterhin eine dauerhaft belastbare Autorität; keine automatische
+Übernahme eines unklaren alten Werts. Diese Bedingungen sind hier nicht als
+erfüllt behauptet; bestehende Produktionslogik bleibt unverändert.
+
+Für Reset bleibt der kleinste verfügbare **bestätigte Store-Clear** mit
+manuellem Reimport und `resetSource`; er ist keine vollständige DB-Löschung
+und kann bei Quota versagen. Ein späterer expliziter Wartungsstart müsste
+vor jedem normalen DB-Open beginnen, lokale Arbeit inklusive nativer
+Terminalereignisse beenden und bei `blocked`, Timeout oder unbekanntem
+Delete-Ergebnis auch nach Neustart gesperrt bleiben. Es fehlt ein
+nachweislich über Restart erhaltenes, vor Open geprüftes Sperrsignal samt
+verlässlicher Klärung eines möglicherweise noch ausstehenden Delete-Requests;
+ein einzelner App-Prozess liefert diese Plattformgarantie nicht.
+Keine automatische Recovery, kein produktives `deleteDatabase`.
+
 Der isolierte Host-Prototyp `tests/helpers/playlist-settings-prototype.js`
 hat keinen Produktions-Key und ist nicht in die App oder das Release
 eingebunden. Ein injizierter Adapter liefert `null` für **absent** oder

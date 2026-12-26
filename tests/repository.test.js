@@ -75,6 +75,16 @@ test('legacy URL overrides injected seed, but neither becomes active before comm
  assert.equal(config.source,'legacy');assert.equal(config.seedUrl,url('legacy'));assert.equal(config.activeUrl,null);assert.equal(h.writes.length,0);
  await h.sync(10,url('new'));const active=await call(h.repo,'getConfiguration',{seedUrl:url('other')});assert.equal(active.source,'catalog');assert.equal(active.activeUrl,url('new'));
 });
+test('versioned prototype is not backward compatible with the legacy source mirror',async()=>{
+ const h=harness(),settings=require('./helpers/playlist-settings-prototype').create({
+  read:()=>h.mirror.getItem('streamx_playlist_url'),write:value=>h.mirror.setItem('streamx_playlist_url',value)
+ });
+ h.values.set('streamx_playlist_url',url('legacy'));assert.deepEqual(settings.read(),{error:'INVALID_RECORD'});
+ assert.deepEqual(settings.committed(url('new')),{ok:true});
+ const config=await call(h.repo,'getConfiguration',{});
+ assert.equal(config.source,'legacy');assert.equal(config.seedUrl,h.values.get('streamx_playlist_url'));
+ assert.notEqual(config.seedUrl,url('new'));assert.equal(config.activeUrl,null);
+});
 test('complete staged data and URL publish together, mirror runs only after commit',async()=>{
  const h=harness();let nativeCommit=false;
  h.db.afterCommit=tx=>{if(published(tx))nativeCommit=true;};
