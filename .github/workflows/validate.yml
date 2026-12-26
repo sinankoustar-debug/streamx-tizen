@@ -133,6 +133,8 @@ jobs:
         run: node --test --test-name-pattern='Phase 5[BC] remote|P2B remote' tests/phase2-b.test.js
       - name: Regress Phase 5D search row navigation
         run: node --test --test-name-pattern='Phase 5D' tests/phase4a-navigation-search.test.js
+      - name: Regress Phase 7.1 search pagination boundaries
+        run: node --test --test-name-pattern='7\.1 search pagination' tests/phase4a-navigation-search.test.js
       - name: Regress search-origin canonical restore
         run: node --test --test-name-pattern='F19 ' tests/phase4a-navigation-search.test.js
       - name: Regress Phase 5F loading, counts and status ownership

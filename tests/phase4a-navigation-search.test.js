@@ -322,6 +322,37 @@ test('Phase 5D results page in both directions without autoplay',async t=>{
  assert.equal(h.native.calls.filter(c=>c==='open').length,0);
 });
 
+for(const n of [0,1,49,50,51,99,100,101])test('7.1 search pagination: '+n+' matching records across Live, Movies and Series',async t=>{
+ const seriesCount=n||1;
+ const seriesText=Array.from({length:seriesCount},(_,i)=>'#EXTINF:-1 tvg-id="phase7-series-'+i+'" group-title="Synthetic Series '+(i%51)+'",Fictional Series '+i+'\nhttps://streamx-test.invalid/series/'+i+'.ts').join('\n');
+ const fixture=n?synthetic(n,'live',51)+'\n'+synthetic(n,'movies',51)+'\n'+seriesText:synthetic(1,'live',51)+'\n'+synthetic(1,'movies',51)+'\n'+seriesText;
+ const h=await app(t,fixture);
+ for(const scope of ['live','movies','series']){
+  h.el('search-scope-'+scope).click();
+  const term=n?'Fictional '+(scope==='live'?'Live':scope==='movies'?'Movie':'Series'):'No matching 7.1 record';
+  h.search(term);await h.settle();
+  if(!n){
+   assert.equal(h.items().length,0);assert.match(h.el('search-status').textContent,/Keine Treffer/);continue;
+  }
+  assert.equal(api(h).view().rows.length,Math.min(50,n));assert(api(h).view().rows.every(row=>row.type===scope));
+  assert(h.groups().length>0);
+  assert.equal(h.el('page-next').disabled,n<=50);
+  var sequences={},pages=1;
+  api(h).view().rows.forEach(function(row){if(!sequences[row.sequence])sequences[row.sequence]=true;});
+  while(!h.el('page-next').disabled&&pages<4){
+   h.el('page-next').click();await h.settle();
+   pages++;
+   assert(api(h).view().rows.every(row=>row.type===scope),scope+' page '+pages+' type');
+   api(h).view().rows.forEach(function(row){assert(!sequences[row.sequence],scope+' duplicate sequence '+row.sequence);sequences[row.sequence]=true;});
+  }
+  assert.equal(Object.keys(sequences).length,n,scope+' full match count');
+  assert(h.el('page-next').disabled,scope+' terminal page');
+  while(pages>1){h.el('page-prev').click();await h.settle();pages--;}
+  assert.equal(api(h).view().rows.length,Math.min(50,n),scope+' returned to first page');
+ }
+ assert.equal(h.native.calls.filter(c=>c==='open').length,0);
+});
+
 test('Phase 5D remote can explicitly retry a failed search result page',async t=>{
  const h=await app(t,synthetic(110));h.search('Fictional');await h.settle();
  const query=h.repo.query;let fail=true;
