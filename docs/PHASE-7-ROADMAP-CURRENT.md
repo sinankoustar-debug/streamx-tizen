@@ -36,9 +36,8 @@ Bestands- und gezielter Regressionsabgleich für Navigation/Suche auf dem aktuel
 
 ### 7.1 geprüfter Stand
 
-- Basis des Prüfstands: `498f05fc2f798318b03790750a61def9e56fc9f5`;
-  Prüf-Head dieses begrenzten Abgleichs wird nach der unabhängigen Prüfung
-  gemeinsam mit dem PR-SHA dokumentiert.
+- Basis des Prüfstands: `498f05fc2f798318b03790750a61def9e56fc9f5`.
+- Prüf-Head des lokalen 7.1-Abgleichs: `597412507c22`.
 - Hostabnahme auf dem Main-Baum: bestehende Navigation-/Suche-Regressionssuiten
   `73/73` bestanden, einschließlich gezielter 49/50/51- und
   99/100/101-Gruppen-/Senderpfade, 3101er-Suchtreffer, gehaltene Pfeile,
