@@ -34,3 +34,38 @@ Stand: 26.12.2026. Dieser Plan aktualisiert die historische [Phase-7-Planung](PH
 
 Bestands- und gezielter Regressionsabgleich für Navigation/Suche auf dem aktuellen Main-Stand. F20-Fix beibehalten, die oben genannten Szenarien mit vorhandenen Host-/Browser-Tests überprüfen und konkrete fehlende Fälle ergänzen. Nur bei reproduziertem Defekt minimalen Produktfix implementieren. Kein weiterer Funktionsbereich im selben Auftrag, kein TV-Test, kein Release. Bericht mit exaktem SHA, geänderten Dateien, Testzahlen, CI, bekannten Grenzen und Rückweg. Danach 7.2.
 
+### 7.1 geprüfter Stand
+
+- Basis des Prüfstands: `498f05fc2f798318b03790750a61def9e56fc9f5`;
+  Prüf-Head dieses begrenzten Abgleichs wird nach der unabhängigen Prüfung
+  gemeinsam mit dem PR-SHA dokumentiert.
+- Hostabnahme auf dem Main-Baum: bestehende Navigation-/Suche-Regressionssuiten
+  `73/73` bestanden, einschließlich gezielter 49/50/51- und
+  99/100/101-Gruppen-/Senderpfade, 3101er-Suchtreffer, gehaltene Pfeile,
+  Stale-Callbacks, Suchersatz, Rückweg und Fokus.
+- Ergänzt wurde ein synthetischer Direktvergleich für
+  `0/1/49/50/51/99/100/101` Treffer je Live, Movies und Series über 51
+  Gruppen. Der Test läuft alle Suchseiten bis zur letzten Seite und prüft
+  Seitenarten, Terminalseite, doppelte Sequenzen und Rücknavigation zur ersten
+  Seite. Ergebnis: `8/8` neue Grenzfälle bestanden; die erste Suche liefert
+  damit keinen leeren Zwischenzustand und erreicht 101 über drei Seiten
+  (`50/50/1`) vollständig.
+- Vollsuite auf dem Kandidaten: `706/706` Hosttests bestanden. Separat
+  bestanden: ES5-Prüfung für 23 Produktions-/Inline-Markierungen,
+  Projekt-/Tizen-4.0-Strukturvalidierung, Offline-/Privacy-Check,
+  Release-Allowlist und der native Chromium-Sparse-Search-Smoke.
+- Secret-Scan der drei geänderten Dateien: keine Secrets gefunden.
+- Frühere 3101er- und Sparse-Suchtests wurden auf dem unveränderten Produktbaum
+  ebenfalls wiederholt und bestanden. Späte Treffer, schnelle Suchersatzwege,
+  Held-Keys und Stale-Replies waren bereits durch bestehende Regressionsfälle
+  abgedeckt.
+- Kein reproduzierbarer Navigations-/Suchdefekt gefunden. Daher kein
+  Produktionscode geändert. Die Änderungen beschränken sich auf die neue
+  Hostregression und einen CI-namentlichen Abnahmeschritt.
+- Offene Geräteprüfung: kein Tizen-/Samsung-TV-Lauf, keine reale Wiedergabe,
+  kein echtes AVPlay, keine reale Quota-/Crash-Abnahme und kein Signatur-/Release-Vorgang.
+- Rückweg: der Prüf-Head ist der unveränderte Roadmap-/Test-Candidate; ein
+  Produktionsfix ist nicht enthalten. Bei Ablehnung der zusätzlichen Regression
+  genügt das Zurücknehmen des Test-/Workflow-Commits; keine Katalog-, Schema-
+  oder Einstellungsdaten werden verändert.
+
