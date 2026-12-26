@@ -1,3 +1,4 @@
+try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoot.enter("maintenance-source"); } catch (streamxTraceIgnored) {}
 /* Read-only committed-source preflight, not a full catalog integrity audit. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -158,3 +159,5 @@
   }
   return { create: create };
 }));
+
+try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoot.leave("maintenance-source"); } catch (streamxTraceIgnored) {}
