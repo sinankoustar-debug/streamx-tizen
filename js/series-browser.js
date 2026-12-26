@@ -86,8 +86,8 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
   }
   function query(request,cb){var serial=++requestSerial,search=(request.search||'').trim().toLowerCase();if(lastSearch!==search){path=null;lastSearch=search;}flush();
    var groupKey=search?'':request.groupId||'',back=request.direction==='prev',pageSize=search?50:100;
-   // Season/episode views and restore still require the completed index.
-   var ready=path?null:function(own,waits){var rows=filtered(own,search,groupKey),anchor=back?request.anchorSequence:request.afterSequence;
+   // Search, season/episode views and restore require the completed index.
+   var ready=path||search?null:function(own,waits){var rows=filtered(own,search,groupKey),anchor=back?request.anchorSequence:request.afterSequence;
     if(back)return typeof anchor==='number'&&anchor<=rows.length;
     if(typeof anchor!=='number')anchor=-1;var available=rows.length-anchor-1;
     return available>=pageRowsMax||available>=firstRows||available>0&&waits>=patience;};

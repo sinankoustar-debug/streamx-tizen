@@ -10,7 +10,7 @@ function synthetic(n,groups=1,type='live',prefix='Fictional'){
 // The browser measures #row-metric from CSS; the fake DOM has no layout, so model the 1080p rule.
 function liveMetric(context){context.getComputedStyle=el=>el.id==='poster-metric'?{height:'440px',width:'220px',marginRight:'16px'}:{height:el.id==='row-metric'&&context.document.getElementById('app').classList.contains('area-live')?'64px':'52px'};}
 async function app(t,text,options={}){
- const db=model(),r=R.create({indexedDB:db,keyRange:db.keyRange});
+ const db=model(options.dbOptions),r=R.create({indexedDB:db,keyRange:db.keyRange});
  await call(r,'sync',{sourceUrl:'https://streamx-test.invalid/source',text});r.close();
  const h=harness({db,waitMs:90000,beforeStart:liveMetric,...options});t.after(()=>h.close());await h.settle();return h;
 }
@@ -39,6 +39,51 @@ for(const type of ['live','movies','series'])test('F18 flat '+type+' search page
   if(count>50){h.el('page-prev').click();await h.settle();assert(nav(h).view().rows.length<=50);}
  }
  assert.equal(opens(h),0);
+});
+for(const [type,bulk] of [['live',false],['live',true],['movies',true],['series',true]])test('F20 sparse '+type+' search has complete pages ('+(bulk?'getAll':'cursor')+')',async t=>{
+ const group=type==='live'?'Synthetic':type==='movies'?'Synthetic Movies':'Synthetic Series',entries=[];
+ function add(name,i){entries.push('#EXTINF:-1 group-title="'+group+' '+(i%3)+'",'+name+(type==='series'?' S01E01':'')+'\nhttps://streamx-test.invalid/'+type+'/'+i+'.ts');}
+ let i=0;
+ function match(n){const markers=[49,50,51,100,101,123].filter(count=>n<count).map(count=>' marker'+count).join('');add('Match '+n+markers,i++);}
+ for(let n=0;n<45;n++)match(n);
+ for(let n=0;n<2100;n++)add('Filler '+n,i++);
+ for(let n=45;n<123;n++)match(n);
+ for(let n=0;n<1100;n++)add('Tail '+n,i++);
+ const h=await app(t,entries.join('\n'),{dbOptions:{bulk}});nav(h).setView(type);await h.settle();
+ for(const count of [0,49,50,51,100,101,123]){
+  h.search('marker'+count);await h.settle();const pages=[];
+  do{const snapshot=nav(h).view(),names=Array.from(snapshot.rows,row=>row.name.match(/^Match \d+/)[0]);
+   pages.push(names);assert(snapshot.done||names.length===50,'nonfinal page must be full');
+   if(h.el('page-next').disabled)break;
+   h.el('page-next').click();await h.settle();
+  }while(pages.length<5);
+  assert.deepEqual(pages.flat(),Array.from({length:count},(_,n)=>'Match '+n));
+  assert.equal(pages.length,Math.max(1,Math.ceil(count/50)));
+  for(let page=pages.length-2;page>=0;page--){h.el('page-prev').click();await h.settle();
+   assert.deepEqual(Array.from(nav(h).view().rows,row=>row.name.match(/^Match \d+/)[0]),pages[page]);}
+  assert(h.el('page-prev').disabled);
+ }
+ assert.equal(opens(h),0);
+});
+test('F20 accumulation discards stale queries and allows retry after an intermediate read error',async t=>{
+ const h=await app(t,synthetic(2501,3));const original=h.repo.query;let held=null,failed=false;
+ h.repo.query=(o,cb)=>{
+  if(o.search==='Fictional 0'&&o.afterSequence>=999&&!held){held=()=>original(o,cb);return;}
+  if(o.search==='Fictional 999'&&o.afterSequence>=999&&!failed){failed=true;cb({code:'REPO_READ_FAILED'});return;}
+  original(o,cb);
+ };
+ h.search('Fictional 0');await until(()=>held,20000);
+ h.search('Fictional 2500');held();await h.settle();
+ assert.deepEqual(Array.from(nav(h).view().rows,row=>row.name),['Fictional 2500']);
+ h.search('Fictional 999');await h.settle();assert(failed);assert(h.el('search-status').textContent.includes('fehlgeschlagen'));
+ h.search('Fictional 999');await h.settle();assert.equal(nav(h).view().rows.length,1);assert(h.el('page-next').disabled);
+ assert.equal(opens(h),0);
+});
+test('F20 changing search category during accumulation cannot publish the old area',async t=>{
+ const h=await app(t,synthetic(2501,3)+'\n'+synthetic(1,1,'movies'));const original=h.repo.query;let held=null;
+ h.repo.query=(o,cb)=>{if(o.type==='live'&&o.search==='Fictional 0'&&o.afterSequence>=999&&!held){held=()=>original(o,cb);return;}original(o,cb);};
+ h.search('Fictional 0');await until(()=>held,20000);nav(h).setView('movies');held();await h.settle();
+ assert.equal(h.state.view,'movies');assert.equal(nav(h).view().rows.length,0);assert(nav(h).view().done);assert.equal(opens(h),0);
 });
 function holdQueries(h,match){
  const query=h.repo.query,held=[];

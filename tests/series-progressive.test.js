@@ -44,6 +44,19 @@ test('guarded identity lookups do not count as group queries',()=>{
  assert.deepEqual(labels,['groups.query','groups.query','senders.query']);
 });
 
+test('search reconciliation and an empty reverse boundary retain the first matching page',async()=>{
+ const group={id:'g',name:'Group',firstSequence:0},row={sequence:10,name:'Needle',groupId:'g',type:'live'};
+ const source={getGroup(o,cb){cb(null,group);},getGroups(o,cb){cb(null,{items:[group],done:true});},
+  getById(o,cb){cb(null,{sequence:900,groupId:'g',type:'live'});},
+  query(o,cb){const items=o.afterSequence<row.sequence?[row]:[];cb(null,{catalogId:ID,items,scanned:items.length,afterSequence:items.length?row.sequence:o.afterSequence,done:true});},
+  readWindow(o,cb){cb(null,{catalogId:ID,items:[],scanned:0,nextAnchor:o.anchorSequence,done:true});}};
+ const base={type:'live',catalogId:ID,groupId:'g',search:'needle',searchAll:true};
+ const reconciled=await call(Browser,'load',source,{...base,reconcile:true,focusId:'missing'});
+ assert.deepEqual(reconciled.rows,[row]);assert.equal(reconciled.after,-1);
+ const back=await call(Browser,'load',source,{...base,backward:true,before:10});
+ assert.deepEqual(back.rows,[row]);assert(back.previousDone&&back.done);
+});
+
 test('superseding an asynchronously sorted episode page settles the old request once',async t=>{
  const records=Array.from({length:3000},(_,i)=>rec('Fiction S01E'+String(3000-i).padStart(4,'0'),i));
  const a=auto(records),timers=[],view=Series.create({source:a.source,setTimeout:fn=>{timers.push(fn);return timers.length;},clearTimeout:()=>{}});
@@ -98,12 +111,11 @@ test('sparse search never reports empty or end before the scan completes; late s
  const miss=await call(view,'query',request({groupId:null,search:'absent'}));assert.equal(miss.items.length,0);assert(miss.done);assert.equal(view.stats().building,false);
 });
 
-test('an early sparse match is published after bounded patience; the continuation waits for completion before ending',async t=>{
+test('an early sparse search match waits for the complete title index',async t=>{
  const records=[rec('Needle S01E01',0),...interleaved(30,60)].map((e,i)=>({...e,sequence:i,stableId:'synthetic-'+i})),m=manual(records),view=Series.create({source:m.source});t.after(()=>view.reset());
- const first=settleState(call(view,'query',request({search:'needle'})));await m.step(3);assert.equal(first().done,false);await m.step(1);await until(()=>first().done,5000);
- const p=first().value;assert.deepEqual(p.items.map(e=>e.name),['Needle']);assert(p.provisional&&!p.done);
- const next=settleState(call(view,'query',request({search:'needle',afterSequence:p.afterSequence})));await m.step(1);assert.equal(next().done,false,'no false end');
- await m.drain(view);await until(()=>next().done,5000);assert.equal(next().value.items.length,0);assert(next().value.done);
+ const first=settleState(call(view,'query',request({search:'needle'})));await m.step(4);assert.equal(first().done,false);
+ await m.drain(view);await until(()=>first().done,5000);
+ const p=first().value;assert.deepEqual(p.items.map(e=>e.name),['Needle']);assert(!p.provisional&&p.done);
 });
 
 test('opening a provisional title waits for the full hierarchy, including late interleaved seasons and episodes',async t=>{
@@ -385,23 +397,21 @@ test('DOM: idle completion at the exact published boundary settles done/pager/la
  h.el('close-settings').click();await h.settle();assert.equal(rows(h).length,100);
 });
 
-test('DOM: search during the build at the exact boundary settles search status and moves focus off a disabled Weiter',async t=>{
+test('DOM: search during the build waits for the complete index at the exact boundary',async t=>{
  const h=await seedApp(t,names(50,30)),g=gateIndex(h,1);t.after(()=>g.restore());
- h.search('Fiction',false);h.el('search').streamxFinish(true);await until(()=>g.held.length===1,20000);await h.settle();
- api(h).setView('series');await h.settle();assert(h.el('item-count').textContent.includes('vorläufig'));assert.equal(rows(h).length,50);
- assert(h.el('search-status').textContent.startsWith('Erste Treffer verfügbar'));
- h.el('page-next').focus();g.resume();await until(()=>!building(h),20000);await h.settle();
+ h.search('Fiction',false);h.el('search').streamxFinish(true);await until(()=>g.held.length===1,20000);
+ api(h).setView('series');await new Promise(r=>setTimeout(r,20));assert(building(h));assert.equal(api(h).view(),null);
+ g.resume();await until(()=>!building(h),20000);await h.settle();assert.equal(rows(h).length,50);
  assert.equal(h.el('page-next').disabled,true);assert(h.el('search-status').textContent.startsWith('Suchbereich abgeschlossen.'));
- assert.equal(h.document.activeElement.parentNode,h.el('items'),'focus falls back to the list, not the document body');
  assert(api(h).searchCache().views.series.pages[0].snapshot.done,'cached search page is the settled snapshot');
 });
 
-test('DOM: failure during an area switch invalidates the provisional search cache, leaves Live TV untouched, and returning retries the scan',async t=>{
+test('DOM: failure during an area switch never caches an incomplete series search and returning retries',async t=>{
  const h=await seedApp(t,names(150,40)),g=gateIndex(h,1);t.after(()=>g.restore());
- h.search('Fiction',false);h.el('search').streamxFinish(true);await until(()=>g.held.length===1,20000);await h.settle();
- assert(api(h).searchCache().views.series);api(h).setView('live');await h.settle();const liveCount=h.el('item-count').textContent;
+ h.search('Fiction',false);h.el('search').streamxFinish(true);await until(()=>g.held.length===1,20000);
+ assert(!api(h).searchCache().views.series);api(h).setView('live');const liveCount=h.el('item-count').textContent;
  g.fail('REPO_READ_FAILED');await h.settle();
- assert(!api(h).searchCache().views.series,'provisional series search pages are dropped');assert.equal(h.state.view,'live');assert.equal(h.el('item-count').textContent,liveCount);
+ assert(!api(h).searchCache().views.series,'incomplete series search pages are not cached');assert.equal(h.state.view,'live');assert.equal(h.el('item-count').textContent,liveCount);
  api(h).setView('series');await h.settle();await until(()=>!building(h),20000);await h.settle();
  assert.equal(rows(h).length,50);assert.equal(rows(h)[0].name,'Fiction 0');assert(!/vorläufig|unvollständig/.test(h.el('item-count').textContent));assert.equal(h.el('page-next').disabled,false);
 });

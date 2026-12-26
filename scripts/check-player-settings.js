@@ -6,7 +6,7 @@
 // Host Chrome evidence only; not Tizen/TV/AVPlay evidence. Optional argv[3]: screenshot directory.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),cp=require('node:child_process'),assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
-const browser=process.argv[2],smoke=process.argv[3]==='--smoke-2k',shots=smoke?null:process.argv[3];if(!browser||!path.isAbsolute(browser)||!fs.existsSync(browser))throw Error('EXPLICIT_INSTALLED_BROWSER_REQUIRED');
+const browser=process.argv[2],smoke=process.argv[3]==='--smoke-2k',sparse=process.argv[3]==='--sparse-search',shots=smoke||sparse?null:process.argv[3];if(!browser||!path.isAbsolute(browser)||!fs.existsSync(browser))throw Error('EXPLICIT_INSTALLED_BROWSER_REQUIRED');
 if(shots)fs.mkdirSync(shots,{recursive:true});
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),'streamx-player-'));
 const SEED='https://streamx-test.invalid/phase3d-seed.m3u';
@@ -14,7 +14,8 @@ const SEED='https://streamx-test.invalid/phase3d-seed.m3u';
 const SENTINEL={host:'http://sentinel-host-3d.invalid:8080',user:'sentinel_user_3d',pass:'sentinel_pass_3d',url:'https://sentinel-url-3d.invalid/get.php?username=sentinel_u&password=sentinel_p'};
 const live=Array.from({length:30},(_,i)=>'#EXTINF:-1 group-title="Synthetic Live '+(i%2)+'",Fictional Channel '+i+(i===2?' with a deliberately long synthetic name for ellipsis checks':'')+'\nhttps://streamx-test.invalid/live/'+i+'.ts');
 const movies=Array.from({length:6},(_,i)=>'#EXTINF:-1 group-title="Synthetic Movies",Fictional Movie '+i+(i===0?' with a deliberately long synthetic title that must ellipsize in the transport panel':'')+'.mp4\nhttps://streamx-test.invalid/movie/'+i+'.mp4');
-const playlist=smoke?require('./synthetic-playlist-fixture').makePlaylist(2000).replace(/ tvg-logo="[^"]*"/g,''):'#EXTM3U\n'+live.concat(movies).join('\n');
+const sparseRows=Array.from({length:3423},(_,i)=>'#EXTINF:-1 group-title="Synthetic Live '+(i%3)+'",'+(i<45?'Needle '+i:i>=2145&&i<2223?'Needle '+(i-2100):'Filler '+i)+'\nhttps://streamx-test.invalid/live/'+i+'.ts');
+const playlist=smoke?require('./synthetic-playlist-fixture').makePlaylist(2000).replace(/ tvg-logo="[^"]*"/g,''):sparse?'#EXTM3U\n'+sparseRows.join('\n'):'#EXTM3U\n'+live.concat(movies).join('\n');
 // Minimal synchronous-state AVPlay recorder. Duration/position/tracks are scenario-controlled.
 const avplay=`window.__av={calls:[],duration:0,position:0,state:'NONE',listener:{}};window.webapis={avplay:{
  getState:function(){return __av.state;},open:function(u){__av.calls.push('open');__av.state='IDLE';},close:function(){__av.calls.push('close');__av.state='NONE';},
@@ -50,7 +51,7 @@ async function run(w,h){
  const url=stage();
  const child=cp.spawn(browser,['--headless=new','--disable-gpu','--no-first-run','--disable-background-networking','--disable-extensions','--no-default-browser-check','--force-device-scale-factor=1',
   '--window-size='+w+','+h,'--user-data-dir='+path.join(temp,'profile-'+w),'--remote-debugging-pipe','about:blank'],{stdio:['ignore','ignore','pipe','pipe','pipe']});
- const watchdog=smoke?setTimeout(()=>{console.error('TIMEOUT 2k app UI smoke');child.kill();process.exit(1);},120000):null;
+ const watchdog=smoke||sparse?setTimeout(()=>{console.error('TIMEOUT app UI smoke');child.kill();process.exit(1);},120000):null;
  let stderr='';child.stderr.on('data',d=>{stderr+=d;});
  const send=cdp(child),evidence={viewport:w+'x'+h};
  try{
@@ -78,6 +79,27 @@ async function run(w,h){
   await evaluate(function(){document.getElementById('close-settings').focus();});await key(13,'Enter');
   await until(function(){return document.getElementById('settings').classList.contains('hidden')&&window.__p3d.view().rows.length>0;},'live rows');
   await frame();
+
+  if(sparse){
+   await evaluate(function(){document.getElementById('search-btn').focus();});await key(13,'Enter');
+   await evaluate(function(){document.getElementById('search-focus').focus();});await key(13,'Enter');
+   await evaluate(function(){var input=document.getElementById('search');input.value='Needle';input.dispatchEvent(new Event('input',{bubbles:true}));});await key(13,'Enter');
+   async function page(expected,done){
+    await evaluate(function(first,count){window.__sparseExpected=first;window.__sparseCount=count;},'Needle '+expected[0],expected.length);
+    await until(function(){var p=window.__p3d,v=p.view();return !p.busy()&&v&&v.rows.length===window.__sparseCount&&v.rows[0].name===window.__sparseExpected;},'sparse search page',30000);
+    const result=await evaluate(function(){var v=window.__p3d.view();return {names:v.rows.map(function(r){return r.name;}),done:v.done,prev:document.getElementById('page-prev').disabled,next:document.getElementById('page-next').disabled};});
+    assert.deepEqual(result.names,expected.map(n=>'Needle '+n));assert.equal(result.done,done);assert.equal(result.next,done);
+   }
+   const range=(start,end)=>Array.from({length:end-start},(_,i)=>start+i);
+   await page(range(0,50),false);
+   await evaluate(function(){document.getElementById('page-next').focus();});await key(13,'Enter');await page(range(50,100),false);
+   await evaluate(function(){document.getElementById('page-next').focus();});await key(13,'Enter');await page(range(100,123),true);
+   await evaluate(function(){document.getElementById('page-prev').focus();});await key(13,'Enter');await page(range(50,100),false);
+   await evaluate(function(){document.getElementById('page-prev').focus();});await key(13,'Enter');await page(range(0,50),false);
+   assert(await evaluate(function(){return document.getElementById('page-prev').disabled&&window.__av.calls.indexOf('open')<0;}),'SPARSE_FIRST_PAGE_NO_PLAYBACK');
+   console.log('PASS sparse global search pages: native IndexedDB and production UI (host Chromium only)');
+   return;
+  }
 
   if(smoke){
    assert(await evaluate(function(){return window.__nativeIdbOpens>0&&window.__p3d.state.catalog&&window.__p3d.state.catalog.count===2000;}),'NATIVE_IDB_2000_CATALOG');
@@ -361,7 +383,7 @@ async function run(w,h){
   console.log('PASS installed browser Phase 3D player/settings (host Chrome, production app, fictional data, stubbed AVPlay) '+JSON.stringify(evidence));
  }finally{if(watchdog)clearTimeout(watchdog);child.kill();await wait(200);}
 }
-(async()=>{for(const [w,h] of (smoke?[[1920,1080]]:[[1920,1080],[1280,720]]))await run(w,h);})().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{
+(async()=>{for(const [w,h] of (smoke||sparse?[[1920,1080]]:[[1920,1080],[1280,720]]))await run(w,h);})().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{
  const target=fs.realpathSync(temp);assert.equal(path.dirname(target),fs.realpathSync(os.tmpdir()));assert(path.basename(target).startsWith('streamx-player-'));
  try{fs.rmSync(target,{recursive:true,force:true,maxRetries:3,retryDelay:200});}catch{console.log('Temporary isolated browser profile retained; fictional data only: '+target);}
 });

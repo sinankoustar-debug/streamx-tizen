@@ -1,5 +1,24 @@
 # StreamX 1.4.4 RC2 — interne Build- und TV-Testvorbereitung
 
+## F20: gemeldete leere Suchseiten
+
+Der Owner meldet leere Zwischen-Seiten bei der Suche auf dem physischen RC2
+`f6bf06467f8a2e839ad39f42c929f3ceec00ec50`; Gruppengrenzen sind eine
+Vermutung, kein bestätigter Gerätebefund. Der Source-Abgleich zeigt:
+`catalog-browser.js` sucht mit `groupId:null` über alle Gruppen eines Typs;
+`catalog-repository.js` beendet eine Lese-Transaktion nach höchstens 1.000
+geprüften Einträgen auch dann, wenn noch keine oder nur wenige Treffer
+gefunden wurden. Die UI übersprang leere, veröffentlichte aber teilweise
+Scanfenster als Seiten. Die entsprechenden Suchfunktionen sind im RC2 und
+Ausgangsstand dieses Fixes unverändert.
+
+Der Fix sammelt Treffer über begrenzte, unterbrechbare Lesevorgänge und prüft
+einen weiteren Treffer, bevor ein Seitenende angezeigt wird. Serien-Titelsuche
+wartet auf den vollständigen abgeleiteten Index. Host-/Browser-Tests mit
+synthetischen Daten sind kein TV-Nachweis; eine physische Prüfung des Fixes
+steht aus und ist hier nicht beauftragt. Lösch- und Resetlogik bleiben
+unverändert.
+
 ## 26.12.2026: physische Diagnose-V2-Abnahme und Designreview
 
 Der Owner meldet folgenden Ablauf auf Samsung GQ55Q8FNG / Tizen 4.0; die
