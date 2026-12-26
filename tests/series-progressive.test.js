@@ -57,6 +57,18 @@ test('search reconciliation and an empty reverse boundary retain the first match
  assert.deepEqual(back.rows,[row]);assert(back.previousDone&&back.done);
 });
 
+for(const backward of [false,true])test('search accumulation rejects a changed generation during '+(backward?'reverse':'forward')+' lookahead',async()=>{
+ const group={id:'g',name:'Group',firstSequence:0},rows=Array.from({length:50},(_,sequence)=>({sequence,name:'Needle'}));let reads=0;
+ const source={getGroup(o,cb){cb(null,group);},getGroups(o,cb){cb(null,{items:[group],done:true});}};
+ source[backward?'readWindow':'query']=function(o,cb){
+  reads++;
+  if(reads===1)cb(null,{catalogId:ID,items:rows,scanned:50,afterSequence:49,nextAnchor:0,done:false});
+  else cb(null,{catalogId:'other-generation',items:[],scanned:0,afterSequence:49,nextAnchor:0,done:true});
+ };
+ await assert.rejects(call(Browser,'load',source,{type:'live',catalogId:ID,groupId:'g',search:'needle',backward,before:100}),{code:'REPO_STALE_PAGE'});
+ assert.equal(reads,2);
+});
+
 test('superseding an asynchronously sorted episode page settles the old request once',async t=>{
  const records=Array.from({length:3000},(_,i)=>rec('Fiction S01E'+String(3000-i).padStart(4,'0'),i));
  const a=auto(records),timers=[],view=Series.create({source:a.source,setTimeout:fn=>{timers.push(fn);return timers.length;},clearTimeout:()=>{}});
