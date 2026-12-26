@@ -19,6 +19,64 @@ synthetischen Daten sind kein TV-Nachweis; eine physische Prüfung des Fixes
 steht aus und ist hier nicht beauftragt. Lösch- und Resetlogik bleiben
 unverändert.
 
+## 26.12.2026: Tizen-4-Machbarkeit eines produktiven Reset-Fence
+
+**Ergebnis: STOP für produktives `deleteDatabase`.** Die kleinste fehlende
+Voraussetzung ist ein auf dem Zielgerät nachgewiesenes, absturzfestes,
+instanzübergreifendes Exklusivitäts- und Zustandsprotokoll außerhalb der
+gelöschten DB, dem alle App-Instanzen vor jedem DB-Open und jeder Mutation
+unterliegen. Es muss auch einen nach Prozessverlust möglicherweise noch
+anhängigen Löschauftrag sicher klären oder dauerhaft gesperrt bleiben.
+Ein separates Journal allein beweist weder diesen Ausschluss noch die
+Zuordnung eines nativen Terminalereignisses nach Neustart.
+
+### Tatsächliche Grundlagen und Grenzen
+
+- Der [Tizen-IndexedDB-Leitfaden](https://github.com/Samsung/tizen-docs/blob/master/docs/application/web/guides/w3c/storage/indexdb.md)
+  nennt TV-Unterstützung ab Tizen 3.0 und zeigt Transaktionen sowie
+  `deleteDatabase` mit dem historischen WebKit-Präfix. Das belegt keine
+  spezifische Tizen-4-Firmwarekonformität, kein Power-Loss-Durability- oder
+  Reclamation-Versprechen. `blocked` ist kein Terminalerfolg; ein Timeout
+  beweist weder Abbruch noch endgültige Löschung.
+- Der [Tizen-Web-Storage-Leitfaden](https://github.com/Samsung/tizen-docs/blob/master/docs/application/web/guides/w3c/storage/web-storage.md)
+  beschreibt `localStorage` über Sitzungen und Fenster hinweg; Samsungs
+  [FAQ](https://developer.samsung.com/smarttv/develop/faq/data-and-file-handling.html)
+  beschreibt Erhalt bei Ausschalten/Update und Löschung bei Deinstallation.
+  Diese allgemeinen Aussagen belegen keine atomare Read-modify-write-Sperre,
+  keinen synchronen physischen Flush und keine Crash-Dauerhaftigkeit eines
+  frisch geschriebenen Markers. Storage-Fehler und Quota bleiben möglich.
+- Laut Samsung wird JavaScript beim Verbergen pausiert; `visibilitychange`
+  meldet Verbergen/Wiederaufnahme und auch Exit
+  ([Multitasking](https://developer.samsung.com/smarttv/develop/guides/fundamentals/multitasking.html)).
+  Das garantiert weder ein Ereignis bei Stromverlust noch den Abschluss
+  asynchroner Arbeit. `app.js` behandelt Sichtbarkeit, `pagehide` und
+  `unload`, aber verwendet sie nicht als dauerhaften Reset-Fence.
+- Konkret ruft `app.js` bei normalem Start `repository.init()` auf;
+  `js/idb-store.js` schließt bei `versionchange` und verfolgt unbestätigte
+  Schreibtransaktionen nur instanzlokal. Sein `close()` ist keine native
+  Terminalbarriere für sämtliche Opens/Transaktionen. Die `syncLease` liegt
+  in `appState` derselben DB und würde mitgelöscht; Lease-Prüfung und
+  Löschauftrag sind nicht atomar. `scripts/validate-offline.js` verbietet
+  produktives `deleteDatabase` weiterhin.
+
+### Alternativen und Abbruchbedingungen
+
+| Ansatz | Bewertung |
+| --- | --- |
+| Expliziter Wartungsstart vor jedem DB-Open | Reduziert lokale Konkurrenz, aber schützt nicht gegen ältere/fremde Instanzen und klärt nach Crash keinen alten Auftrag. Ohne gemeinsamen dauerhaften Fence bleibt er gesperrt. |
+| Separate nicht gelöschte IDB für Kontrollzustand | Denkbarer Kandidat, kein zweiter Katalog; erfordert Migration, Quota-/Crash-Verhalten, atomaren instanzübergreifenden Eintritt aller Versionen und terminale Zuordnung. Separate Transaktionen sind nicht atomar mit der Kataloglöschung; bislang kein Nachweis. Keine Implementierungsfreigabe. |
+| `localStorage`-Marker oder Lifecycle-Callback | Kein belegter exklusiver, absturzfester Lock; Readback oder Exit-Handler reichen nicht. |
+| Bestehender bestätigter Store-Clear | Behält DB, Quelle und Einstellungen; bestehende Fences bleiben erhalten. Er hat im gemeldeten Quota-Fall nicht genügt und garantiert keine physische Freigabe. |
+| Besitzerseitige Deinstallation/Neuinstallation | Historisch einmal erfolgreich gemeldet, kann mehr App-Daten einschließlich Einstellungen/Resume entfernen; weder gleichwertig mit DB-Löschung noch Nachweis physischer Reclamation. Keine automatische Maßnahme. |
+
+Ein späterer Entwurf müsste vor dem ersten Open fail-closed starten, fremde
+Instanzen und laufende Transaktionen ausschließen und bei `blocked`, Timeout,
+Markerverlust, Quota oder unbekanntem Ergebnis ohne Recreate/Import stoppen;
+auch ein Neustart darf Unsicherheit nicht als Erfolg behandeln. Es gibt
+derzeit keinen belegten automatischen Freigabepfad für diesen Zustand.
+Die einmalige kontrollierte V2-Geräteprobe belegt keinen solchen Fence,
+keine wiederholte Recovery und keine physische Speicherfreigabe.
+
 ## 26.12.2026: physische Diagnose-V2-Abnahme und Designreview
 
 Der Owner meldet folgenden Ablauf auf Samsung GQ55Q8FNG / Tizen 4.0; die
