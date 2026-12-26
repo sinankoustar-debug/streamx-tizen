@@ -2,7 +2,8 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),
   path=require('node:path'),os=require('node:os'),Controller=require('./tizen4-delete-diagnostic/controller'),
   Builder=require('../scripts/build-streamx-delete-diagnostic'),vm=require('node:vm'),
-  Store=require('../js/idb-store'),model=require('./helpers/idb-model').model;
+  Store=require('../js/idb-store'),model=require('./helpers/idb-model').model,
+  SourceMirror=require('./helpers/diagnostic-source-mirror');
 function memory(initial){
   const values=Object.assign({},initial||{});
   return {values:values,getItem:function(key){return Object.prototype.hasOwnProperty.call(values,key)?values[key]:null;},
@@ -44,6 +45,44 @@ function tempWorkspace(t){
   });
   return base;
 }
+
+test('host-only source mirror requires an authoritative input and exact unchanged readback',()=>{
+  const storage=memory({streamx_playlist_url:'stale-synthetic',streamx_resume_v1:'resume-record'});
+  const source=' synthetic-source ';
+  const mirror=SourceMirror.create(storage);
+  assert.deepEqual(mirror.verify(),{error:'NOT_PREPARED'});
+  assert.deepEqual(mirror.prepare(source),{ok:true});
+  assert.equal(storage.getItem('streamx_playlist_url'),source);
+  assert.deepEqual(mirror.verify(),{ok:true});
+  assert.equal(storage.getItem('streamx_resume_v1'),'resume-record');
+  storage.setItem('streamx_playlist_url',source.trim());
+  assert.deepEqual(mirror.verify(),{error:'MISMATCH'});
+  assert.deepEqual(mirror.prepare('another-source'),{error:'ALREADY_ATTEMPTED'});
+  for(const value of [null,'','  ','bad\nsource']){
+    const invalid=SourceMirror.create(storage);
+    assert.deepEqual(invalid.prepare(value),{error:'SOURCE_INVALID'});
+    assert.deepEqual(invalid.verify(),{error:'NOT_PREPARED'});
+  }
+});
+
+test('host-only source mirror reports fixed failures without exposing source or exceptions',()=>{
+  const source='synthetic-private-value',storage=memory({streamx_playlist_url:'stale-synthetic'});
+  storage.setItem=function(key,value){this.values[key]=value;throw new Error(source);};
+  const failedWrite=SourceMirror.create(storage);
+  assert.deepEqual(failedWrite.prepare(source),{error:'WRITE_FAILED'});
+  assert.deepEqual(failedWrite.verify(),{error:'NOT_PREPARED'});
+  const failedRead=SourceMirror.create({setItem(){},getItem(){throw new Error(source);}});
+  assert.deepEqual(failedRead.prepare(source),{error:'READ_FAILED'});
+  assert.deepEqual(failedRead.verify(),{error:'NOT_PREPARED'});
+  const mismatch=SourceMirror.create({setItem(){},getItem(){return 'stale-synthetic';}});
+  assert.deepEqual(mismatch.prepare(source),{error:'MISMATCH'});
+  const later=memory(),verified=SourceMirror.create(later);
+  assert.deepEqual(verified.prepare(source),{ok:true});
+  later.getItem=function(){throw new Error(source);};
+  assert.deepEqual(verified.verify(),{error:'READ_FAILED'});
+  require('internal/deps/acorn/acorn/dist/acorn').parse(
+    fs.readFileSync(path.resolve('tests/helpers/diagnostic-source-mirror.js'),'utf8'),{ecmaVersion:5});
+});
 
 test('diagnostic startup is inert and restart with pending marker never opens catalog',()=>{
   const h=harness();assert.equal(h.controller.init(),'idle');assert.deepEqual(h.calls,{preflight:0,delete:0,clear:0,recreate:0});

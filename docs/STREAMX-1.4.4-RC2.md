@@ -21,6 +21,50 @@ unverändert.
 
 ## 26.12.2026: Playlist-Quellerhalt und Spiegel
 
+### Rohspiegel-Versuch: isolierter Baustein, kein freigegebener Gerätebuild
+
+Für den Owner-Versuch ist der versionierte Prototyp **keine Voraussetzung**:
+Das vorhandene Format von `streamx_playlist_url` bleibt unverändert. Der
+neue, ausschließlich hostseitig getestete Baustein
+`tests/helpers/diagnostic-source-mirror.js` erhält eine bereits extern
+validierte autoritative Quelle, schreibt exakt diesen Wert in den
+vorhandenen Key und prüft exakte Gleichheit. Eine zweite Prüfung vergleicht
+mit dem nur im laufenden Prozess gehaltenen Wert. Fehler liefern feste Codes;
+eine Exception beweist nicht, dass der Write keine Wirkung hatte. Ein
+Readback beweist weder Crash-Dauerhaftigkeit noch dieselbe Storage-Origin.
+Der Baustein selbst prüft nicht, ob die übergebene Quelle autoritativ ist;
+er ist nicht in den Diagnosebuild eingebunden und steuert keine Löschung.
+
+**STOP für den geforderten befüllten Geräteversuch:** Die vorhandene
+Diagnose lässt nur leere Kataloge zu und löscht nach `delete success` den
+Rohspiegel. Sie darf deshalb keinesfalls für diesen Versuch gebaut,
+installiert oder als Erhaltungsnachweis verwendet werden. Der kleinste
+fehlende Implementierungsschritt ist eine strikt read-only, begrenzt
+arbeitende Prüfung der tatsächlich committed aktiven Paar- und
+Kataloginvarianten samt Terminalabschluss und geschlossener Verbindung; bei
+fehlendem Aktivpaar ausschließlich ein gültiges `resetSource`, niemals
+Legacy-/Seed-Fallback. `active()` lässt sich nicht unmittelbar dafür
+verwenden, da der Recovery-Zweig IDB und Spiegel schreiben kann. Dazu muss
+der neue Baustein in einen getrennt getesteten Diagnoseablauf eingebunden,
+das bisherige Spiegel-Löschen entfernt und die Bestätigung erst nach
+erfolgreichem Write/Readback freigeschaltet werden.
+
+Ein späterer Ablauf darf nach `blocked`, Timeout oder unbekanntem Ergebnis
+weder erneut löschen noch eine DB öffnen oder die normale App installieren.
+Ein vor dem Löschauftrag gesetzter nichtgeheimer Wartungsmarker ist nur
+best effort; sein Verlust oder ein Restart beweist kein natives Terminal.
+Die Gleichheitsprüfung nach nativem `success` muss ohne DB-Open erfolgen,
+solange der erwartete Wert im selben Prozess bekannt ist. Ein Restart mit
+ungewissem Ergebnis bleibt gesperrt; es gibt keine automatische Recovery.
+
+Erst nach gesonderter Freigabe und beobachtetem Abschluss wäre ein
+kontrollierter RC-Reinstall zu planen: leeren Katalog und sichtbare Quelle
+ohne automatische Synchronisierung prüfen, dann manuelle Synchronisierung
+prüfen; erneuter Versuch mit befülltem Katalog nur nach separater
+TV-Freigabe. Bestehende Windows-Staging-/Signieranweisungen unten beschreiben
+ausschließlich die **alte Leer-Katalog-Diagnose**, nicht diesen noch nicht
+fertigen Versuch. Kein WGT für den neuen Versuch erstellt oder getestet.
+
 ### Neubewertung unter Owner-Annahme einer einzelnen App-Instanz
 
 Unabhängige parallele App-Schreiber liegen außerhalb des unterstützten
