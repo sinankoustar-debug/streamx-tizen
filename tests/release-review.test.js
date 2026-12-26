@@ -23,10 +23,10 @@ test('review: repeated next clicks while a page is pending cannot duplicate back
  h.el('page-prev').click();await h.settle();assert.equal(h.items()[0].streamxKey,first);
 });
 test('review: old page callbacks cannot repaint a newer search',async t=>{
- const h=await app(t),original=h.repo.query,pending=[];
- h.repo.query=(o,cb)=>original(o,(e,v)=>pending.push(()=>cb(e,v)));
+ const h=await app(t),original=h.repo.query,pending=[];let hold=true;
+ h.repo.query=(o,cb)=>original(o,(e,v)=>{if(hold)pending.push(()=>cb(e,v));else cb(e,v);});
  h.search('Fictional 1');await until(()=>pending.length===1);h.search('Fictional 2');pending[0]();
- await until(()=>pending.length===2);pending[1]();pending[0]();await h.settle();assert(h.items().every(b=>b.textContent.includes('Fictional 2')));
+ await until(()=>pending.length===2);hold=false;pending[1]();pending[0]();await h.settle();assert(h.items().every(b=>b.textContent.includes('Fictional 2')));
 });
 test('review: legacy M56 URLSearchParams constructor needs no record overload',async t=>{
  const h=await app(t,{beforeStart(c){c.URLSearchParams=function(init){if(init&&typeof init==='object')throw Error('M56_RECORD_UNSUPPORTED');return new URLSearchParams(init);};},fetch:async()=>({ok:true,json:async()=>({user_info:{auth:1}})})});
