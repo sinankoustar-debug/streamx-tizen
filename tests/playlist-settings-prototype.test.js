@@ -1,5 +1,5 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),cp=require('node:child_process');
+const test=require('node:test'),assert=require('node:assert/strict'),cp=require('node:child_process');
 const prototype=require('./helpers/playlist-settings-prototype');
 const old='https://streamx-test.invalid/old',current='https://streamx-test.invalid/current';
 function memory(){let value=null;return {read(){return value;},write(v){value=v;},raw(){return value;},set(v){value=v;}};}
@@ -17,7 +17,7 @@ test('absence, authoritative committed migration, removal and restart remain dis
  assert.deepEqual(prototype.create(store).read(),{state:'committed',url:current});
  assert.deepEqual(first.removed(),{ok:true});
  assert.deepEqual(prototype.create(store).read(),{state:'removed'});
- assert(!store.raw().includes(current));
+ assert.deepEqual(JSON.parse(store.raw()),{version:1,state:'removed'});
 });
 test('migration uses only caller-supplied committed source, never stale mirror or failed candidate',()=>{
  const store=memory(),settings=prototype.create(store);
@@ -28,7 +28,7 @@ test('migration uses only caller-supplied committed source, never stale mirror o
  assert.deepEqual(settings.read(),{state:'committed',url:old});
  assert.deepEqual(settings.committed(authoritative),{ok:true});
  assert.deepEqual(settings.read(),{state:'committed',url:current});
- assert(!store.raw().includes(failedCandidate));
+ assert.deepEqual(JSON.parse(store.raw()),{version:1,state:'committed',url:current});
 });
 test('invalid input or records fail closed without writes',()=>{
  const store=memory(),settings=prototype.create(store);
