@@ -21,6 +21,33 @@ unverändert.
 
 ## 26.12.2026: Playlist-Quellerhalt und Spiegel
 
+Der isolierte Host-Prototyp `tests/helpers/playlist-settings-prototype.js`
+hat keinen Produktions-Key und ist nicht in die App oder das Release
+eingebunden. Ein injizierter Adapter liefert `null` für **absent** oder
+einen JSON-Record Version 1 für **absent**, **committed** mit URL bzw.
+**removed** ohne URL. Ungültige Records und Lese-/Schreibfehler liefern feste Fehlercodes ohne
+Fehlertext. Eine Schreibausnahme beweist nicht, dass nichts geschrieben wurde.
+Die Tests verwenden ausschließlich synthetische Daten und demonstrieren
+auch den Verlust einer Entfernung durch einen späteren alten Schreiber.
+
+Integrationsvertrag: Nur ein bereits nativ bestätigter atomarer IDB-Commit
+oder eine ausdrücklich bestätigte, entsprechend geordnete Entfernung darf
+den Prototyp aufrufen; fehlgeschlagene oder ungewisse Imports dürfen keinen
+Kandidaten schreiben. Eine Migration muss von der autoritativen committed
+DB-Quelle ausgehen, nicht vom potenziell veralteten Spiegel; wenn diese
+Autorität fehlt oder die Entfernung unklar ist, nicht automatisch migrieren.
+Kein synchroner Readback beweist Exklusivität oder Crash-Dauerhaftigkeit;
+ein `ok` belegt lediglich, dass der Adapteraufruf zurückkehrte. Der Prototyp
+hat weder Netzwerk noch automatische Synchronisierung und kann konkurrierende
+Schreiber nicht ordnen oder spätes Überschreiben verhindern.
+
+Vor produktiver Integration ist als nächster Schritt ein unabhängig
+überprüftes, instanzübergreifendes Commit-/Entfernungsprotokoll samt
+Fehler- und Crash-Semantik erforderlich; bis dahin keine Migration, keine
+zusätzliche Credential-Kopie und keine Änderung der bisherigen Quelle oder
+des Lösch-Fence. Host-Modelle belegen weder Tizen-Verhalten noch eine
+physische Speicherfreigabe.
+
 Der Owner erlaubt die weitere Speicherung der Playlist-Adresse im bestehenden
 `streamx_playlist_url`-Local-Storage-Spiegel. Dieser kann Credentials enthalten;
 kein neuer Spiegel, kein URL-Logging und keine neue Klartextkopie sind damit

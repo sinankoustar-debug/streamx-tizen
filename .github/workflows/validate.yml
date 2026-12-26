@@ -100,6 +100,8 @@ jobs:
           node --check scripts/check-player-settings.js
       - name: Check production ES5 grammar
         run: node --expose-internals scripts/check-es5.js
+      - name: Test isolated playlist settings prototype (host only)
+        run: node --test tests/playlist-settings-prototype.test.js
       - name: Fetch published integrity reference for shallow checkout
         run: git fetch --no-tags --depth=1 origin 370c03b7ff53053d9ec2b7fea79923726c36b881
       - name: Test parser, catalog, app data and Phase 4D playback presentation
