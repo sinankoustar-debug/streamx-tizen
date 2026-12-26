@@ -7,6 +7,24 @@ const {avplayModel}=require('./avplay-model');
 const makePlaylist=require('../../scripts/generate-synthetic-playlist').makePlaylist;
 const tick=()=>new Promise(resolve=>setTimeout(resolve,1));
 async function until(predicate,timeout=30000){const start=Date.now();while(!predicate()){if(Date.now()-start>timeout)throw new Error('HOST_MODEL_WAIT_TIMEOUT');await tick();}}
+// Synthetic deletion swaps the entire backing model only after every connection closes.
+function deletableModel(initial){
+ let current=initial;
+ return new Proxy({},{
+  get(_target,key){
+   if(key==='deleteDatabase')return name=>{
+    const request={};
+    queueMicrotask(()=>{
+     if(current.connections(name)){if(request.onblocked)request.onblocked();return;}
+     current=model();if(request.onsuccess)request.onsuccess();
+    });
+    return request;
+   };
+   return current[key];
+  },
+  set(_target,key,value){current[key]=value;return true;}
+ });
+}
 function trackExactlyOnce(calls,method,callback,onCall){
  let pending=true;
  return function(...result){if(pending){pending=false;calls.pending--;calls.completed=calls.completed||{};calls.completed[method]=(calls.completed[method]||0)+1;}else calls.duplicates.push(method);if(onCall)onCall(method,result[0],result[1]);callback(...result);};
@@ -19,13 +37,14 @@ function harness(options={}){
   if(selector==='*')return true;
   if(selector.includes(','))return selector.split(',').some(s=>matches(el,s.trim()));
   let disabled=selector.includes(':not([disabled])');selector=selector.replace(':not([disabled])','');if(disabled&&el.disabled)return false;
+  const attribute=selector.match(/^\[([^\]=]+)(?:="([^"]*)")?\]$/);if(attribute){const value=el.getAttribute(attribute[1]);return value!==null&&value!==undefined&&(attribute[2]===undefined||value===attribute[2]);}
   if(selector[0]==='#')return el.id===selector.slice(1);
   if(selector[0]==='.')return selector.slice(1).split('.').every(c=>el.classList.contains(c));
   return el.tagName===selector.toUpperCase();
  }
  function element(tag='div'){
   const classes=new Set(),listeners=[];let text='',source='',scroll=0,scrollQueued=false;
-  const el={tagName:tag.toUpperCase(),children:[],parentNode:null,style:{},clientHeight:options.height?options.height-260:520,scrollTop:0,id:'',value:'',disabled:false,paused:true,currentTime:0,pauseCalls:0,playCalls:0,loadCalls:0,srcWrites:0,
+  const el={tagName:tag.toUpperCase(),children:[],parentNode:null,style:{},clientWidth:(options.width||1920)>=1451?1398:930,clientHeight:options.height?options.height-260:520,scrollTop:0,id:'',value:'',disabled:false,paused:true,currentTime:0,pauseCalls:0,playCalls:0,loadCalls:0,srcWrites:0,
    classList:{add(v){classes.add(v);},remove(v){classes.delete(v);},contains(v){return classes.has(v);},toggle(v,on){if(on===undefined)on=!classes.has(v);if(on)classes.add(v);else classes.delete(v);}},
    listeners,addEventListener(type,fn,capture=false){listeners.push({type,fn,capture});},removeEventListener(type,fn){const i=listeners.findIndex(l=>l.type===type&&l.fn===fn);if(i>=0)listeners.splice(i,1);},
    emit(type,extra={}){return dispatch(el,type,extra);},click(){if(!el.disabled)dispatch(el,'click',{detail:0});},
@@ -72,7 +91,7 @@ function harness(options={}){
  }
  // The simplified parser deliberately ignores text: behavior assertions use actual
  // text produced by app.js and public IDs/attributes, not a layout/browser claim.
- const mirror={failRead:false,failWrite:false,getItem(k){if(mirror.failRead)throw Error('synthetic-sensitive-error');return store.get(k)||null;},setItem(k,v){if(mirror.failWrite)throw Error('synthetic-sensitive-error');writes.push([k,v]);store.set(k,v);}};
+ const mirror={failRead:false,failWrite:false,getItem(k){if(mirror.failRead)throw Error('synthetic-sensitive-error');return store.has(k)?store.get(k):null;},setItem(k,v){if(mirror.failWrite)throw Error('synthetic-sensitive-error');writes.push([k,v]);store.set(k,v);},removeItem(k){if(mirror.failWrite)throw Error('synthetic-sensitive-error');store.delete(k);}};
  const location={reloaded:false,reload(){location.reloaded=true;if(options.onReload)options.onReload();}};
  const context=vm.createContext({document,window:null,location,Promise,URLSearchParams,indexedDB:db,IDBKeyRange:db.keyRange,localStorage:mirror,
   Image:function(){const img=element('img');images.push(img);if(!options.manualImages)queueMicrotask(()=>{if(img.onload)img.onload();});return img;},
@@ -87,7 +106,7 @@ function harness(options={}){
  nativeView.play=nativeView.pause=nativeView.load=()=>{throw Error('HTML5_FALLBACK_FORBIDDEN');};
  const originalEmit=nativeView.emit;nativeView.emit=(type,extra)=>type==='error'?native.error('PLAYER_ERROR_NOT_SUPPORTED_FORMAT'):originalEmit(type,extra);
  context.webapis=options.noAVPlay?undefined:{avplay:native.api};
- for(const name of ['startup-trace','performance-metrics','m3u-parser','catalog','idb-store','catalog-repository','list-data','series-browser','virtual-list','catalog-browser','logo-loader','remote-controller','player-avplay','resume-store','playback-session','vod-controls','playback-ui'])vm.runInContext(fs.readFileSync('js/'+name+'.js','utf8'),context);
+ for(const name of ['startup-trace','performance-metrics','m3u-parser','catalog','idb-store','maintenance-source','maintenance-controller','catalog-repository','list-data','series-browser','virtual-list','catalog-browser','logo-loader','remote-controller','player-avplay','resume-store','playback-session','vod-controls','playback-ui'])vm.runInContext(fs.readFileSync('js/'+name+'.js','utf8'),context);
  // Paired benchmarks may inject a published repository implementation in RAM.
  // Production/default tests still execute the actual browser module above.
  if(options.repositoryCreate)context.StreamXRepository.create=options.repositoryCreate;
@@ -107,7 +126,7 @@ function harness(options={}){
  };
  if(options.beforeStart)options.beforeStart(context);
  // Explicit allow-list; no private config file is read or executed.
- const source=fs.readFileSync('app.js','utf8').replace(/\}\)\(\);\s*$/,'window.__testState=state;window.__testRepo=repository;window.__testAPI={player:player,vod:vod,seriesView:seriesView,resumeHistory:resumeHistory,setView:setView,render:render,cancel:cancelSync,busy:function(){return startupBusy||(typeof resetInProgress!==\"undefined\"&&resetInProgress)||!!syncRun||xtreamBusy||searchTimer!==null||searchYieldTimer!==null||searchPrepTimer!==null||!!searchPrep||pagingTimer!==null||!!reading||!!pendingLocal||!!(playback&&playback.stats().reading)||!!(playback&&playback.stats().pending)||!!(playback&&playback.stats().zapping);},view:function(){return localSnapshot;},lists:{items:itemList,groups:groupList},playback:playback,remote:remote,logos:logos,cache:function(){return dataSource.stats();},searchCache:function(){return searchResultsCache;}};\n})();');
+ const source=fs.readFileSync('app.js','utf8').replace(/\}\)\(\);\s*$/,'window.__testState=state;window.__testRepo=repository;window.__testAPI={player:player,vod:vod,seriesView:seriesView,resumeHistory:resumeHistory,setView:setView,setSearchScope:setSearchScope,enterSearch:enterSearch,leaveSearch:leaveSearch,screen:function(){return activeScreen;},render:render,cancel:cancelSync,busy:function(){return startupBusy||(typeof resetInProgress!==\"undefined\"&&resetInProgress)||!!syncRun||xtreamBusy||searchTimer!==null||searchYieldTimer!==null||searchPrepTimer!==null||!!searchPrep||pagingTimer!==null||!!reading||!!pendingLocal||!!(playback&&playback.stats().reading)||!!(playback&&playback.stats().pending)||!!(playback&&playback.stats().zapping);},view:function(){return localSnapshot;},lists:{items:itemList,groups:groupList},playback:playback,remote:remote,logos:logos,cache:function(){return dataSource.stats();},searchCache:function(){return searchResultsCache;},source:function(){return dataSource;}};\n})();');
  vm.runInContext(source,context);
  const api={db,store,mirror,images,requests,writes,timers,context,document,calls,native,state:context.__testState,repo:context.__testRepo,
   el:id=>document.getElementById(id),items:()=>document.getElementById('items').children.filter(e=>e.tagName==='BUTTON'&&!e.disabled),groups:()=>document.getElementById('category-list').children.filter(e=>e.tagName==='BUTTON'&&!e.disabled),
@@ -116,13 +135,13 @@ function harness(options={}){
   key(code,extra={}){return dispatch(document.activeElement,'keydown',{keyCode:code,...extra});},
   up(code=13,extra={}){return dispatch(document.activeElement,'keyup',{keyCode:code,...extra});},
   pointer(el){const down=dispatch(el,'mousedown',{detail:1});if(!down.defaultPrevented&&el.focus)el.focus();return dispatch(el,'click',{detail:1});},
-  search(value,confirm=true){const field=document.getElementById('search'),proxy=document.getElementById('search-focus');if(field.classList.contains('hidden')){offset+=1300;api.pointer(proxy);}field.value=value;field.emit('input');if(confirm)field.streamxFinish(true);},
+  search(value,confirm=true){const field=document.getElementById('search'),proxy=document.getElementById('search-focus');if(context.__testAPI.screen()!=='search'){offset+=1300;api.pointer(document.getElementById('search-btn'));}if(field.classList.contains('hidden')){offset+=1300;api.pointer(proxy);}field.value=value;field.emit('input');if(confirm)field.streamxFinish(true);},
   nativeClick(el){return dispatch(el,'click',{detail:0});},advance(ms){offset+=ms;},
   respond(fn){options.fetch=fn;},
   async settle(){let stable=0;await until(()=>{if(!context.__testAPI.busy()&&calls.pending===0){stable++;return stable>=3;}stable=0;return false;},options.waitMs||30000);calls.assertExactlyOnce();},
   async settleForeground(){let stable=0;await until(()=>{const auditPending=(calls.methods.auditStartup||0)-(calls.completed.auditStartup||0);if(!context.__testAPI.busy()&&calls.pending===auditPending){stable++;return stable>=3;}stable=0;return false;},options.waitMs||30000);calls.assertExactlyOnce();},
   async awaitStartupAudit(){await until(()=>{const phase=context.StreamXMetrics.session.snapshot().totals['startup.audit'];return !!(phase&&phase.runs);},options.waitMs||30000);},
-  close(){context.__testAPI.seriesView.reset();context.__testAPI.vod.destroy();context.__testAPI.player.destroy();if(native.busy)native.complete();context.__testAPI.remote.destroy();context.__testAPI.playback.destroy();context.__testAPI.logos.destroy();context.__testRepo.close();closed=true;for(const timer of timers)clearTimeout(timer);timers.clear();calls.assertExactlyOnce();}
+  close(){if(context.__testAPI){context.__testAPI.seriesView.reset();context.__testAPI.vod.destroy();context.__testAPI.player.destroy();if(native.busy)native.complete();context.__testAPI.remote.destroy();context.__testAPI.playback.destroy();context.__testAPI.logos.destroy();context.__testRepo.close();}closed=true;for(const timer of timers)clearTimeout(timer);timers.clear();calls.assertExactlyOnce();}
  };return api;
 }
-module.exports={harness,until,tick,trackExactlyOnce};
+module.exports={harness,until,tick,trackExactlyOnce,deletableModel};

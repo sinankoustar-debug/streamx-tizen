@@ -33,15 +33,21 @@ test('1.3.1 failed staging is completely removed before the failure callback, wi
  await assert.rejects(call(r,'sync',{sourceUrl:'https://streamx-test.invalid/new',text:make(1000)}),{code:'REPO_QUOTA'});db.onRequest=null;
  assert(db.inspect(Repo.DATABASE_NAME,'catalogEntries').every(e=>e.catalogId===old.catalog.catalogId));assert.equal((await call(r,'getConfiguration',{})).activeUrl,url);
 });
-test('1.3.1 cleanup finds orphan entries even when their generation metadata is absent',async t=>{
+test('cleanup retains orphan entries when their generation metadata is absent',async t=>{
  const {db,r}=await seed(t);await call(r,'sync',{sourceUrl:url,text:make(502)});const orphan=db.inspect(Repo.DATABASE_NAME,'catalogMeta').find(m=>m.kind==='catalog');
  // Corrupt only synthetic model storage to represent an interrupted old cleanup.
  db.corrupt(Repo.DATABASE_NAME,'appState','active',s=>({...s,previousCatalogId:null}));db.corrupt(Repo.DATABASE_NAME,'catalogMeta',['catalog',orphan.catalogId],()=>undefined);
- await call(r,'cleanup');assert(!db.inspect(Repo.DATABASE_NAME,'catalogEntries').some(e=>e.catalogId===orphan.catalogId));
+ const before=db.inspect(Repo.DATABASE_NAME,'catalogEntries');
+ assert(before.some(e=>e.catalogId===orphan.catalogId));
+ await call(r,'cleanup');
+ assert.deepEqual(db.inspect(Repo.DATABASE_NAME,'catalogEntries'),before);
+ assert.equal(r.getStorageDiagnostics().cleanupIncomplete,true);
 });
 test('1.3.1 series title search keeps every season and episode of a matched show, including off-page episodes',async t=>{
  const {r}=await seed(t,playlist(Array.from({length:134},(_,i)=>'Synthetic Show S01E'+String(i+1).padStart(3,'0'))));const m=await call(r,'getMetadata'),g=(await call(r,'getGroups',{type:'series'})).items[0],view=Series.create({source:Data.create(r)});t.after(()=>view.reset());
- const q={catalogId:m.catalogId,type:'series',groupId:g.id,search:'sHoW',afterSequence:-1};const p=await call(view,'query',q);view.open(p.items[0]);view.open((await call(view,'query',q)).items[0]);assert.equal((await call(view,'query',q)).items.length,100);
+ const q={catalogId:m.catalogId,type:'series',groupId:g.id,search:'sHoW',afterSequence:-1};const p=await call(view,'query',q);view.open(p.items[0]);view.open((await call(view,'query',q)).items[0]);
+ let page=await call(view,'query',q),episodes=[];while(true){assert(page.items.length<=50);episodes.push(...page.items);if(page.done)break;page=await call(view,'query',{...q,afterSequence:page.afterSequence});}
+ assert.equal(episodes.length,134);assert.equal(new Set(episodes.map(e=>e.stableId)).size,134);
  const changed=await call(view,'query',{...q,search:'synthetic'});assert(changed.items[0].uiSeries,'a new search must start at series results, not remain inside an old season');
 });
 test('1.3.1 series search reuses its bounded scoped index instead of scanning the catalog per keystroke',async t=>{
@@ -62,7 +68,10 @@ test('1.3.1 a persisted validation marker never skips cold-start content validat
  const {db,r}=await seed(t),active=await call(r,'getActive');db.corrupt(Repo.DATABASE_NAME,'catalogMeta',['catalog',active.catalog.catalogId],m=>({...m,validated:true}));db.corrupt(Repo.DATABASE_NAME,'catalogEntries',[active.catalog.catalogId,400],e=>({...e,searchName:'broken'}));r.close();const next=Repo.create({indexedDB:db,keyRange:db.keyRange});t.after(()=>next.close());await assert.rejects(call(next,'getActive'),{code:'REPO_ACTIVE_INVALID'});
 });
 test('1.3.1 strict stored-record validation stays equivalent to the published normalizing validator',()=>{
- const source=cp.execFileSync('git',['show','370c03b7ff53053d9ec2b7fea79923726c36b881:js/catalog.js'],{encoding:'utf8'}),scope={module:{exports:{}}};vm.runInNewContext(source,scope);const before=scope.module.exports;
+ const archived=require('node:fs').readFileSync(__dirname+'/fixtures/catalog-370c03b.js','utf8').replace(/\r\n/g,'\n');
+ const blob=require('node:crypto').createHash('sha1').update('blob '+Buffer.byteLength(archived)+'\0').update(archived).digest('hex');
+ assert.equal(blob,'3e2f6de6adfb37ff0f6510681502dede08d55850');
+ const source=archived,scope={module:{exports:{}}};vm.runInNewContext(source,scope);const before=scope.module.exports;
  const raw={type:'live',name:'Synthetic',group:'Synthetic Live',id:'',logo:'',url:'https://streamx-test.invalid/equivalence'},record=Catalog.encodeRecord(raw,'synthetic',0,0);
  const values=[undefined,null,'',0,false,{},[], 'bad', ' padded ', 'https://streamx-test.invalid/changed'];
  for(const field of Object.keys(record))for(const value of values){const changed={...record,[field]:value};assert.deepEqual(JSON.parse(JSON.stringify(Catalog.validateStored(changed,'synthetic',0))),JSON.parse(JSON.stringify(before.validateStored(changed,'synthetic',0))),field);}
@@ -123,16 +132,16 @@ test('1.3.1 DOM series search leaves hierarchy, opens a matching result and Back
  press(h,10009);await until(()=>h.el('view-title').textContent==='Serien'&&h.items()[0]&&h.items()[0].streamxRecord.name==='Other Show'&&h.document.activeElement===h.items()[0]);
  assert.equal(h.items()[0].streamxRecord.name,'Other Show');assert.equal(h.document.activeElement.streamxRecord.name,'Other Show');assert.equal(h.el('search').value,'oThEr');
 });
-test('1.3.1 sync from Settings preserves the saved off-page movie and returns focus to its remapped position',async t=>{
+test('1.3.1 refused sync from Settings preserves the saved off-page movie and focus',async t=>{
  const names=Array.from({length:220},(_,i)=>'Synthetic Title '+i),group='Synthetic Movies',{db,r}=await seed(t,playlist(names,group)),e=(await call(r,'query',{type:'movies',limit:250})).items[175];await call(r,'setSelection',{type:'movies',groupId:e.groupId,sequence:e.sequence,level:'entry'});const h=harness({db});t.after(()=>h.close());await h.settle();h.el('settings-btn').click();
  const order=[175,...names.map((_,i)=>i).filter(i=>i!==175)],text='#EXTM3U\n'+order.map(i=>'#EXTINF:-1 group-title="'+group+'",'+names[i]+'\nhttps://streamx-test.invalid/series/'+i+'.mp4').join('\n');h.respond(async()=>({ok:true,text:async()=>text}));h.start(url);await h.settle();await new Promise(r=>setTimeout(r,140));await h.settle();assert.equal((await call(h.repo,'getSelection')).entry.stableId,e.stableId);h.advance(1300);h.el('close-settings').click();assert.equal(h.document.activeElement.streamxRecord.stableId,e.stableId);assert.equal(h.native.calls.length,0);
 });
-test('1.3.1 sync from Settings remaps a shifted episode window and preserves its series hierarchy',async t=>{
+test('1.3.1 refused sync from Settings preserves the episode window and series hierarchy',async t=>{
  const names=Array.from({length:134},(_,i)=>'Synthetic S02E'+String(i+1).padStart(3,'0')),{db,r}=await seed(t,playlist(names)),e=(await call(r,'query',{type:'series',limit:250})).items[120];await call(r,'setSelection',{type:'series',groupId:e.groupId,sequence:e.sequence,level:'episode',season:2});const h=harness({db});t.after(()=>h.close());await h.settle();h.el('settings-btn').click();h.respond(async()=>({ok:true,text:async()=>playlist(names)+'\n#EXTINF:-1 group-title="Synthetic Series",Synthetic S02E001 Special\nhttps://streamx-test.invalid/series/new.mp4'}));h.start(url);await h.settle();await new Promise(r=>setTimeout(r,140));await h.settle();assert.equal((await call(h.repo,'getSelection')).entry.stableId,e.stableId);h.advance(1300);h.el('close-settings').click();assert.equal(h.document.activeElement.streamxRecord.stableId,e.stableId);assert.equal(h.context.__testAPI.seriesView.depth(),2);assert.equal(h.native.calls.length,0);
 });
-test('1.3.1 a stale library episode during delayed sync refresh cannot play or overwrite the remapped preference',async t=>{
- const {db,r}=await seed(t,playlist(['Old Show S01E01'])),e=(await call(r,'query',{type:'series'})).items[0];await call(r,'setSelection',{type:'series',groupId:e.groupId,sequence:e.sequence,level:'episode',season:1});const h=harness({db});t.after(()=>h.close());await h.settle();h.el('settings-btn').click();const get=h.repo.getSelection;let release;h.repo.getSelection=cb=>{release=()=>get(cb);};
- h.respond(async()=>({ok:true,text:async()=>playlist(['Other Show S01E01'])}));h.start(url);await until(()=>release);h.advance(1300);h.el('close-settings').click();h.advance(1300);press(h);await new Promise(r=>setTimeout(r,140));assert.equal(h.native.calls.length,0);assert(h.el('toast').textContent.includes('nicht mehr'));assert.equal((await call({get},'get')).entry,null);assert(h.context.__testAPI.cache().reads.peak<=2);release();await h.settle();assert.equal(h.native.calls.length,0);
+test('1.3.1 refused library replacement preserves the saved episode without playback',async t=>{
+ const {db,r}=await seed(t,playlist(['Old Show S01E01'])),e=(await call(r,'query',{type:'series'})).items[0];await call(r,'setSelection',{type:'series',groupId:e.groupId,sequence:e.sequence,level:'episode',season:1});const h=harness({db});t.after(()=>h.close());await h.settle();const old=h.state.catalog.catalogId;h.el('settings-btn').click();
+ h.start(url);await h.settle();assert.equal(h.requests.length,0);assert.equal(h.state.catalog.catalogId,old);assert.equal((await call(h.repo,'getSelection')).entry.stableId,e.stableId);assert.equal(h.native.calls.length,0);assert(h.context.__testAPI.cache().reads.peak<=2);
 });
 for(const level of ['series','season'])test('1.3.1 '+level+' identity survives removal of its old first-episode anchor',async t=>{
  const {db,r}=await seed(t,playlist(['Synthetic S01E01','Synthetic S02E01'])),e=(await call(r,'query',{type:'series'})).items[0];await call(r,'setSelection',{type:'series',groupId:e.groupId,sequence:e.sequence,level,season:2});await call(r,'sync',{sourceUrl:url,text:'#EXTM3U\n#EXTINF:-1 group-title="Synthetic Series",Synthetic S02E01\nhttps://streamx-test.invalid/series/1.mp4'});const saved=await call(r,'getSelection');assert(saved.seriesDigest);assert.equal(saved.entry,null);assert.equal(saved.level,level);const h=harness({db});t.after(()=>h.close());await h.settle();assert.equal(h.state.view,'series');assert.equal(h.context.__testAPI.seriesView.depth(),level==='series'?0:1);assert.equal(h.document.activeElement.streamxRecord.name,level==='series'?'Synthetic':'Staffel 2');assert.equal(h.native.calls.length,0);

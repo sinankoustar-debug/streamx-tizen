@@ -75,6 +75,16 @@ test('legacy URL overrides injected seed, but neither becomes active before comm
  assert.equal(config.source,'legacy');assert.equal(config.seedUrl,url('legacy'));assert.equal(config.activeUrl,null);assert.equal(h.writes.length,0);
  await h.sync(10,url('new'));const active=await call(h.repo,'getConfiguration',{seedUrl:url('other')});assert.equal(active.source,'catalog');assert.equal(active.activeUrl,url('new'));
 });
+test('versioned prototype is not backward compatible with the legacy source mirror',async()=>{
+ const h=harness(),settings=require('./helpers/playlist-settings-prototype').create({
+  read:()=>h.mirror.getItem('streamx_playlist_url'),write:value=>h.mirror.setItem('streamx_playlist_url',value)
+ });
+ h.values.set('streamx_playlist_url',url('legacy'));assert.deepEqual(settings.read(),{error:'INVALID_RECORD'});
+ assert.deepEqual(settings.committed(url('new')),{ok:true});
+ const config=await call(h.repo,'getConfiguration',{});
+ assert.equal(config.source,'legacy');assert.equal(config.seedUrl,h.values.get('streamx_playlist_url'));
+ assert.notEqual(config.seedUrl,url('new'));assert.equal(config.activeUrl,null);
+});
 test('complete staged data and URL publish together, mirror runs only after commit',async()=>{
  const h=harness();let nativeCommit=false;
  h.db.afterCommit=tx=>{if(published(tx))nativeCommit=true;};
@@ -171,6 +181,28 @@ test('post-commit mirror failure is warning and repair loads canonical URL',asyn
  const h=harness();await h.sync(10,url('old'));h.mirror.fail=true;
  const result=await h.sync(20,url('new'));assert.equal(result.warning,'REPO_MIRROR_WRITE_FAILED');assert.equal(h.values.get('streamx_playlist_url'),url('old'));
  h.mirror.fail=false;const config=await call(h.repo,'getConfiguration',{});assert.equal(config.activeUrl,url('new'));assert.equal(h.values.get('streamx_playlist_url'),url('new'));
+});
+test('reset and restart prefer committed reset source over stale or unreadable mirror',async()=>{
+ const h=harness();await h.sync(10,url('old'));h.mirror.fail=true;
+ assert.equal((await h.sync(20,url('new'))).warning,'REPO_MIRROR_WRITE_FAILED');
+ await call(h.repo,'resetCatalog');h.repo.close();
+ const next=h.another();try{
+  assert.equal((await call(next,'getConfiguration',{})).seedUrl,url('new'));
+  h.mirror.getItem=()=>{throw new Error('synthetic-sensitive-error');};
+  const config=await call(next,'getConfiguration',{});
+  assert.equal(config.seedUrl,url('new'));assert.equal(config.source,'reset');assert.equal(config.warning,'REPO_MIRROR_READ_FAILED');
+  assert.equal(await call(next,'claimBootstrap'),false);assert.equal(await call(next,'getActive'),null);
+ }finally{next.close();}
+});
+test('failed changed source followed by reset and restart retains last committed source',async()=>{
+ const h=harness();await h.sync(10,url('old'));
+ h.db.beforeCommit=tx=>published(tx)?'AbortError':null;
+ await assert.rejects(h.sync(20,url('new')),{code:'REPO_TRANSACTION_ABORTED'});h.db.beforeCommit=null;
+ await call(h.repo,'resetCatalog');h.repo.close();const next=h.another();
+ try{const config=await call(next,'getConfiguration',{});
+  assert.equal(config.source,'reset');assert.equal(config.seedUrl,url('old'));
+  assert.equal(h.values.get('streamx_playlist_url'),url('old'));assert.equal(await call(next,'claimBootstrap'),false);
+ }finally{next.close();}
 });
 for(const phase of ['downloading','staging','validating','publishing'])test('cancellation at '+phase+' prevents publication and ignores late callbacks',async()=>{
  const h=harness();const old=await h.sync(10,url('old'));let job,callbackCount=0;

@@ -5,6 +5,9 @@
 const clone = value => value === undefined ? undefined : structuredClone(value);
 const key = value => JSON.stringify(value);
 function cmp(a,b) {
+  const rank = v => typeof v === 'number' ? 0 : v instanceof Date ? 1 :
+    typeof v === 'string' ? 2 : Array.isArray(v) ? 4 : 3;
+  const difference=rank(a)-rank(b);if(difference)return difference;
   if (Array.isArray(a)) { for(let i=0;i<Math.min(a.length,b.length);i++){const c=cmp(a[i],b[i]);if(c)return c;} return a.length-b.length; }
   return a < b ? -1 : a > b ? 1 : 0;
 }
@@ -12,14 +15,15 @@ function getPath(value,p) { if(Array.isArray(p)){const a=p.map(k=>value[k]);retu
 function named(name) { return Object.assign(new Error('synthetic IDB model error'),{name}); }
 const keyRange = {
   bound(lower,upper,lowerOpen=false,upperOpen=false){if(cmp(lower,upper)>0||(cmp(lower,upper)===0&&(lowerOpen||upperOpen)))throw named('DataError');return {lower,upper,lowerOpen,upperOpen};},
-  only(value){return this.bound(value,value);}
+  only(value){return this.bound(value,value);},
+  lowerBound(lower,lowerOpen=false){return {lower,upper:undefined,lowerOpen,upperOpen:false};}
 };
-function includes(r,k){return !r || ((cmp(k,r.lower)>0 || (!r.lowerOpen && cmp(k,r.lower)===0)) && (cmp(k,r.upper)<0 || (!r.upperOpen && cmp(k,r.upper)===0)));}
+function includes(r,k){return !r || ((cmp(k,r.lower)>0 || (!r.lowerOpen && cmp(k,r.lower)===0)) && (r.upper===undefined || cmp(k,r.upper)<0 || (!r.upperOpen && cmp(k,r.upper)===0)));}
 function names(values){return Object.assign(values,{contains(v){return this.indexOf(v)>=0;}});}
 function model(options={}) {
   const databases=new Map(), queue=[]; let busy=false;
   const metrics={transactions:0,commits:0,aborts:0,requests:0,maxWriteRecords:0,cursorVisits:0,cursorVisitsByStore:{},readObjectsByStore:{catalogMeta:0,catalogEntries:0,appState:0},serializedBytes:0,bulkRequests:0,bulkRecords:0,maxBulkRecords:0};
-  const factory={keyRange,metrics,onRequest:null,beforeCommit:null,afterCommit:null,openFault:null,blocked:false};
+  const factory={keyRange,metrics,onRequest:null,delayRequest:null,beforeCommit:null,afterCommit:null,openFault:null,blocked:false};
   function pump(){if(busy||!queue.length)return;busy=true;const tx=queue.shift();tx.started=true;tx.pump();}
   function transaction(db,storeNames,mode,upgrade,done){
     const tx={db,mode,error:null,started:false,finished:false,allowed:true,pending:[],changes:new Map(),unique:new Map(),oncomplete:null,onabort:null,onerror:null};
@@ -73,13 +77,15 @@ function model(options={}) {
       if(!tx.pending.length){if(!tx.commitQueued){tx.commitQueued=true;queueMicrotask(()=>{tx.commitQueued=false;if(!tx.finished&&!tx.pending.length)tx.commit();else tx.pump();});}return;}
       if(tx.dispatching)return;tx.dispatching=true;
       const {work,req}=tx.pending.shift();
-      queueMicrotask(()=>{
+      const dispatch=()=>{
         if(tx.finished){tx.dispatching=false;return;}
         tx.allowed=true;
         try {metrics.requests++;req.result=work();if(req.onsuccess)req.onsuccess({target:req});}
         catch(e){req.error=e;if(req.onerror)req.onerror({target:req});if(!tx.finished&&tx.onerror)tx.onerror({target:req});tx.error=e;if(!tx.finished)tx.abort();}
         finally{tx.allowed=false;tx.dispatching=false;if(!tx.finished)tx.pump();}
-      });
+      };
+      const delay=factory.delayRequest&&factory.delayRequest(req);
+      if(delay>0)setTimeout(dispatch,delay);else queueMicrotask(dispatch);
     };
     function source(name,indexName){
       const schema=db.stores.get(name),spec=indexName&&schema.indexes.get(indexName);
@@ -95,7 +101,7 @@ function model(options={}) {
           if(!changes(name).size)schema.cache.set(cacheKey,result);
         }
         function bound(value,open,upper){let lo=0,hi=result.length;while(lo<hi){const mid=(lo+hi)>>1,c=cmp(result[mid].k,value);if(c<0||(c===0&&(upper?!open:open)))lo=mid+1;else hi=mid;}return lo;}
-        return {all:result,start:r?bound(r.lower,!!r.lowerOpen,false):0,end:r?bound(r.upper,!!r.upperOpen,true):result.length};
+        return {all:result,start:r?bound(r.lower,!!r.lowerOpen,false):0,end:r&&r.upper!==undefined?bound(r.upper,!!r.upperOpen,true):result.length};
       }
       function fault(method,k,value){const f=factory.onRequest&&factory.onRequest({store:name,method,key:clone(k),value:clone(value)},tx);if(f)throw named(f);}
       const store={keyPath:spec?spec.keyPath:schema.keyPath,unique:spec?spec.unique:undefined,indexNames:names([...schema.indexes.keys()]),
@@ -104,6 +110,7 @@ function model(options={}) {
         get(k){return enqueue(()=>{fault('get',k);let value;if(!spec)value=clone(read(name,k));else{const view=list(keyRange.only(k)),found=view.all[view.start];value=view.start<view.end?clone(read(name,found.pk)):undefined;}if(value!==undefined)metrics.readObjectsByStore[name]=(metrics.readObjectsByStore[name]||0)+1;return value;});},
         count(r){return enqueue(()=>{
           fault('count',r);
+          if(r!==undefined && (!r || r.lower===undefined))r=keyRange.only(r);
           if(indexName==='byIdentity'&&r&&r.lower[0]===r.upper[0]&&r.upper[1]===r.lower[1]+'\uffff'){
             const [id,prefix]=r.lower;let n=schema.identityCounts.get(key([id,prefix]))||0;
             for(const [k,v]of changes(name)){const old=schema.rows.get(k);if(old&&old.catalogId===id&&old.stableId.startsWith(prefix))n--;if(v&&v.catalogId===id&&v.stableId.startsWith(prefix))n++;}
@@ -113,7 +120,11 @@ function model(options={}) {
         });},
         clear(){return enqueue(()=>{if(mode!=='readwrite')throw named('ReadOnlyError');fault('clear');for(const k of rows(name).keys())changes(name).set(k,undefined);});},
         add(v){return write(v,true);},put(v){return write(v,false);},
-        delete(k){return enqueue(()=>{if(mode!=='readwrite'&&!upgrade)throw named('ReadOnlyError');fault('delete',k);changes(name).set(key(k),undefined);});},
+        delete(k){return enqueue(()=>{if(mode!=='readwrite'&&!upgrade)throw named('ReadOnlyError');fault('delete',k);
+          if(options.rangeKeys && k && k.lower!==undefined){
+            const view=list(k);
+            for(let i=view.start;i<view.end;i++)changes(name).set(key(view.all[i].pk),undefined);
+          }else changes(name).set(key(k),undefined);});},
         openCursor(r,direction){
           const req={onsuccess:null,onerror:null,result:undefined,error:null};let selected=null,position=0;
           function step(){
@@ -131,6 +142,15 @@ function model(options={}) {
       // Opt-in IDB-2 read model. Existing IDB-1 fault/transaction tests retain
       // their original cursor path. Like native IDB, results arrive only inside
       // a request callback, as independent structured clones in primary order.
+      if(options.rangeKeys&&!spec)store.getAllKeys=function(r,count){
+        if(options.rangeThrow)throw named(options.rangeThrow);
+        return enqueue(()=>{
+          fault('getAllKeys',r,count);
+          const view=list(r);
+          const result=view.all.slice(view.start,Math.min(view.end,view.start+count)).map(t=>clone(t.pk));
+          return options.rangeResult?options.rangeResult(result):result;
+        });
+      };
       if(options.bulk)store.getAll=function(r,count){
         if(options.bulkThrow)throw named(options.bulkThrow);
         if(!Number.isInteger(count)||count<0||count>4294967295)throw new TypeError('synthetic count invalid');
@@ -154,6 +174,9 @@ function model(options={}) {
           changes(name).set(key(k),v);return clone(k);
         });
       }
+      // Like native requests, expose the store/index that issued them.
+      const origin=indexName?{name:indexName,objectStore:{name}}:{name};
+      for(const method of ['get','count','clear','add','put','delete','openCursor']){const call=store[method];store[method]=function(...args){const req=call.apply(this,args);req.source=origin;req.testMethod=method;return req;};}
       return store;
     }
     tx.objectStore=name=>{if(!db.stores.has(name)||(!upgrade&&!storeNames.includes(name)))throw named('NotFoundError');return source(name);};

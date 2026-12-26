@@ -30,8 +30,25 @@ test('one transient background read abort keeps the active view and retries to a
  const {db}=await setup(t);let failed=false;db.onRequest=i=>{if(!failed&&i.method==='getAll'&&i.store==='catalogEntries'){failed=true;return 'AbortError';}return null;};
  const h=harness({db});t.after(()=>h.close());
  await until(()=>failed&&h.context.StreamXMetrics.session.snapshot().totals['startup.audit'].runs>=2,15000);
+ await until(()=>!h.el('sync-status').textContent.includes('vollständige Prüfung'),15000);
  assert.equal(h.state.catalog.count,1101);assert(h.items().length>0);assert.equal(h.context.location.reloaded,false);
  assert.equal(h.native.calls.filter(x=>x==='stop').length,0);assert.equal(h.requests.length,0);
+});
+test('slow startup stays pending until the catalog check finishes',async t=>{
+ const {db}=await setup(t);let release;
+ const h=harness({db,beforeStart(context){const create=context.StreamXRepository.create;context.StreamXRepository.create=o=>{const r=create(o),init=r.init;r.init=cb=>init.call(r,(...args)=>{release=()=>cb(...args);});return r;};}});t.after(()=>h.close());
+ await until(()=>release);assert(h.el('list-state').classList.contains('list-pending'));assert(!/Keine/.test(h.el('list-state').textContent));assert.equal(h.el('item-count').textContent,'');
+ h.context.__testAPI.setView('series');assert(h.el('list-state').classList.contains('list-pending'));
+ release();await h.settle();assert(h.el('list-state').classList.contains('list-empty'));h.context.__testAPI.setView('live');await h.settle();assert(h.items().length>0);assert(h.el('list-state').classList.contains('hidden'));
+});
+test('a recovered audit warning cannot return after a concurrent view retry',async t=>{
+ const {db}=await setup(t);let attempts=0,complete;
+ const h=harness({db,beforeStart(context){const create=context.StreamXRepository.create;context.StreamXRepository.create=o=>{const r=create(o);r.auditStartup=cb=>{if(++attempts===1)setTimeout(()=>cb({code:'REPO_STORAGE_FAILED'},{status:'storage-error',retryable:true}),0);else complete=()=>cb(null,{status:'complete'});};return r;};}});t.after(()=>h.close());
+ await until(()=>complete&&h.el('sync-status').textContent.includes('vollständige Prüfung'),10000);
+ const series=h.context.__testAPI.seriesView,groups=series.getGroups;series.getGroups=(o,cb)=>cb({code:'REPO_READ_FAILED'});t.after(()=>{series.getGroups=groups;});
+ h.context.__testAPI.setView('series');await h.settleForeground();assert.match(h.el('sync-status').textContent,/REPO_READ_FAILED/);
+ complete();await h.settle();assert(!h.el('sync-status').textContent.includes('vollständige Prüfung'));assert.match(h.el('sync-status').textContent,/REPO_READ_FAILED/);
+ series.getGroups=groups;h.el('view-retry').click();await h.settle();assert(!/vollständige Prüfung|REPO_READ_FAILED/.test(h.el('sync-status').textContent));
 });
 test('repeated transient audit failures remain provisional without stopping playback or reloading',async t=>{
  const {db}=await setup(t);let failures=0;db.onRequest=i=>{if(i.method==='getAll'&&i.store==='catalogEntries'&&failures<3){failures++;return 'AbortError';}return null;};
@@ -120,7 +137,7 @@ test('reset transaction rolls back on abort, preserves selection and URL across 
  await call(repo,'resetCatalog');repo.close();const next=Repo.create(opts);t.after(()=>next.close());
  assert.equal(await call(next,'getActive'),null);assert.equal(await call(next,'claimBootstrap'),false);
  assert.equal((await call(next,'getConfiguration',{})).seedUrl,url);
- assert.deepEqual(await call(next,'storageInfo'),{generations:0,entries:0,groups:0,bytes:0});
+ const emptyInfo=await call(next,'storageInfo');assert.deepEqual({generations:emptyInfo.generations,entries:emptyInfo.entries,groups:emptyInfo.groups,bytes:emptyInfo.bytes,status:emptyInfo.status,complete:emptyInfo.complete},{generations:0,entries:0,groups:0,bytes:0,status:'complete',complete:true});
  db.onRequest=i=>i.method==='add'&&i.store==='catalogEntries'?'QuotaExceededError':null;
  await assert.rejects(call(next,'sync',{sourceUrl:url,text}),{code:'REPO_QUOTA'});db.onRequest=null;
  assert.equal(await call(next,'getActive'),null);await call(next,'sync',{sourceUrl:url,text});
@@ -213,19 +230,19 @@ test('confirmed reset stops active AVPlay before deleting the catalog',async t=>
  h.el('reset-yes').click();assert.equal(h.native.state,'NONE');await until(()=>h.context.location.reloaded);assert.equal(await call(h.repo,'getActive'),null);
  assert.equal(h.calls.methods.resetCatalog,1);assert.equal(h.calls.completed.resetCatalog,1);h.calls.assertExactlyOnce();
  const restarted=harness({db,store:h.store});t.after(()=>restarted.close());await restarted.settle();assert.equal(restarted.requests.length,0);assert.equal(restarted.state.catalog,null);
- assert.equal(restarted.el('playlist-url').value,url);assert.equal(restarted.el('playlist-url-focus').textContent,url);
+ assert.equal(restarted.el('playlist-url').value,url);assert.equal(restarted.el('playlist-url-focus').textContent,'•••••••• (hinterlegt)');assert(!restarted.el('playlist-url-focus').textContent.includes('streamx-test'),'Phase 3D: proxy text must never mirror the stored URL');
  assert(restarted.el('sync-status').textContent.includes('erfolgreich gelöscht'),'completion must remain visible after reload');
  assert.equal(restarted.context.__testAPI.resumeHistory.get(resumeEntry).position,20000);
  assert(db.inspect(Repo.DATABASE_NAME,'appState').some(record=>record.key==='preferences'));
  restarted.start(url);await restarted.settle();assert.equal(restarted.requests.length,1);assert.equal(restarted.state.activeUrl,url);
  assert(restarted.el('sync-status').textContent.includes('Synchronisiert:'));
 });
-test('reset refuses a concurrent sync, and an interrupted reset keeps the old catalog without false success',async t=>{
- const {db}=await setup(t),h=harness({db});t.after(()=>h.close());await h.settle();const old=await call(h.repo,'getActive');let resolve;
+test('reset refuses a concurrent sync, and an interrupted reset keeps the catalog without false success',async t=>{
+ const db=model({bulk:true}),h=harness({db});t.after(()=>h.close());await h.settle();assert.equal(await call(h.repo,'getActive'),null);let resolve;
  h.respond(()=>new Promise(r=>{resolve=r;}));h.start(url+'-pending');await until(()=>h.requests.length===1);
  h.pointer(h.el('settings-btn'));h.pointer(h.el('catalog-reset'));h.pointer(h.el('reset-yes'));
  assert.equal(h.calls.methods.resetCatalog||0,0);assert(h.el('sync-status').textContent.includes('Synchronisierung'));
- resolve({ok:true,text:async()=>'#EXTM3U\n#EXTINF:-1 group-title="Synthetic Live",Manual retry\nhttps://streamx-test.invalid/reimport'});await h.settle();assert.notEqual((await call(h.repo,'getActive')).catalog.catalogId,old.catalog.catalogId);
+ resolve({ok:true,text:async()=>'#EXTM3U\n#EXTINF:-1 group-title="Synthetic Live",Manual retry\nhttps://streamx-test.invalid/reimport'});await h.settle();assert((await call(h.repo,'getActive')).catalog.catalogId);
  h.db.onRequest=request=>request.store==='catalogEntries'&&request.method==='clear'?'UnknownError':null;
  h.pointer(h.el('catalog-reset'));h.pointer(h.el('reset-yes'));h.el('reset-yes').click();await h.settle();h.db.onRequest=null;
  assert.equal(h.context.location.reloaded,false);assert.equal((await call(h.repo,'getActive')).catalog.catalogId,h.state.catalog.catalogId);
@@ -233,10 +250,10 @@ test('reset refuses a concurrent sync, and an interrupted reset keeps the old ca
  assert.equal(h.calls.methods.resetCatalog,1);assert.equal(h.calls.completed.resetCatalog,1);h.calls.assertExactlyOnce();
 });
 test('Playlist synchronization exposes actual import phases through the settings DOM and completes once',async t=>{
- const {db}=await setup(t),h=harness({db});t.after(()=>h.close());await h.settle();
+ const db=model({bulk:true}),h=harness({db});t.after(()=>h.close());await h.settle();
  const phases=[],messages=[],original=h.repo.sync;
  h.repo.sync=(input,callback)=>original({...input,onProgress(progress){phases.push(progress.phase);if(input.onProgress)input.onProgress(progress);messages.push(h.el('sync-status').textContent);}},callback);
- h.pointer(h.el('settings-btn'));h.pointer(h.el('playlist-url-focus'));h.el('playlist-url').value=url+'-manual';
+ h.el('playlist-url').value=url+'-manual';
  h.el('load-playlist').focus();h.key(13);h.up();await h.settle();
  assert.deepEqual(phases,['downloading','parsing','staging','validating','preparing','publishing']);
  assert.deepEqual(messages,['Playlist wird heruntergeladen…','Playlist wird verarbeitet…','Verarbeiten und Speichern: 10 Einträge',

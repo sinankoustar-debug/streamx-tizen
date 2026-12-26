@@ -2,8 +2,55 @@
 
 A lightweight, dependency-free Samsung Smart TV web app for M3U/M3U Plus playlists and Xtream Codes-compatible APIs.
 
-**Current baseline: StreamX 1.3.3, native Samsung AVPlay only; host validation
-passed, but physical-TV acceptance is blocked by storage issues.**
+**Manual single-catalog import:**
+`sync({singleCatalog: true, ...}, callback)` requires no active pointer and
+empty catalog stores under the sync lease before staging or download. Otherwise
+it returns `REPO_CATALOG_NOT_EMPTY`, including for partial candidates; it does
+not clean them or retry automatically. Use the existing separately confirmed
+reset first, then explicitly import; startup never imports automatically. These are separate operations: another
+controller can act between them, and an uncertain reset must be reconciled.
+Reset can itself fail under quota pressure, including on state writes or clear;
+there is no guarantee of physical storage reclamation. No automatic quota reset
+or workaround is implied. Reset avoids rewriting an already identical source or
+an already claimed bootstrap marker; a changed source or unclaimed marker still
+requires a write. Lease checking, both clears, pointer deletion and empty
+verification remain in one transaction. Model fault injection does not establish
+native quota behaviour, successful reset on a full TV, or physical reclamation.
+The reset transaction has a provisional 120-second deadline, independent of
+the normal transaction deadline. Timeout requests an abort; only a native
+terminal event establishes the transaction outcome. The in-session storage
+diagnostic reports the observed reset terminal event, elapsed time and whether
+the timeout fired; pending means no terminal event has been observed. These
+limits are not tuned or validated on the TV. The pinned RC1 source predates
+this change and does not include it.
+UI tests no longer expect a successful replacement while an old catalog plays:
+that operation is refused without download; a confirmed reset stops playback
+before a separate manual import.
+
+**Open TV-acceptance limits:** F13: Xtream provider lists remain session-only
+and materialized in RAM; they do not use the persistent M3U catalog. F14:
+storage information can be slow on large catalogs. Its figures are logical
+serialized-size estimates, not native quota, physical usage or flash recovery.
+Both require further physical-TV assessment; neither is addressed by F15.
+The pinned internal 1.4.4 RC1 build instructions, CI blocker and TV checklist
+are in [the RC1 preparation record](docs/STREAMX-1.4.4-RC1.md).
+
+**StreamX 1.4.0 — owner-approved consolidated TV acceptance candidate.**
+Phase 2 and Phase 3 development and host validation are complete at `fb872147`.
+The version bump requires fresh CI. No signed 1.4.0 package or TV acceptance
+exists yet. See the [integration audit](docs/PHASE-3E-INTEGRATION-REPORT.md)
+and [TV checklist](docs/PHASE-3-TV-ACCEPTANCE-CHECKLIST.md). Storage remains
+deferred under issue #24; no release or main merge is authorized.
+The planned local package uses the existing signing identity, an empty seed,
+23 application files and two signature files. Install only after separate
+owner approval, in place without uninstall, sync or reset.
+
+**Historical candidate: StreamX 1.3.4 storage stability, native Samsung AVPlay
+only; independent implementation review and host validation passed.
+Physical-TV acceptance is required before merging PR #11.**
+See the [1.3.4 release candidate record](docs/STREAMX-1.3.4-RELEASE.md)
+for validation, limitations, safe upgrade checks and local signed-WGT build
+instructions. No 1.3.4 package has been built or tested on the TV here.
 It retains the Tizen 4.0 identity, catalog schema and 1.3.2 startup integrity
 checks. Confirmed search prepares bounded first pages across Live TV, Movies
 and Series. The full in-memory series index is still required before complete
