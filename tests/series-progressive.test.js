@@ -171,6 +171,24 @@ test('an index limit after publication invalidates title anchors and notifies th
  const p=settleState(call(limited,'query',request({limit:100})));while(!p().done){if(m2.pending.length)await m2.step(1);else await tick();}assert(p().value.items.every(e=>e.uiEpisode));assert.deepEqual(early,[]);
 });
 
+for(const failure of ['read error','index limit'])test('a completed group cannot predict a later global '+failure,async t=>{
+ const records=interleaved(300,2).map((e,i)=>({...e,groupId:i<250?'g':'other'}));
+ const m=manual(records),events=[],view=Series.create({source:m.source,maxSeries:250,onIndex:k=>events.push(k)});
+ const group=auto(records.slice(0,250)),candidate=Series.create({source:group.source});
+ t.after(()=>{view.reset();candidate.reset();});
+ const first=settleState(call(view,'query',request()));await m.step();await until(()=>first().done,5000);
+ assert(first().value.provisional);const title=first().value.items[0];
+ view.open(title);const pending=settleState(call(view,'query',request()));
+ candidate.restorePath(null,'');candidate.open(title);
+ const local=await call(candidate,'query',request());
+ assert(local.done&&!local.provisional&&local.items[0].uiSeason);
+ assert(!pending().done&&view.stats().building,'global hierarchy still waits');
+ if(failure==='read error')await m.step(1,()=>[{code:'REPO_READ_FAILED'}]);else await m.step();
+ await until(()=>pending().done,5000);
+ assert.equal(pending().error.code,failure==='read error'?'REPO_READ_FAILED':'REPO_STALE_PAGE');
+ assert.deepEqual(events,[failure==='read error'?'failed':'replaced']);
+});
+
 test('completion notifies once after published provisional pages',async t=>{
  const records=interleaved(120,5),events=[],m=manual(records),view=Series.create({source:m.source,onIndex:k=>events.push(k)});t.after(()=>view.reset());
  call(view,'query',request());await m.step(1);await m.drain(view);assert.deepEqual(events,['complete']);
