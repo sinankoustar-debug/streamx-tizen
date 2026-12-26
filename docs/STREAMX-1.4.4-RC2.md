@@ -37,6 +37,11 @@ führt ein read-only Vorprüfer eine autoritative Prüfung des committed
 aktiven Katalogpaares und der Index-/Metadatenzähler bzw. des leeren
 Katalogzustands mit gültigem `resetSource` aus; er ist keine vollständige
 Auditierung aller Datensätze.
+Der saubere, committed aktive Katalog/Quellwert wird mit einem booleschen
+Bootstrap-Marker (`true` oder `false`) akzeptiert, sofern das übrige Paar
+vollständig und konsistent ist. Der leere Katalogzustand bleibt dagegen nur
+bei `bootstrap.attempted === true` gültig; ein `false`-Marker in diesem Zustand
+bleibt ein fail-closed Zustand.
 
 Nur ein gültiger autoritativer Wert wird in den bestehenden Rohspiegel
 `streamx_playlist_url` geschrieben und unmittelbar durch Readback geprüft.
@@ -51,6 +56,20 @@ terminalen Ablehnung vor dem Löschstart kann die Wartung den Marker
 nachgewiesen auf seinen vorherigen Zustand zurücksetzen und eine
 ausdrückliche Neustartfreigabe anbieten; Unsicherheit, abgebrochene,
 unverifizierte oder nicht terminale Fälle bleiben gesperrt.
+Ein synchrones `REPO_SYNC_BUSY` wird nicht als terminaler Fehler behandelt:
+ein vorheriges `null` oder `complete` wird kontrolliert wiederhergestellt,
+die Wartung bietet nur die ausdrückliche Aktion „Zur App zurückkehren“ und
+kein automatisches Wiederholen oder Neuladen. Die Rückkehr setzt den
+Wartungs-Fence frei; ein späterer neuer Wartungsversuch kann erneut erfolgen.
+Asynchrone, timeout-, Marker-Reconciliation- oder Tamper-Fälle beim Busy-
+Pfad bleiben gesperrt.
+Bekannte terminale Fehler vor dem Löschrequest erlauben nur eine
+ausdrückliche Neustart- bzw. Rückkehraktion, wenn Marker-, Source- und
+Prior-State-Reconciliation nachgewiesen erfolgreich waren. Nach dem
+Löschrequest bleibt ein `blocked`, Timeout oder sonstiger unbekannter/native
+nicht terminaler Abschluss eingezäunt; ein spätes natives `success` kann
+nur denselben laufenden Zustand bestätigen und setzt kein zusätzliches
+automatisches Verhalten frei.
 
 Der Marker ist nur best effort. Local-Storage-Write und Readback beweisen
 weder Crash-Dauerhaftigkeit noch eine native Storage-Origin oder

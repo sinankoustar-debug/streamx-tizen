@@ -72,16 +72,46 @@ test('one readonly transaction returns only the clean committed source after clo
   assert.ok(calls.every(([method,mode]) => mode === 'readonly' && ['get','count'].includes(method)));
 });
 
+test('a clean committed pair accepts either boolean bootstrap marker', async () => {
+  for (const attempted of [true, false]) {
+    const data = fixture();
+    data.appState[0].attempted = attempted;
+    assert.deepEqual(await preflight(await seed(data)), {
+      error:null,value:'fictional-source',connections:0
+    });
+  }
+});
+
+test('malformed bootstrap values and mismatched committed pairs fail closed', async () => {
+  for (const mutate of [
+    d => { delete d.appState[0].attempted; },
+    d => { d.appState[0].attempted = null; },
+    d => { d.appState[0].attempted = 'false'; },
+    d => { d.appState[1].activePlaylistUrl = 'mismatched-source'; },
+    d => { d.catalogMeta[0].committedPlaylistUrl = 'mismatched-source'; },
+    d => { d.catalogMeta[0].expectedCount = 4; }
+  ]) {
+    const data = fixture(); mutate(data);
+    assert.deepEqual(await preflight(await seed(data)), {
+      error:'STATE_INVALID',value:undefined,connections:0
+    });
+  }
+});
+
 test('empty reset source and ambiguous or stale states fail closed', async () => {
   const empty = {appState:[{key:'bootstrap',attempted:true},{key:'resetSource',url:'retained-fictional-source'}],
     catalogMeta:[],catalogEntries:[]};
   assert.deepEqual(await preflight(await seed(empty)), {error:null,value:'retained-fictional-source',connections:0});
+  const falseBootstrapEmpty = structuredClone(empty);
+  falseBootstrapEmpty.appState[0].attempted = false;
+  assert.deepEqual(await preflight(await seed(falseBootstrapEmpty)), {
+    error:'STATE_INVALID',value:undefined,connections:0
+  });
   const mutations = [
     d => d.appState.push({key:'syncLease'}),
     d => d.appState.push({key:'quarantine'}),
     d => d.appState.push({key:'pendingRetirement'}),
     d => d.appState.push({key:'resetSource',url:'fictional-source'}),
-    d => { d.appState[0].attempted = false; },
     d => { d.appState[1].previousCatalogId = 'old'; },
     d => { d.appState[1].activePlaylistUrl = 'stale'; },
     d => { d.catalogMeta[0].status = 'staging'; },
@@ -109,10 +139,82 @@ test('empty reset source and ambiguous or stale states fail closed', async () =>
 test('read errors and native abort never expose a source or leave an open connection', async () => {
   const readFail = await seed(fixture());
   readFail.onRequest = ({method}) => method === 'count' ? 'UnknownError' : null;
-  assert.deepEqual(await preflight(readFail), {error:'READ_FAILED',value:undefined,connections:0});
+  assert.deepEqual(await observePreflight(readFail), {
+    error:{code:'READ_FAILED',outcome:'terminal'},value:undefined,connections:0
+  });
   const abort = await seed(fixture());
   abort.beforeCommit = tx => tx.mode === 'readonly' ? 'AbortError' : null;
-  assert.deepEqual(await preflight(abort), {error:'TRANSACTION_ABORTED',value:undefined,connections:0});
+  assert.deepEqual(await observePreflight(abort), {
+    error:{code:'TRANSACTION_ABORTED',outcome:'terminal'},value:undefined,connections:0
+  });
+});
+
+test('native read failures wait for abort and a successful close before becoming terminal', async () => {
+  const factory = await seed(fixture()), results = [];
+  const originalOpen = factory.open;
+  factory.onRequest = ({method}) => method === 'count' ? 'UnknownError' : null;
+  factory.open = function (name, version) {
+    const request = originalOpen(name, version);
+    let success;
+    Object.defineProperty(request, 'onsuccess', {
+      configurable:true,
+      get() { return success; },
+      set(handler) {
+        success = function (event) {
+          const db = request.result, transaction = db.transaction;
+          db.transaction = function () {
+            const tx = transaction.apply(db, arguments);
+            if (arguments[1] === 'readonly') {
+              let abortHandler;
+              Object.defineProperty(tx, 'onabort', {
+                configurable:true,
+                get() {
+                  return function (abortEvent) {
+                    setTimeout(() => abortHandler.call(tx, abortEvent), 20);
+                  };
+                },
+                set(value) { abortHandler = value; }
+              });
+            }
+            return tx;
+          };
+          return handler.call(request, event);
+        };
+      }
+    });
+    return request;
+  };
+  Source.create({indexedDB:factory,keyRange:factory.keyRange})(
+    (error,value) => results.push({error,value,connections:factory.connections('streamx-catalog-v1')}));
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.deepEqual(results, []);
+  assert.equal(factory.connections('streamx-catalog-v1'), 1);
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.deepEqual(results, [{
+    error:{code:'READ_FAILED',outcome:'terminal'},value:undefined,connections:0
+  }]);
+
+  const closeFailure = await seed(fixture()), close = closeFailure.open;
+  closeFailure.onRequest = ({method}) => method === 'count' ? 'UnknownError' : null;
+  closeFailure.open = function (name, version) {
+    const request = close.call(closeFailure, name, version);
+    let success;
+    Object.defineProperty(request, 'onsuccess', {
+      configurable:true,
+      get() { return success; },
+      set(handler) {
+        success = function (event) {
+          request.result.close = function () { throw new Error('synthetic close failure'); };
+          return handler.call(request, event);
+        };
+      }
+    });
+    return request;
+  };
+  const failedClose = await observePreflight(closeFailure);
+  assert.deepEqual(failedClose.error, {code:'READ_FAILED'});
+  assert.equal(failedClose.value, undefined);
+  assert.equal(failedClose.connections, 1);
 });
 
 test('missing identity index entry is rejected using real-style index counts', async () => {
@@ -126,16 +228,24 @@ test('missing identity index entry is rejected using real-style index counts', a
 test('version change and timeout abort active reads and ignore late completions', async () => {
   for (const action of ['version','timeout']) {
     const factory = await seed(fixture()), results = [];
-    let timer, reading;
+    let timer, reading, settled;
     const started = new Promise(resolve => { reading = resolve; });
+    const finished = new Promise(resolve => { settled = resolve; });
     factory.delayRequest = () => { reading(); return 20; };
     Source.create({indexedDB:factory,keyRange:factory.keyRange,
       setTimeout(fn) { timer = fn; return 1; },clearTimeout() {}})(
-      (error,value) => results.push({error,value,connections:factory.connections('streamx-catalog-v1')}));
+      (error,value) => {
+        results.push({error,value,connections:factory.connections('streamx-catalog-v1')});
+        settled();
+      });
     await started;
     if (action === 'version') factory.versionchange('streamx-catalog-v1');
     else timer();
-    assert.deepEqual(results, [{error:{code:action === 'version' ? 'VERSION_CHANGED' : 'TIMEOUT'},value:undefined,connections:0}]);
+    await finished;
+    assert.deepEqual(results, [{error:{
+      code:action === 'version' ? 'VERSION_CHANGED' : 'TIMEOUT',
+      ...(action === 'version' ? {outcome:'terminal'} : {})
+    },value:undefined,connections:0}]);
     await new Promise(resolve => setTimeout(resolve,30));
     assert.equal(results.length,1);
   }
@@ -248,7 +358,7 @@ test('error contract marks only quiescent native outcomes terminal', async () =>
   const readFail = await seed(fixture());
   readFail.onRequest = ({method}) => method === 'count' ? 'UnknownError' : null;
   const readFailure = await observePreflight(readFail);
-  assert.deepEqual(readFailure.error, {code:'READ_FAILED'});
+  assert.deepEqual(readFailure.error, {code:'READ_FAILED',outcome:'terminal'});
   assert.equal(readFailure.value, undefined);
   assert.equal(readFailure.connections, 0);
 

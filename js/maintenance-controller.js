@@ -14,23 +14,23 @@ try { if (typeof window !== 'undefined' && window.StreamXBoot) window.StreamXBoo
     options = options || {};
     var storage = options.storage, schedule = options.setTimeout || setTimeout;
     var cancel = options.clearTimeout || clearTimeout, timeout = options.timeoutMs;
-    var phase = 'idle', code = 'IDLE', restartSafe = false, started = false;
+    var phase = 'idle', code = 'IDLE', restartSafe = false, returnSafe = false, started = false;
     var expected = null, timer, generation = 0, callback = null, nativeTerminal = false, baseline = null;
     if (typeof timeout !== 'number' || !isFinite(timeout) || timeout < 1 || timeout > 60000) timeout = 15000;
-    function status() { return { phase: phase, code: code, restartSafe: restartSafe }; }
+    function status() { return { phase: phase, code: code, restartSafe: restartSafe, returnSafe: returnSafe }; }
     function notify() {
       try { if (typeof options.onState === 'function') options.onState(status()); } catch (ignore) {}
     }
     function stopTimer() {
       if (timer !== undefined) { try { cancel(timer); } catch (ignore) {} timer = undefined; }
     }
-    function setState(next, reason, safe) {
-      phase = next; code = reason; restartSafe = safe; notify();
+    function setState(next, reason, safe, canReturn) {
+      phase = next; code = reason; restartSafe = safe; returnSafe = canReturn === true; notify();
     }
-    function finish(next, reason, safe) {
+    function finish(next, reason, safe, canReturn) {
       var done = callback;
       callback = null; generation += 1; stopTimer(); expected = null;
-      setState(next, reason, safe);
+      setState(next, reason, safe, canReturn);
       try { if (done) done(status()); } catch (ignore) {}
     }
     function priorMarkersClear() {
@@ -41,31 +41,32 @@ try { if (typeof window !== 'undefined' && window.StreamXBoot) window.StreamXBoo
     function cleanPending() {
       try {
         var saved = storage.getItem(KEY);
-        if (saved === baseline) return true;
+        if (!priorMarkersClear()) return false;
+        if (saved === baseline) return priorMarkersClear();
         if (saved !== 'pending' && saved !== 'preparing') return false;
         if (baseline === null) storage.removeItem(KEY);
         else storage.setItem(KEY, baseline);
-        return storage.getItem(KEY) === baseline;
+        return storage.getItem(KEY) === baseline && priorMarkersClear();
       } catch (ignore) { return false; }
     }
     function known(error) {
       try {
         var errorCode = typeof error === 'string' ? error : error && error.code;
-        return !!error && errorCode !== 'TIMEOUT' && errorCode !== 'OPEN_BLOCKED' &&
+        return !!error && errorCode !== 'TIMEOUT' && errorCode !== 'OPEN_BLOCKED' && errorCode !== 'REPO_SYNC_BUSY' &&
           typeof error === 'object' && error.outcome === 'terminal';
       } catch (ignore) { return false; }
     }
     function beforeDeleteFailure(reason, terminal) {
       finish('failed', reason, terminal && cleanPending());
     }
-    function arm(reason, onTimeout) {
+    function arm(reason, onTimeout, duration) {
       var token = ++generation;
       try {
         timer = schedule(function () {
           if (token !== generation) return;
           timer = undefined;
           onTimeout(reason);
-        }, timeout);
+        }, duration || timeout);
         return true;
       } catch (ignore) { timer = undefined; return false; }
     }
@@ -167,7 +168,7 @@ try { if (typeof window !== 'undefined' && window.StreamXBoot) window.StreamXBoo
       }
     }
     function start(confirmed, done) {
-      var token;
+      var token, invoking = true;
       if (started || confirmed !== true || typeof done !== 'function') return false;
       started = true; callback = done;
       try {
@@ -189,7 +190,10 @@ try { if (typeof window !== 'undefined' && window.StreamXBoot) window.StreamXBoo
       } catch (ignore) { beforeDeleteFailure('MARKER_FAILED', true); return true; }
       setState('maintenance', 'MAINTENANCE_PENDING', false);
       if (!preparingIntact()) { finish('failed', 'MARKER_FAILED', false); return true; }
-      if (!arm('MAINTENANCE_TIMEOUT', function (reason) { finish('failed', reason, false); })) {
+      // The repository's default quiescence deadline is 15s plus a 5s
+      // terminal grace period. Give that barrier time to report its outcome.
+      if (!arm('MAINTENANCE_TIMEOUT', function (reason) { finish('failed', reason, false); },
+          Math.min(timeout + 6000, 66000))) {
         beforeDeleteFailure('TIMER_FAILED', true); return true;
       }
       token = generation;
@@ -197,12 +201,20 @@ try { if (typeof window !== 'undefined' && window.StreamXBoot) window.StreamXBoo
         options.enterMaintenance(function (error) {
           if (token !== generation) return;
           stopTimer(); generation += 1;
-          if (error) { beforeDeleteFailure('MAINTENANCE_FAILED', !!known(error)); return; }
+          if (error) {
+            var busy = false;
+            try { busy = invoking && error.code === 'REPO_SYNC_BUSY'; } catch (ignore) {}
+            if (busy) {
+              finish('failed', 'MAINTENANCE_BUSY', false, cleanPending()); return;
+            }
+            beforeDeleteFailure('MAINTENANCE_FAILED', !!known(error)); return;
+          }
           runPreflight();
         });
       } catch (ignore) {
         if (token === generation) finish('failed', 'MAINTENANCE_UNCERTAIN', false);
       }
+      invoking = false;
       return true;
     }
     return { start: start, status: status };

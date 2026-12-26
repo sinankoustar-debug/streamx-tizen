@@ -181,7 +181,7 @@ test('experimental reset cancellation and unsafe preflight never delete or allow
  h.items()[0].focus();const writes=h.calls.methods.setSelection||0;
  h.advance(1300);h.pointer(h.el('full-reset'));h.el('full-reset-yes').click();assert.equal(f.entries,1);assert.equal(f.deletes,0);
  assert(h.el('full-reset-restart').classList.contains('hidden'));h.el('storage-info').click();h.el('load-playlist').click();
- await new Promise(resolve=>setTimeout(resolve,100));assert.equal(h.calls.methods.setSelection||0,writes);
+ h.key(13);h.up();await new Promise(resolve=>setTimeout(resolve,100));assert.equal(h.calls.methods.setSelection||0,writes);
  assert.equal(h.calls.methods.storageInfo||0,0);assert.equal(h.requests.length,0);assert.equal(h.context.location.reloaded,false);
 });
 test('terminal pre-delete failure permits only an explicit restart',async t=>{
@@ -189,17 +189,28 @@ test('terminal pre-delete failure permits only an explicit restart',async t=>{
  openFullReset(h);h.el('full-reset-yes').click();assert.equal(f.deletes,0);assert.equal(h.context.location.reloaded,false);
  assert(!h.el('full-reset-restart').classList.contains('hidden'));h.advance(1300);h.pointer(h.el('full-reset-restart'));assert.equal(h.context.location.reloaded,true);assert.equal(h.requests.length,0);
 });
-test('experimental full reset deletes synthetic database and requires explicit restart and import',async t=>{
- const data=await seed(4,small());
- data.db.corrupt(NAME,'appState','bootstrap',()=>({key:'bootstrap',attempted:true}));
- data.db=deletableModel(data.db);
- const h=await app(t,data);openFullReset(h);h.key(39);h.up(39);h.key(13);h.up();
- await until(()=>h.store.get('streamx_maintenance_v1')==='complete',1500);
- assert.equal(h.store.get('streamx_playlist_url'),url('old'));assert.equal(h.context.location.reloaded,false);assert.equal(h.requests.length,0);
- assert(!h.document.body.textContent.includes(url('old')));h.advance(1300);h.key(13);h.up();assert(h.context.location.reloaded);h.close();
+test('experimental full reset repeats after real manual imports and explicit restarts',async t=>{
+ const source=url('manual'),data={db:deletableModel(model()),store:new Map([['streamx_resume_v1','synthetic-resume']])};
+ function noLeak(h){assert(!h.document.body.textContent.includes(source));assert(!String(h.el('playlist-url-focus').getAttribute('aria-label')).includes(source));}
+ async function resetAndRestart(h){
+  openFullReset(h);assert.equal(h.document.activeElement.id,'full-reset-no');assert.equal(h.db.inspect(NAME,'catalogEntries').length,10);
+  h.key(39);h.up(39);assert.equal(h.document.activeElement.id,'full-reset-yes');h.key(13);
+  for(let i=0;i<5;i++)h.key(13,{repeat:true});
+  await until(()=>!h.el('full-reset-restart').classList.contains('hidden'),1500);
+  assert.equal(h.store.get('streamx_maintenance_v1'),'complete');assert.equal(h.store.get('streamx_playlist_url'),source);assert.equal(h.store.get('streamx_resume_v1'),'synthetic-resume');
+  assert.equal(h.context.location.reloaded,false);assert.equal(h.document.activeElement.id,'full-reset-restart');assert.deepEqual(h.requests,[source]);noLeak(h);
+  h.key(13,{repeat:true});h.nativeClick(h.el('full-reset-restart'));assert.equal(h.context.location.reloaded,false);
+  h.up();h.advance(1300);h.key(13);h.up();assert.equal(h.context.location.reloaded,true);h.close();
+ }
+ const h=await app(t,data);assert.equal(h.state.catalog,null);assert.equal(h.requests.length,0);
+ h.start(source);await h.settle();assert.deepEqual(h.requests,[source]);assert.equal(h.state.catalog.count,10);assert.equal(pair(h).url,source);noLeak(h);
+ await resetAndRestart(h);
  const next=await app(t,data);assert.equal(next.state.catalog,null);assert.equal(next.db.inspect(NAME,'catalogEntries').length,0);
- assert.equal(next.store.get('streamx_playlist_url'),url('old'));assert.equal(next.requests.length,0);assert(!next.document.body.textContent.includes(url('old')));
- next.start(url('old'));await next.settle();assert.equal(next.requests.length,1);assert.equal(next.state.catalog.count,10);
+ assert.equal(next.store.get('streamx_playlist_url'),source);assert.equal(next.el('playlist-url').value,source);assert.equal(next.requests.length,0);noLeak(next);
+ next.start(source);await next.settle();assert.deepEqual(next.requests,[source]);assert.equal(next.state.catalog.count,10);assert.equal(pair(next).url,source);noLeak(next);
+ await resetAndRestart(next);
+ const last=await app(t,data);assert.equal(last.state.catalog,null);assert.equal(last.db.inspect(NAME,'catalogEntries').length,0);
+ assert.equal(last.store.get('streamx_playlist_url'),source);assert.equal(last.el('playlist-url').value,source);assert.equal(last.store.get('streamx_resume_v1'),'synthetic-resume');assert.equal(last.requests.length,0);noLeak(last);
 });
 test('experimental reset refuses while a sync is active without cancelling it',async t=>{
  const f=fullResetFakes(),h=await app(t,{beforeStart:f.beforeStart});let resolve;
@@ -207,6 +218,61 @@ test('experimental reset refuses while a sync is active without cancelling it',a
  h.advance(1300);h.pointer(h.el('full-reset'));h.el('full-reset-yes').click();
  assert.equal(f.entries,0);assert.equal(f.deletes,0);assert.equal(h.requests.length,1);
  resolve(response(small()));await h.settle();assert.equal(h.state.catalog.count,4);
+});
+for(const baseline of [null,'complete'])test('synchronous repository maintenance busy restores '+String(baseline)+' baseline and permits an explicit retry',async t=>{
+ const data=await seed(4,small()),f={entries:0,controllers:0,deletes:0,errors:[]};
+ data.db.corrupt(NAME,'appState','bootstrap',()=>({key:'bootstrap',attempted:true}));
+ if(baseline!==null)data.store.set('streamx_maintenance_v1',baseline);
+ const deletable=deletableModel(data.db),db=new Proxy(deletable,{get(target,key){if(key==='deleteDatabase')return function(...args){f.deletes++;return target.deleteDatabase(...args);};return target[key];}});
+ const h=await app(t,{db,store:data.store,beforeStart(c){
+  const create=c.StreamXRepository.create;
+  c.StreamXRepository.create=function(input){
+   const repo=create(input),enter=repo.enterMaintenance;
+   repo.enterMaintenance=function(callback){
+    f.entries++;
+    return enter.call(repo,function(error){f.errors.push(error&&error.code);callback(error);});
+   };
+   return repo;
+  };
+  const controller=c.StreamXMaintenanceController.create;
+  c.StreamXMaintenanceController.create=function(input){f.controllers++;return controller(input);};
+ }});
+ // Keep a real repository cleanup operation open, outside the app's sync lock.
+ let cleanupDone=false,delay=true;
+ h.db.delayRequest=()=>{if(delay){delay=false;return 250;}return 0;};
+ h.repo.cleanup(()=>{cleanupDone=true;});
+ await until(()=>h.calls.pending>0);
+ assert.equal(cleanupDone,false);
+ const source=url('old');
+ openFullReset(h);h.key(39);h.up(39);h.key(13);h.up();
+ assert.deepEqual(f.errors,['REPO_SYNC_BUSY']);assert.equal(f.entries,1);assert.equal(f.controllers,1);
+ assert.equal(f.deletes,0);assert.equal(cleanupDone,false);assert.equal(h.requests.length,0);
+ if(baseline===null)assert(!h.store.has('streamx_maintenance_v1'));
+ else assert.equal(h.store.get('streamx_maintenance_v1'),baseline);
+ assert(!h.el('operation-dialog').classList.contains('hidden'));
+ assert(h.el('operation-message').textContent.includes('Datenbank wurde nicht geändert'));
+ assert.equal(h.el('full-reset-restart').textContent,'Zur App zurückkehren');
+ assert(!h.el('full-reset-restart').classList.contains('hidden'));
+ assert(!h.document.body.textContent.includes(source));
+ assert(!String(h.el('playlist-url-focus').getAttribute('aria-label')).includes(source));
+
+ // Return is an explicit remote action: it must leave the app in place and
+ // release the maintenance hold before a fresh controller can be attempted.
+ h.key(13);h.up();
+ assert.equal(h.context.location.reloaded,false);
+ assert.equal(h.context.__testAPI.busy(),false);
+ assert(h.el('operation-dialog').classList.contains('hidden'));
+ assert.equal(h.document.activeElement,h.el('full-reset'));
+ await h.settle();assert.equal(cleanupDone,true);
+ h.db.delayRequest=null;
+
+ openFullReset(h);h.key(39);h.up(39);h.key(13);h.up();
+ await until(()=>!h.el('full-reset-restart').classList.contains('hidden'));
+ assert.equal(f.controllers,2);assert.equal(f.entries,2);assert.deepEqual(f.errors,['REPO_SYNC_BUSY',null]);
+ assert.equal(f.deletes,1,h.el('operation-message').textContent);assert.equal(h.store.get('streamx_maintenance_v1'),'complete');
+ assert.equal(h.requests.length,0);assert.equal(h.context.location.reloaded,false);
+ h.key(13,{repeat:true});h.up(13);h.nativeClick(h.el('full-reset-restart'));
+ assert.equal(f.deletes,1);assert.equal(h.requests.length,0);assert.equal(h.context.location.reloaded,false);
 });
 test('failed post-commit mirror update is a warning; next startup repairs from the committed pair',async t=>{
  const data={db:model(),store:new Map([['streamx_playlist_url',url('old')]])};const h=await app(t,data);h.mirror.failWrite=true;h.start(url('new'));await h.settle();

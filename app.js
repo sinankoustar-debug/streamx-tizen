@@ -848,7 +848,15 @@ $('full-reset').addEventListener('click',function(){
 });
 $('full-reset-no').addEventListener('click',dismissFullReset);
 $('full-reset-restart').addEventListener('click',function(){
- if(fullResetActive&&fullResetController&&fullResetController.status().restartSafe===true)window.location.reload();
+ if(!fullResetActive||!fullResetController)return;
+ var resetStatus=fullResetController.status();
+ if(resetStatus.returnSafe===true){
+  fullResetActive=false;resetInProgress=false;fullResetController=null;
+  $('operation-dialog').classList.add('hidden');
+  status('Ein anderer Speichervorgang läuft. Die Datenbank wurde nicht geändert; bitte später erneut versuchen.');
+  $('full-reset').focus();return;
+ }
+ if(resetStatus.restartSafe===true)window.location.reload();
 });
 document.addEventListener('click',function(event){
  if(fullResetActive&&event.target!==$('full-reset-restart')){event.preventDefault();event.stopPropagation();}
@@ -861,10 +869,14 @@ $('full-reset-yes').addEventListener('click',function(){
  if(recoveryRefused())return;
  resetInProgress=true;fullResetActive=true;if(selectionTimer!==null)clearTimeout(selectionTimer);selectionTimer=null;selectionPending=null;cancelStorageInfo();remaskCredentials(true);
  $('operation-dialog').classList.remove('hidden');$('operation-message').textContent='Wiedergabe wird sicher beendet …';$('operation-message').focus();
+ $('full-reset-restart').classList.add('hidden');$('full-reset-restart').textContent='App neu starten';
  cancelGlobalSearchPreparation();endSearchWork('cancelled');cancelSearch();navRevision++;readGeneration++;episodeGeneration++;playIntent++;pendingLocal=null;reading=null;resetPaging();seriesView.reset();readBudget.purge();
  vod.suspend();var stopStarted=Date.now();
  function updateFullReset(info){
-  if(info.restartSafe===true){
+  if(info.returnSafe===true){
+   $('operation-message').textContent='Ein anderer Speichervorgang läuft. Die Datenbank wurde nicht geändert. Kehren Sie zur App zurück und versuchen Sie es später erneut.';
+   $('full-reset-restart').textContent='Zur App zurückkehren';$('full-reset-restart').classList.remove('hidden');$('full-reset-restart').focus();
+  }else if(info.restartSafe===true){
    $('operation-message').textContent=info.phase==='complete'?'Datenbank gelöscht. Die App kann jetzt ausdrücklich neu gestartet werden. Ein Import erfolgt nicht automatisch.':'Die Löschung wurde nicht begonnen. Die App kann ausdrücklich neu gestartet werden.';
    $('full-reset-restart').classList.remove('hidden');$('full-reset-restart').focus();
   }else if(info.phase==='failed'){
@@ -1343,7 +1355,7 @@ vod=window.StreamXVod.create({doc:document,player:player,surface:video,message:t
 $('return-playback').addEventListener('click',function(){if(playback.returnTo())vod.open();});
 $('clear-resume').addEventListener('click',function(){toast(player.clearHistory()?'Gespeicherte Filmpositionen gelöscht.':'Filmpositionen konnten nicht gelöscht werden.');});
 remote=window.StreamXRemote.create({doc:document,metrics:metrics,onInput:function(){lastUserActivity=Date.now();if(window.StreamXBoot)window.StreamXBoot.input();var focused=document.activeElement;if(remoteContext()==='items'&&focused&&focused.streamxRecord)rememberSelection(focused.streamxRecord);},context:remoteContext,keys:window.StreamXRemote.register(window.tizen&&window.tizen.tvinputdevice),
-  ok:function(context,el){if(fullResetActive&&el===$('full-reset-restart')&&fullResetController&&fullResetController.status().restartSafe===true)return false;if(resetInProgress)return true;if(!$('full-reset-dialog').classList.contains('hidden')&&!$('full-reset-dialog').contains(el))return true;if(!$('reset-dialog').classList.contains('hidden')&&!$('reset-dialog').contains(el))return true;if(context==='performance'){renderMetrics();return true;}if(context==='settings'&&!$('settings').contains(el)){settingsFallback().focus();return true;}if(context==='error-dialog'&&!$('playback-error').contains(el)){$('dismiss-error').focus();return true;}if(context==='resume-dialog'&&!$('vod-resume').contains(el)){$('vod-continue').focus();return true;}if(context==='vod-controls'&&!$('vod-controls').contains(el)){$('vod-play').focus();return true;}if(el&&el.tagName==='BUTTON')return false;if(context==='vod-fullscreen')return vod.open();if(context==='live-fullscreen'||context==='info-overlay')return playback.ok();return false;},
+  ok:function(context,el){if(fullResetActive&&el===$('full-reset-restart')&&fullResetController){var resetStatus=fullResetController.status();if(resetStatus.restartSafe===true||resetStatus.returnSafe===true)return false;}if(resetInProgress)return true;if(!$('full-reset-dialog').classList.contains('hidden')&&!$('full-reset-dialog').contains(el))return true;if(!$('reset-dialog').classList.contains('hidden')&&!$('reset-dialog').contains(el))return true;if(context==='performance'){renderMetrics();return true;}if(context==='settings'&&!$('settings').contains(el)){settingsFallback().focus();return true;}if(context==='error-dialog'&&!$('playback-error').contains(el)){$('dismiss-error').focus();return true;}if(context==='resume-dialog'&&!$('vod-resume').contains(el)){$('vod-continue').focus();return true;}if(context==='vod-controls'&&!$('vod-controls').contains(el)){$('vod-play').focus();return true;}if(el&&el.tagName==='BUTTON')return false;if(context==='vod-fullscreen')return vod.open();if(context==='live-fullscreen'||context==='info-overlay')return playback.ok();return false;},
  navigate:function(key,context){if(context==='operation')return;if(context==='performance'){if(key==='Back'){$('metrics-panel').classList.add('hidden');$('metrics-btn').focus();}else $('metrics-panel').scrollTop+=key==='ArrowUp'?-40:key==='ArrowDown'?40:key==='ArrowLeft'?-200:200;return;}if(context==='storage-status'){var scroller=$('settings').querySelector('.settings-scroll');if(key==='Back')$('storage-info').focus();else if(key==='ArrowLeft')activeSettingsCategory().focus();else if(key==='ArrowUp'&&scroller.scrollTop<=0)modalMove(key);else if(key==='ArrowUp'||key==='ArrowDown')scroller.scrollTop+=key==='ArrowUp'?-80:80;return;}if(context==='error-dialog'){if(key==='Back')dismissError();else $('dismiss-error').focus();return;}if(context==='settings'){if(resetInProgress)return;if(key==='Back'&&!$('full-reset-dialog').classList.contains('hidden'))dismissFullReset();else if(key==='Back'&&!$('reset-dialog').classList.contains('hidden'))dismissReset();else if(key==='Back')closeSettings();else modalMove(key);return;}
   if(context==='resume-dialog'||context==='vod-controls'){vod.navigate(key);return;}
   if(context==='movie-detail'){if(key==='Back')closeMovieDetail(true);else if(key==='ArrowLeft'&&!$('detail-play').disabled)$('detail-play').focus();else if(key==='ArrowRight')$('detail-back').focus();return;}

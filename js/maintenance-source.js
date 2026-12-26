@@ -32,10 +32,10 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
   }
   function inspect(v) {
     var a = v.active, m = v.metadata, g, i, type;
-    if (!v.bootstrap || v.bootstrap.key !== 'bootstrap' || v.bootstrap.attempted !== true ||
+    if (!v.bootstrap || v.bootstrap.key !== 'bootstrap' || typeof v.bootstrap.attempted !== 'boolean' ||
         v.lease !== undefined || v.quarantine !== undefined || v.retirement !== undefined) return null;
     if (!a) {
-      if (v.active !== undefined || v.entries !== 0 || v.meta !== 0 || !v.reset ||
+      if (v.bootstrap.attempted !== true || v.active !== undefined || v.entries !== 0 || v.meta !== 0 || !v.reset ||
           v.reset.key !== 'resetSource' || !source(v.reset.url)) return null;
       return v.reset.url;
     }
@@ -66,7 +66,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
     if (!integer(timeout) || timeout < 1 || timeout > 60000) timeout = 15000;
     return function preflight(callback) {
       var request, db = null, tx = null, done = false, upgrading = false, timer;
-      var values = {}, pending = 0, failed = false;
+      var values = {}, pending = 0, failed = false, failureCode = null;
       function close() {
         var closing = db;
         if (!closing) return true;
@@ -92,8 +92,15 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
       function fail(code) {
         if (done) return;
         failed = true;
+        if (code === 'TIMEOUT') {
+          failureCode = code;
+          if (tx) { try { tx.abort(); } catch (ignore) {} }
+          finish(code);
+          return;
+        }
+        if (!failureCode) failureCode = code;
         if (tx) { try { tx.abort(); } catch (ignore) {} }
-        finish(code);
+        else finish(failureCode, undefined, true);
       }
       function read(req, name, handler) {
         pending += 1;
@@ -134,11 +141,15 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
             }
             db.onversionchange = function () { fail('VERSION_CHANGED'); };
             tx = db.transaction(STORES, 'readonly');
-            tx.onabort = function () { finish('TRANSACTION_ABORTED', undefined, true); };
-            tx.onerror = function () { fail('TRANSACTION_FAILED'); };
+            tx.onabort = function () { finish(failureCode || 'TRANSACTION_ABORTED', undefined, true); };
+            tx.onerror = function () {
+              failed = true;
+              if (!failureCode) failureCode = 'TRANSACTION_FAILED';
+            };
             tx.oncomplete = function () {
               var selected;
               if (done) return;
+              if (failureCode) { finish(failureCode, undefined, true); return; }
               if (failed || pending !== 0) { finish('READ_FAILED', undefined, true); return; }
               try { selected = inspect(values); }
               catch (ignore) { finish('STATE_INVALID', undefined, true); return; }
