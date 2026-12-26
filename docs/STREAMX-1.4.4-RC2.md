@@ -21,37 +21,56 @@ unverändert.
 
 ## 26.12.2026: Playlist-Quellerhalt und Spiegel
 
-### In-App-Wartung: sichere Teilintegration, Löschung noch gesperrt
+### In-App-Wartung: experimenteller vollständiger Löschablauf
 
-Die aktuelle Owner-Direktive ersetzt weitere Diagnose-App- und TV-Arbeit.
-Die normale App prüft vor Repository-Erzeugung und IDB-Open die bekannten
-Diagnosemarker und den reservierten Wartungsmarker. Ein unbekannter,
-unlesbarer oder nicht abgeschlossener Zustand zeigt eine feste
-Support-Meldung und startet weder Repository noch Synchronisierung.
-Bestätigte `complete`-Marker der bisherigen Diagnose werden akzeptiert;
-der neue Wartungsmarker bleibt bis zur Definition eines überprüften
-Terminalprotokolls vollständig gesperrt.
+Der aktuelle Produktionscode enthält eine eigenständige, experimentelle
+Wartungsaktion in den Speicher-/Diagnose-Einstellungen: „Datenbank vollständig
+löschen“. Sie ist von „Lokalen Katalog löschen“ getrennt und erfordert eine
+zweite Fernbedienungsbestätigung. Die Aktion beendet Wiedergabe und laufende
+Such-/Listenarbeit, verweigert den Start bei aktiver Synchronisierung oder
+Speicherunsicherheit und öffnet erst dann die Wartungssequenz.
 
-Der normale Build enthält einen separaten read-only Quellprüfer und der
-IDB-Treiber eine explizite, einseitige Quieszenz-Sperre. Der Quellprüfer
-prüft committed Paar und Indexzähler bzw. einen leeren Katalog mit gültigem
-`resetSource`, nicht jeden Datensatz. Die Sperre verhindert neue lokale
-Treiberarbeit und wartet auf native Terminalereignisse; sie kontrolliert
-keine anderen Instanzen oder nach Neustart unbekannte Requests. Beide
-Bausteine sind **noch nicht zu einer vollständigen Wartungsaktion
-verbunden**. Es existiert keine zusätzliche Reset-Schaltfläche und kein
-produktives `deleteDatabase`.
+Die Sequenz sperrt im Repository weitere lokale Arbeit einseitig. Die Sperre
+wartet auf native Terminalereignisse laufender Treiberarbeit, setzt jedoch
+keine explizite Plattform-, Instanz- oder Crash-Exklusivität voraus. Danach
+führt ein read-only Vorprüfer eine autoritative Prüfung des committed
+aktiven Katalogpaares und der Index-/Metadatenzähler bzw. des leeren
+Katalogzustands mit gültigem `resetSource` aus; er ist keine vollständige
+Auditierung aller Datensätze.
 
-Vor der destruktiven Verdrahtung müssen insbesondere App-weite Arbeit
-(einschließlich Audit, Playback und eigener Vorprüfungsverbindung) sicher
-beendet, eine explizite Fernbedienungsbestätigung, Markerschreiben und
-Rohspiegel-Prüfung mit der nativen Löschung verbunden und der
-Terminal-/Restart-Ablauf einschließlich wiederholter legitimer Wartung
-end-to-end geprüft werden. Der bestehende logische Katalogreset bleibt
-unverändert. Der reservierte Marker hat derzeit keinen produktiven Writer;
-ein gesperrter Zustand darf nicht durch automatisches Löschen des Markers
-umgangen werden. Local-Storage-Marker und Readback sind nur best effort,
-keine nachgewiesene Crash-Dauerhaftigkeit. Keine TV-Aktion oder Release.
+Nur ein gültiger autoritativer Wert wird in den bestehenden Rohspiegel
+`streamx_playlist_url` geschrieben und unmittelbar durch Readback geprüft.
+Ein wartungsinternes `preparing`/`pending`-/`complete`-Merkmal wird in
+Local Storage geführt. Es sperrt einen neuen Start bei unbekanntem,
+unlesbarem oder nicht abgeschlossenem Zustand; bereits bekannte
+`complete`-Werte der alten Diagnose bleiben zulässig. `blocked`, Timeout,
+Quoten-, Quell-, Spiegel-, Marker- oder nicht nachgewiesene native
+Ergebnisse bleiben fail-closed und dürfen nicht durch einen automatischen
+Retry oder die normale App entsperrt werden. Bei einer bekannten
+terminalen Ablehnung vor dem Löschstart kann die Wartung den Marker
+nachgewiesen auf seinen vorherigen Zustand zurücksetzen und eine
+ausdrückliche Neustartfreigabe anbieten; Unsicherheit, abgebrochene,
+unverifizierte oder nicht terminale Fälle bleiben gesperrt.
+
+Der Marker ist nur best effort. Local-Storage-Write und Readback beweisen
+weder Crash-Dauerhaftigkeit noch eine native Storage-Origin oder
+instanzübergreifende Exklusivität. Verlust oder spätes Eintreffen eines
+unbekannten Zustands darf nicht als Erfolg interpretiert werden.
+
+Nach abgeschlossenem, nativ gemeldetem `deleteDatabase`-Erfolg prüft die
+Wartung den Rohspiegel und setzt den Marker auf `complete`. Erst dann wird
+eine ausdrückliche „App neu starten“-Schaltfläche freigegeben; ein
+Wiederimport oder Neustart erfolgt nicht automatisch. Bei Erfolg würde
+die vollständige Datenbank einschließlich gespeicherter App-Einstellungen
+entfernt; Resume bleibt separat in Local Storage. Die vollständige
+DB-Löschung und Resume-Dauerhaftigkeit sind kein belegter TV-Nachweis.
+
+Das Implementierungsmodell ist ein experimenteller Kandidat, keine
+Freigabe für TV-Erfolg. Native Verhalten, Marker-Dauerhaftigkeit,
+Repeated-Restart-Semantik, Quota und physische Speicherfreigabe sind auf
+Tizen 4.0 / dem 2018-Samsung-TV noch nicht gerätevalidiert. Keine TV-Aktion
+oder Signierung ist hier angeordnet; historische Diagnosebuilds und deren
+Abläufe bleiben unverändert.
 
 ### Getrennter Rohspiegel-Diagnosebuild (experimentell)
 

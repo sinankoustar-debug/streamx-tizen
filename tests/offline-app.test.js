@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const Repository=require('../js/catalog-repository');
 const {model}=require('./helpers/idb-model');
-const {harness,until,tick}=require('./helpers/app-model');
+const {harness,until,tick,deletableModel}=require('./helpers/app-model');
 const makePlaylist=require('../scripts/generate-synthetic-playlist').makePlaylist;
 const NAME=Repository.DATABASE_NAME;
 const url=n=>'https://streamx-test.invalid/list-'+n;
@@ -23,9 +23,9 @@ function decorateProgress(h,hook){const original=h.repo.sync;h.repo.sync=(input,
 test('startup maintenance gate blocks unsafe markers and all interactive routes before repository creation',async t=>{
  const keys=['streamx_delete_diagnostic_v1','streamx_source_diagnostic_v1','streamx_maintenance_v1'];
  const cases=[];
- for(const key of keys)for(const value of ['pending','unknown','blocked','timeout','interrupted','failed','', '{}'])cases.push({key,value});
+ for(const key of keys)for(const value of ['preparing','pending','unknown','blocked','timeout','interrupted','failed','', '{}'])cases.push({key,value});
  for(const value of ['clearing-source','deleted','probing'])cases.push({key:keys[0],value});
- cases.push({key:keys[2],value:'complete'});
+ for(const value of ['Complete','complete ','"complete"'])cases.push({key:keys[2],value});
  for(const key of keys)cases.push({readFailure:key});
  cases.push({storageFailure:true});
  for(const item of cases){
@@ -47,7 +47,7 @@ test('startup maintenance gate blocks unsafe markers and all interactive routes 
  }
 });
 test('completed diagnostics permit ordinary offline startup',async t=>{
- const data=await seed(4,small());data.store.set('streamx_delete_diagnostic_v1','complete');data.store.set('streamx_source_diagnostic_v1','complete');
+ const data=await seed(4,small());data.store.set('streamx_delete_diagnostic_v1','complete');data.store.set('streamx_source_diagnostic_v1','complete');data.store.set('streamx_maintenance_v1','complete');
  const h=await app(t,data);assert.equal(h.calls.methods.init,1);assert.equal(h.state.catalog.count,4);
  assert.equal(h.requests.length,0);assert(h.el('startup-blocked').classList.contains('hidden'));
 });
@@ -146,6 +146,67 @@ test('confirmed reset stops playback, preserves source and preferences, and requ
  await until(()=>h.context.location.reloaded);assert.equal(h.native.state,'NONE');assert.equal(h.db.inspect(NAME,'catalogEntries').length,0);assert.equal(h.db.inspect(NAME,'catalogMeta').length,0);assert.equal(pair(h),undefined);assert.equal(h.requests.length,0);h.close();
  const next=await app(t,data);assert.equal(next.requests.length,0);assert.equal(next.store.get('streamx_playlist_url'),url('old'));assert.equal((await call(next.repo,'getConfiguration',{})).seedUrl,url('old'));assert.deepEqual(next.db.inspect(NAME,'appState').find(v=>v.key==='preferences'),preferences);
  next.respond(async()=>response(small()));next.start(url('new'));await next.settle();assert.equal(next.requests.length,1);assert.equal(next.state.activeUrl,url('new'));assert.equal(next.native.state,'NONE');
+});
+function fullResetFakes(options={}){
+ const result={deletes:0,preflights:0,entries:0,request:null};
+ result.beforeStart=c=>{
+  const create=c.StreamXRepository.create;
+  c.StreamXRepository.create=function(...args){const repo=create(...args);repo.enterMaintenance=cb=>{result.entries++;if(options.maintenance)options.maintenance(cb);else cb(null);};return repo;};
+  c.StreamXMaintenanceSource.create=()=>cb=>{result.preflights++;if(options.preflight)options.preflight(cb);else cb(null,url('old'));};
+  c.indexedDB.deleteDatabase=()=>{result.deletes++;return result.request={};};
+  const controller=c.StreamXMaintenanceController.create;
+  c.StreamXMaintenanceController.create=input=>controller({...input,timeoutMs:options.timeoutMs||1000});
+ };
+ return result;
+}
+function openFullReset(h){
+ h.pointer(h.el('settings-btn'));h.el('settings').querySelector('[data-settings-category="storage"]').click();
+ h.advance(1300);h.pointer(h.el('full-reset'));
+}
+test('experimental full reset requires remote confirmation and explicit restart after verified late success',async t=>{
+ const f=fullResetFakes({timeoutMs:20}),data=await seed(4,small()),h=await app(t,{...data,beforeStart:f.beforeStart});
+ h.items()[0].click();openFullReset(h);assert.equal(h.document.activeElement.id,'full-reset-no');
+ h.key(39);assert.equal(h.document.activeElement.id,'full-reset-yes');h.up(39);h.key(13);h.up();
+ assert.equal(h.native.state,'NONE');assert.equal(f.entries,1);assert.equal(f.preflights,1);assert.equal(f.deletes,1);
+ h.el('full-reset-yes').click();h.el('load-playlist').click();assert.equal(f.deletes,1);assert.equal(h.requests.length,0);
+ f.request.onblocked();await new Promise(resolve=>setTimeout(resolve,35));
+ assert(h.el('full-reset-restart').classList.contains('hidden'));assert.equal(h.context.location.reloaded,false);
+ assert.equal(h.store.get('streamx_maintenance_v1'),'pending');f.request.onsuccess();
+ assert.equal(h.store.get('streamx_maintenance_v1'),'complete');assert.equal(h.context.location.reloaded,false);assert.equal(h.document.activeElement.id,'full-reset-restart');
+ h.advance(1300);h.key(13);h.up();assert.equal(h.context.location.reloaded,true);assert.equal(h.requests.length,0);
+});
+test('experimental reset cancellation and unsafe preflight never delete or allow restart',async t=>{
+ const f=fullResetFakes({preflight:cb=>cb({code:'TIMEOUT',outcome:'uncertain'})}),h=await app(t,{...(await seed(4,small())),beforeStart:f.beforeStart});
+ openFullReset(h);h.key(10009);h.up(10009);assert(h.el('full-reset-dialog').classList.contains('hidden'));assert.equal(f.entries,0);
+ h.items()[0].focus();const writes=h.calls.methods.setSelection||0;
+ h.advance(1300);h.pointer(h.el('full-reset'));h.el('full-reset-yes').click();assert.equal(f.entries,1);assert.equal(f.deletes,0);
+ assert(h.el('full-reset-restart').classList.contains('hidden'));h.el('storage-info').click();h.el('load-playlist').click();
+ await new Promise(resolve=>setTimeout(resolve,100));assert.equal(h.calls.methods.setSelection||0,writes);
+ assert.equal(h.calls.methods.storageInfo||0,0);assert.equal(h.requests.length,0);assert.equal(h.context.location.reloaded,false);
+});
+test('terminal pre-delete failure permits only an explicit restart',async t=>{
+ const f=fullResetFakes({preflight:cb=>cb({code:'INVALID',outcome:'terminal'})}),h=await app(t,{...(await seed(4,small())),beforeStart:f.beforeStart});
+ openFullReset(h);h.el('full-reset-yes').click();assert.equal(f.deletes,0);assert.equal(h.context.location.reloaded,false);
+ assert(!h.el('full-reset-restart').classList.contains('hidden'));h.advance(1300);h.pointer(h.el('full-reset-restart'));assert.equal(h.context.location.reloaded,true);assert.equal(h.requests.length,0);
+});
+test('experimental full reset deletes synthetic database and requires explicit restart and import',async t=>{
+ const data=await seed(4,small());
+ data.db.corrupt(NAME,'appState','bootstrap',()=>({key:'bootstrap',attempted:true}));
+ data.db=deletableModel(data.db);
+ const h=await app(t,data);openFullReset(h);h.key(39);h.up(39);h.key(13);h.up();
+ await until(()=>h.store.get('streamx_maintenance_v1')==='complete',1500);
+ assert.equal(h.store.get('streamx_playlist_url'),url('old'));assert.equal(h.context.location.reloaded,false);assert.equal(h.requests.length,0);
+ assert(!h.document.body.textContent.includes(url('old')));h.advance(1300);h.key(13);h.up();assert(h.context.location.reloaded);h.close();
+ const next=await app(t,data);assert.equal(next.state.catalog,null);assert.equal(next.db.inspect(NAME,'catalogEntries').length,0);
+ assert.equal(next.store.get('streamx_playlist_url'),url('old'));assert.equal(next.requests.length,0);assert(!next.document.body.textContent.includes(url('old')));
+ next.start(url('old'));await next.settle();assert.equal(next.requests.length,1);assert.equal(next.state.catalog.count,10);
+});
+test('experimental reset refuses while a sync is active without cancelling it',async t=>{
+ const f=fullResetFakes(),h=await app(t,{beforeStart:f.beforeStart});let resolve;
+ h.respond(()=>new Promise(r=>{resolve=r;}));h.start(url('sync'));await until(()=>!!resolve);
+ h.advance(1300);h.pointer(h.el('full-reset'));h.el('full-reset-yes').click();
+ assert.equal(f.entries,0);assert.equal(f.deletes,0);assert.equal(h.requests.length,1);
+ resolve(response(small()));await h.settle();assert.equal(h.state.catalog.count,4);
 });
 test('failed post-commit mirror update is a warning; next startup repairs from the committed pair',async t=>{
  const data={db:model(),store:new Map([['streamx_playlist_url',url('old')]])};const h=await app(t,data);h.mirror.failWrite=true;h.start(url('new'));await h.settle();

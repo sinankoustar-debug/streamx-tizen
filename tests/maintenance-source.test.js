@@ -46,6 +46,11 @@ async function seed(data) {
 }
 function preflight(factory, options = {}) {
   return new Promise(resolve => Source.create({...options,indexedDB:factory,keyRange:factory.keyRange})(
+    (error, value) => resolve({error:error && error.code || error,value,
+      connections:factory.connections('streamx-catalog-v1')})));
+}
+function observePreflight(factory, options = {}) {
+  return new Promise(resolve => Source.create({...options,indexedDB:factory,keyRange:factory.keyRange})(
     (error, value) => resolve({error,value,connections:factory.connections('streamx-catalog-v1')})));
 }
 
@@ -130,7 +135,7 @@ test('version change and timeout abort active reads and ignore late completions'
     await started;
     if (action === 'version') factory.versionchange('streamx-catalog-v1');
     else timer();
-    assert.deepEqual(results, [{error:action === 'version' ? 'VERSION_CHANGED' : 'TIMEOUT',value:undefined,connections:0}]);
+    assert.deepEqual(results, [{error:{code:action === 'version' ? 'VERSION_CHANGED' : 'TIMEOUT'},value:undefined,connections:0}]);
     await new Promise(resolve => setTimeout(resolve,30));
     assert.equal(results.length,1);
   }
@@ -150,12 +155,110 @@ test('blocked, timeout, upgrade and late open settle once and close', () => {
     if (action === 'upgrade') {
       request.result = db; request.transaction = {abort() { aborted++; }}; request.onupgradeneeded();
       assert.equal(aborted, 1);
+      assert.equal(results.length, 0);
+      request.onerror();
     }
-    assert.equal(results[0].error, {blocked:'OPEN_BLOCKED',timeout:'TIMEOUT',upgrade:'UPGRADE_REQUIRED',error:'OPEN_FAILED'}[action]);
+    assert.deepEqual(results[0].error, {
+      code:{blocked:'OPEN_BLOCKED',timeout:'TIMEOUT',upgrade:'UPGRADE_REQUIRED',error:'OPEN_FAILED'}[action],
+      ...(action === 'upgrade' || action === 'error' ? {outcome:'terminal'} : {})
+    });
     request.result = db; request.onsuccess();
     assert.equal(results.length, 1);
     assert.equal(closed, action === 'upgrade' ? 2 : 1);
   }
+});
+
+test('connection close failure cannot report source success or expose the source', async () => {
+  const factory = await seed(fixture()), originalOpen = factory.open;
+  const reads = [];
+  let closeAttempts = 0;
+  factory.onRequest = ({method}) => { reads.push(method); return null; };
+  factory.open = function (name, version) {
+    const request = originalOpen(name, version);
+    let success;
+    Object.defineProperty(request, 'onsuccess', {
+      configurable: true,
+      get() { return success; },
+      set(handler) {
+        success = function (event) {
+          request.result.close = function () {
+            closeAttempts += 1;
+            throw new Error('synthetic close failure');
+          };
+          return handler.call(request, event);
+        };
+      }
+    });
+    return request;
+  };
+  assert.deepEqual(await observePreflight(factory), {
+    error:{code:'CONNECTION_CLOSE_FAILED'}, value:undefined, connections:1
+  });
+  assert.equal(closeAttempts, 1);
+  assert.ok(reads.length > 0);
+  assert.ok(reads.every(method => method === 'get' || method === 'count'));
+});
+
+test('late native completion after timeout and late timeout after success never resettle', async () => {
+  const timedOutFactory = await seed(fixture());
+  let timeout, timedOutTx;
+  timedOutFactory.afterCommit = tx => {
+    if (tx.mode === 'readonly') {
+      timedOutTx = tx;
+      timeout();
+    }
+  };
+  const timedOut = await new Promise(resolve => Source.create({
+    indexedDB:timedOutFactory, keyRange:timedOutFactory.keyRange,
+    setTimeout(fn) { timeout = fn; return 1; }, clearTimeout() {}
+  })((error, value) => resolve({error, value,
+    connections:timedOutFactory.connections('streamx-catalog-v1')})));
+  assert.deepEqual(timedOut, {error:{code:'TIMEOUT'},value:undefined,connections:0});
+  timedOutTx.oncomplete({target:timedOutTx});
+  timedOutTx.onerror({target:timedOutTx});
+  timedOutTx.onabort({target:timedOutTx});
+
+  const successfulFactory = await seed(fixture()), results = [];
+  let lateTimeout, successfulTx;
+  successfulFactory.afterCommit = tx => {
+    if (tx.mode === 'readonly') successfulTx = tx;
+  };
+  Source.create({
+    indexedDB:successfulFactory, keyRange:successfulFactory.keyRange,
+    setTimeout(fn) { lateTimeout = fn; return 1; }, clearTimeout() {}
+  })((error, value) => results.push({error, value,
+    connections:successfulFactory.connections('streamx-catalog-v1')}));
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.deepEqual(results, [{error:null,value:'fictional-source',connections:0}]);
+  lateTimeout();
+  successfulTx.onabort({target:successfulTx});
+  successfulTx.onerror({target:successfulTx});
+  assert.equal(results.length, 1);
+  assert.equal(results[0].value, 'fictional-source');
+});
+
+test('error contract marks only quiescent native outcomes terminal', async () => {
+  const abort = await seed(fixture());
+  abort.beforeCommit = tx => tx.mode === 'readonly' ? 'AbortError' : null;
+  assert.deepEqual(await observePreflight(abort), {
+    error:{code:'TRANSACTION_ABORTED',outcome:'terminal'},
+    value:undefined,connections:0
+  });
+
+  const readFail = await seed(fixture());
+  readFail.onRequest = ({method}) => method === 'count' ? 'UnknownError' : null;
+  const readFailure = await observePreflight(readFail);
+  assert.deepEqual(readFailure.error, {code:'READ_FAILED'});
+  assert.equal(readFailure.value, undefined);
+  assert.equal(readFailure.connections, 0);
+
+  const blockedRequest = {};
+  const blockedPromise = new Promise(resolve => Source.create({
+    indexedDB:{open() { return blockedRequest; }},
+    keyRange:{bound(){}}, setTimeout() { return 1; }, clearTimeout() {}
+  })((error, value) => resolve({error, value})));
+  blockedRequest.onblocked();
+  assert.deepEqual(await blockedPromise, {error:{code:'OPEN_BLOCKED'},value:undefined});
 });
 
 test('module is inert, ES5, usable as a browser global, and rejects unavailable IDB', () => {
@@ -163,6 +266,6 @@ test('module is inert, ES5, usable as a browser global, and rejects unavailable 
   require('internal/deps/acorn/acorn/dist/acorn').parse(text, {ecmaVersion:5});
   const context = {setTimeout,clearTimeout}; vm.runInNewContext(text, context);
   const results = [];
-  context.StreamXMaintenanceSource.create()((e, value) => results.push([e,value]));
+  context.StreamXMaintenanceSource.create()((e, value) => results.push([e && e.code,value]));
   assert.deepEqual(results, [['UNAVAILABLE',undefined]]);
 });

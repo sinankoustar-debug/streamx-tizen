@@ -7,6 +7,24 @@ const {avplayModel}=require('./avplay-model');
 const makePlaylist=require('../../scripts/generate-synthetic-playlist').makePlaylist;
 const tick=()=>new Promise(resolve=>setTimeout(resolve,1));
 async function until(predicate,timeout=30000){const start=Date.now();while(!predicate()){if(Date.now()-start>timeout)throw new Error('HOST_MODEL_WAIT_TIMEOUT');await tick();}}
+// Synthetic deletion swaps the entire backing model only after every connection closes.
+function deletableModel(initial){
+ let current=initial;
+ return new Proxy({},{
+  get(_target,key){
+   if(key==='deleteDatabase')return name=>{
+    const request={};
+    queueMicrotask(()=>{
+     if(current.connections(name)){if(request.onblocked)request.onblocked();return;}
+     current=model();if(request.onsuccess)request.onsuccess();
+    });
+    return request;
+   };
+   return current[key];
+  },
+  set(_target,key,value){current[key]=value;return true;}
+ });
+}
 function trackExactlyOnce(calls,method,callback,onCall){
  let pending=true;
  return function(...result){if(pending){pending=false;calls.pending--;calls.completed=calls.completed||{};calls.completed[method]=(calls.completed[method]||0)+1;}else calls.duplicates.push(method);if(onCall)onCall(method,result[0],result[1]);callback(...result);};
@@ -73,7 +91,7 @@ function harness(options={}){
  }
  // The simplified parser deliberately ignores text: behavior assertions use actual
  // text produced by app.js and public IDs/attributes, not a layout/browser claim.
- const mirror={failRead:false,failWrite:false,getItem(k){if(mirror.failRead)throw Error('synthetic-sensitive-error');return store.has(k)?store.get(k):null;},setItem(k,v){if(mirror.failWrite)throw Error('synthetic-sensitive-error');writes.push([k,v]);store.set(k,v);}};
+ const mirror={failRead:false,failWrite:false,getItem(k){if(mirror.failRead)throw Error('synthetic-sensitive-error');return store.has(k)?store.get(k):null;},setItem(k,v){if(mirror.failWrite)throw Error('synthetic-sensitive-error');writes.push([k,v]);store.set(k,v);},removeItem(k){if(mirror.failWrite)throw Error('synthetic-sensitive-error');store.delete(k);}};
  const location={reloaded:false,reload(){location.reloaded=true;if(options.onReload)options.onReload();}};
  const context=vm.createContext({document,window:null,location,Promise,URLSearchParams,indexedDB:db,IDBKeyRange:db.keyRange,localStorage:mirror,
   Image:function(){const img=element('img');images.push(img);if(!options.manualImages)queueMicrotask(()=>{if(img.onload)img.onload();});return img;},
@@ -88,7 +106,7 @@ function harness(options={}){
  nativeView.play=nativeView.pause=nativeView.load=()=>{throw Error('HTML5_FALLBACK_FORBIDDEN');};
  const originalEmit=nativeView.emit;nativeView.emit=(type,extra)=>type==='error'?native.error('PLAYER_ERROR_NOT_SUPPORTED_FORMAT'):originalEmit(type,extra);
  context.webapis=options.noAVPlay?undefined:{avplay:native.api};
- for(const name of ['startup-trace','performance-metrics','m3u-parser','catalog','idb-store','catalog-repository','list-data','series-browser','virtual-list','catalog-browser','logo-loader','remote-controller','player-avplay','resume-store','playback-session','vod-controls','playback-ui'])vm.runInContext(fs.readFileSync('js/'+name+'.js','utf8'),context);
+ for(const name of ['startup-trace','performance-metrics','m3u-parser','catalog','idb-store','maintenance-source','maintenance-controller','catalog-repository','list-data','series-browser','virtual-list','catalog-browser','logo-loader','remote-controller','player-avplay','resume-store','playback-session','vod-controls','playback-ui'])vm.runInContext(fs.readFileSync('js/'+name+'.js','utf8'),context);
  // Paired benchmarks may inject a published repository implementation in RAM.
  // Production/default tests still execute the actual browser module above.
  if(options.repositoryCreate)context.StreamXRepository.create=options.repositoryCreate;
@@ -126,4 +144,4 @@ function harness(options={}){
   close(){if(context.__testAPI){context.__testAPI.seriesView.reset();context.__testAPI.vod.destroy();context.__testAPI.player.destroy();if(native.busy)native.complete();context.__testAPI.remote.destroy();context.__testAPI.playback.destroy();context.__testAPI.logos.destroy();context.__testRepo.close();}closed=true;for(const timer of timers)clearTimeout(timer);timers.clear();calls.assertExactlyOnce();}
  };return api;
 }
-module.exports={harness,until,tick,trackExactlyOnce};
+module.exports={harness,until,tick,trackExactlyOnce,deletableModel};

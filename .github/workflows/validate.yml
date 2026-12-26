@@ -71,6 +71,7 @@ jobs:
           node --check js/m3u-parser.js
           node --check js/catalog.js
           node --check js/idb-store.js
+          node --check js/maintenance-controller.js
           node --check js/catalog-repository.js
           node --check js/catalog-browser.js
           node --check js/performance-metrics.js
@@ -152,6 +153,8 @@ jobs:
         run: node --expose-internals --test tests/tizen4-source-preflight.test.js tests/tizen4-source-controller.test.js
       - name: Test maintenance source
         run: node --expose-internals --test tests/maintenance-source.test.js
+      - name: Test maintenance controller
+        run: node --expose-internals --test tests/maintenance-controller.test.js
       - name: Benchmark offline synthetic workloads
         run: node --expose-gc scripts/benchmark-playlist.js
       - name: Benchmark synthetic repository model (not native IDB)

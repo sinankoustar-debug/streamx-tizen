@@ -67,12 +67,26 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
     return function preflight(callback) {
       var request, db = null, tx = null, done = false, upgrading = false, timer;
       var values = {}, pending = 0, failed = false;
-      function close() { if (db) { try { db.close(); } catch (ignore) {} db = null; } }
-      function finish(error, result) {
+      function close() {
+        var closing = db;
+        if (!closing) return true;
+        db = null;
+        try { closing.close(); return true; }
+        catch (ignore) { return false; }
+      }
+      function finish(error, result, terminal) {
+        var closed;
         if (done) return;
         done = true;
         if (timer !== undefined) cancel(timer);
-        close();
+        closed = close();
+        if (!closed && !error) error = 'CONNECTION_CLOSE_FAILED';
+        if (error) {
+          error = { code: error };
+          if (terminal && closed) error.outcome = 'terminal';
+        } else if (!terminal || !closed) {
+          error = { code: 'PREFLIGHT_INCOMPLETE' };
+        }
         callback(error, error ? undefined : result);
       }
       function fail(code) {
@@ -96,7 +110,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
       function prefix(parts) { return options.keyRange.bound(parts, parts.concat([[]])); }
       if (!options.indexedDB || typeof options.indexedDB.open !== 'function' ||
           !options.keyRange || typeof options.keyRange.bound !== 'function') {
-        finish('UNAVAILABLE'); return;
+        finish('UNAVAILABLE', undefined, true); return;
       }
       timer = schedule(function () { fail('TIMEOUT'); }, timeout);
       try {
@@ -106,27 +120,29 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
           db = request.result;
           try { request.transaction.abort(); } catch (ignore) {}
           if (done) close();
-          else finish('UPGRADE_REQUIRED');
         };
         request.onblocked = function () { finish('OPEN_BLOCKED'); };
-        request.onerror = function () { finish(upgrading ? 'UPGRADE_REQUIRED' : 'OPEN_FAILED'); };
+        request.onerror = function () { finish(upgrading ? 'UPGRADE_REQUIRED' : 'OPEN_FAILED', undefined, true); };
         request.onsuccess = function () {
           var state, meta, entries;
           db = request.result;
           if (done) { close(); return; }
+          if (upgrading) { finish('UPGRADE_REQUIRED', undefined, true); return; }
           try {
-            if (db.version !== 1 || db.objectStoreNames.length !== STORES.length) { finish('SCHEMA_MISMATCH'); return; }
+            if (db.version !== 1 || db.objectStoreNames.length !== STORES.length) {
+              finish('SCHEMA_MISMATCH', undefined, true); return;
+            }
             db.onversionchange = function () { fail('VERSION_CHANGED'); };
             tx = db.transaction(STORES, 'readonly');
-            tx.onabort = function () { finish('TRANSACTION_ABORTED'); };
+            tx.onabort = function () { finish('TRANSACTION_ABORTED', undefined, true); };
             tx.onerror = function () { fail('TRANSACTION_FAILED'); };
             tx.oncomplete = function () {
               var selected;
               if (done) return;
-              if (failed || pending !== 0) { finish('READ_FAILED'); return; }
+              if (failed || pending !== 0) { finish('READ_FAILED', undefined, true); return; }
               try { selected = inspect(values); }
-              catch (ignore) { finish('STATE_INVALID'); return; }
-              finish(selected === null ? 'STATE_INVALID' : null, selected);
+              catch (ignore) { finish('STATE_INVALID', undefined, true); return; }
+              finish(selected === null ? 'STATE_INVALID' : null, selected, true);
             };
             if (!schema(tx)) { fail('SCHEMA_MISMATCH'); return; }
             state = tx.objectStore('appState'); meta = tx.objectStore('catalogMeta'); entries = tx.objectStore('catalogEntries');
@@ -154,7 +170,10 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
             read(entries.count(), 'entries');
           } catch (ignore) { fail('SCHEMA_OR_READ_FAILED'); }
         };
-      } catch (ignore) { fail('OPEN_FAILED'); }
+      } catch (ignore) {
+        if (!request) finish('OPEN_FAILED', undefined, true);
+        else fail('OPEN_FAILED');
+      }
     };
   }
   return { create: create };

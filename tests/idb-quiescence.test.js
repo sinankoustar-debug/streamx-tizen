@@ -2,6 +2,8 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const Store=require('../js/idb-store.js');
+const Repository=require('../js/catalog-repository.js');
+const makePlaylist=require('../scripts/generate-synthetic-playlist').makePlaylist;
 const {model}=require('./helpers/idb-model.js');
 const NAME=Store.NAME;
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -196,4 +198,89 @@ test('repeated normal open/close prunes and closes each connection once',async()
  const repeated=await Promise.all([quiesce(store),quiesce(store)]);
  assert.deepEqual(repeated,[null,null]);
  assert.equal(gate.closes,3);assert.equal(db.connections(NAME),0);
+});
+
+test('repository refuses maintenance during sync without cancelling it',async()=>{
+ const db=model(),repo=Repository.create({indexedDB:db,keyRange:db.keyRange});
+ let supply;
+ const syncing=call(repo,'sync',{sourceUrl:'https://streamx-test.invalid/list',load(done){supply=done;}});
+ await waitFor(()=>supply);
+ await assert.rejects(call(repo,'enterMaintenance'),{code:'REPO_SYNC_BUSY'});
+ supply(null,makePlaylist(10));assert.equal((await syncing).catalog.count,10);
+ assert.equal((await call(repo,'getActive')).catalog.count,10);
+ await call(repo,'enterMaintenance');assert.equal(db.connections(NAME),0);
+});
+
+test('repository refuses active standalone mutation and uncertain recovery',async()=>{
+ const db=model(),gate=terminalGate(db);
+ const repo=Repository.create({indexedDB:db,keyRange:db.keyRange,timeoutMs:8,terminalGraceMs:8});
+ await call(repo,'init');gate.arm((names,mode)=>mode==='readwrite');
+ db.delayRequest=()=>100;
+ const write=call(repo,'claimBootstrap');
+ await waitFor(()=>gate.held);
+ await assert.rejects(call(repo,'enterMaintenance'),{code:'REPO_SYNC_BUSY'});
+ await assert.rejects(write,{code:'REPO_TRANSACTION_TIMEOUT',outcome:'uncertain'});
+ await assert.rejects(call(repo,'enterMaintenance'),{code:'REPO_STORAGE_UNCERTAIN'});
+ db.delayRequest=null;gate.release();
+ await waitFor(()=>!repo.getStorageDiagnostics().recoveryRequired);
+ await call(repo,'enterMaintenance');assert.equal(db.connections(NAME),0);
+});
+
+test('repository cancels audit and info, waits for late read terminal, and fences further access',async()=>{
+ const db=model(),gate=terminalGate(db),repo=Repository.create({indexedDB:db,keyRange:db.keyRange,timeoutMs:500});
+ await call(repo,'sync',{sourceUrl:'https://streamx-test.invalid/list',text:makePlaylist(100)});
+ await call(repo,'startup');
+ let auditYielded=false;
+ const audit=new Promise(resolve=>repo.auditStartup((error,result)=>resolve({error,result}),()=>{auditYielded=true;return true;}));
+ await waitFor(()=>auditYielded);
+ gate.arm((names,mode)=>mode==='readonly');
+ let reopenError,opens=0;
+ const nativeOpen=db.open;db.open=function(){opens+=1;return nativeOpen.apply(db,arguments);};
+ const info=new Promise(resolve=>repo.storageInfo((error,result)=>{
+  repo.init(e=>{reopenError=e;});resolve({error,result});
+ }));
+ await waitFor(()=>gate.held);
+ let done=false;
+ const barrier=call(repo,'enterMaintenance').then(()=>{done=true;});
+ assert.equal((await info).result.status,'cancelled');
+ assert.equal(reopenError.code,'REPO_MAINTENANCE');
+ await wait(0);assert.equal(done,false);assert.equal(db.connections(NAME),1);
+ const transactions=db.metrics.transactions;
+ await assert.rejects(call(repo,'init'),{code:'REPO_MAINTENANCE'});
+ await assert.rejects(call(repo,'claimBootstrap'),{code:'REPO_MAINTENANCE'});
+ gate.release();await barrier;
+ assert.equal(db.connections(NAME),0);
+ assert.equal((await audit).result.status,'cancelled');
+ await assert.rejects(call(repo,'getActive'),{code:'REPO_MAINTENANCE'});
+ await call(repo,'enterMaintenance');await wait(10);
+ assert.equal(db.metrics.transactions,transactions);assert.equal(opens,0);
+});
+
+test('repository waits for late open before completing maintenance',async()=>{
+ const db=model(),seed=Repository.create({indexedDB:db,keyRange:db.keyRange});
+ await call(seed,'init');seed.close();
+ const repo=Repository.create({indexedDB:db,keyRange:db.keyRange,timeoutMs:15});
+ db.hang=true;
+ await assert.rejects(call(repo,'init'),{code:'REPO_OPEN_TIMEOUT'});
+ let done=false;
+ const barrier=call(repo,'enterMaintenance').then(()=>{done=true;});
+ await wait(0);assert.equal(done,false);
+ await assert.rejects(call(repo,'init'),{code:'REPO_MAINTENANCE'});
+ db.resumeOpen();await barrier;assert.equal(db.connections(NAME),0);
+});
+
+test('repository aborts foreground reads and keeps a timed-out barrier permanently uncertain',async()=>{
+ const db=model(),gate=terminalGate(db),repo=Repository.create({indexedDB:db,keyRange:db.keyRange,timeoutMs:20,terminalGraceMs:10});
+ await call(repo,'init');gate.arm((names,mode)=>mode==='readonly');
+ db.delayRequest=()=>100;
+ const read=call(repo,'getActive');
+ await waitFor(()=>gate.held);
+ const barrier=call(repo,'enterMaintenance');
+ await assert.rejects(barrier,{code:'REPO_QUIESCENCE_UNCERTAIN',outcome:'uncertain'});
+ assert.equal(db.connections(NAME),1);
+ gate.release();
+ await assert.rejects(read,{code:'REPO_CANCELLED'});
+ await wait(0);assert.equal(db.connections(NAME),0);
+ await assert.rejects(call(repo,'enterMaintenance'),{code:'REPO_QUIESCENCE_UNCERTAIN',outcome:'uncertain'});
+ await assert.rejects(call(repo,'init'),{code:'REPO_MAINTENANCE'});
 });

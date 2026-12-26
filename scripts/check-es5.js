@@ -8,7 +8,7 @@ var childProcess = require('child_process');
 var acorn;
 try { acorn = require('internal/deps/acorn/acorn/dist/acorn'); }
 catch (ignore) { throw new Error('ES5 parser unavailable. Run with node --expose-internals; no dependencies were installed.'); }
-var files = ['js/startup-trace.js','js/series-browser.js','app.js', 'js/performance-metrics.js', 'js/list-data.js', 'js/logo-loader.js','js/remote-controller.js','js/player-avplay.js','js/resume-store.js','js/playback-session.js','js/vod-controls.js','js/playback-ui.js','js/virtual-list.js', 'js/m3u-parser.js', 'js/catalog.js', 'js/idb-store.js', 'js/maintenance-source.js', 'js/catalog-repository.js', 'js/catalog-browser.js'];
+var files = ['js/startup-trace.js','js/series-browser.js','app.js', 'js/performance-metrics.js', 'js/list-data.js', 'js/logo-loader.js','js/remote-controller.js','js/player-avplay.js','js/resume-store.js','js/playback-session.js','js/vod-controls.js','js/playback-ui.js','js/virtual-list.js', 'js/m3u-parser.js', 'js/catalog.js', 'js/idb-store.js', 'js/maintenance-source.js', 'js/maintenance-controller.js', 'js/catalog-repository.js', 'js/catalog-browser.js'];
 function checkInlineScripts(html) {
   var output;
   try {

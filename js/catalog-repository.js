@@ -45,6 +45,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
     var schedule = options.setTimeout || setTimeout, unschedule = options.clearTimeout || clearTimeout;
     var leaseMs = options.leaseMs || 120000, downloadMs = options.downloadTimeoutMs || 60000;
     var resetting = false, auditEpoch = 0, provisional = null, resetDiagnostic = null;
+    var maintenance = false, maintenanceReady = false, maintenanceResult, maintenanceWaiters = [], mutations = 0, writes = 0, reads = [];
     var op = null, fresh = false, verified = null, bulkUnavailable = false;
     var smallWrites = false, lastSync = null, storageReport = newReport('idle');
     // Tokens of finished local owners whose lease delete failed or whose
@@ -63,6 +64,65 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
         reconcile();
       },
       onVersionChange: function () { verified = null; fresh = false; if (op) cancel(op, 'REPO_VERSION_CHANGED'); } });
+    var nativeRun = driver.run;
+    driver.run = function (names, mode, body, callback, runOptions) {
+      if (mode !== 'readwrite') {
+        var read = { handle: null }, completed = false;
+        reads.push(read);
+        var handle = nativeRun(names, mode, body, function (e, result) {
+          completed = true;
+          var index = reads.indexOf(read);
+          if (index >= 0) reads.splice(index, 1);
+          callback(e, result);
+        }, runOptions);
+        if (!completed) read.handle = handle;
+        return handle;
+      }
+      writes += 1;
+      return nativeRun(names, mode, body, function (e, result) {
+        writes -= 1;
+        callback(e, result);
+      }, runOptions);
+    };
+    function mutation(fn) {
+      return function () {
+        var args = Array.prototype.slice.call(arguments), callback = args[args.length - 1];
+        if (maintenance) { callback(err('REPO_MAINTENANCE')); return; }
+        mutations += 1;
+        args[args.length - 1] = function () {
+          mutations -= 1;
+          callback.apply(null, arguments);
+        };
+        return fn.apply(null, args);
+      };
+    }
+    function enterMaintenance(callback) {
+      if (maintenance) {
+        if (maintenanceReady) callback(maintenanceResult);
+        else maintenanceWaiters.push(callback);
+        return;
+      }
+      if (op || resetting || mutations || writes) { callback(err('REPO_SYNC_BUSY')); return; }
+      if (driver.uncertain() || recovery) { callback(err('REPO_STORAGE_UNCERTAIN')); return; }
+      maintenance = true;
+      maintenanceWaiters.push(callback);
+      auditEpoch += 1; provisional = null; verified = null; fresh = false;
+      var setup = true, settled = false;
+      function finish() {
+        if (setup || !settled) return;
+        maintenanceReady = true;
+        var list = maintenanceWaiters, i;
+        maintenanceWaiters = [];
+        for (i = 0; i < list.length; i += 1) {
+          try { list[i](maintenanceResult); } catch (ignore) { /* Independent waiters. */ }
+        }
+      }
+      driver.quiesce(function (error) { maintenanceResult = error || null; settled = true; finish(); });
+      try {
+        reads.slice().forEach(function (read) { if (read.handle) read.handle.abort(); });
+        stopInfo();
+      } finally { setup = false; finish(); }
+    }
     function newReport(phase) { return { phase: phase, code: 'OK', removedGenerations: 0, removedRecords: 0, cleanupIncomplete: false, quotaBytes: null, usedBytes: null,
       failure: null, cleanupFailure: null, releaseFailure: null, leaseReleased: null, acquire: null }; }
     function detail(e, phase) {
@@ -1526,8 +1586,8 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
     }
     return {
       discardRetirement:function(){retirement=null;},
-      init: init, sync: sync, startup:startup, auditStartup:auditStartup, resetCatalog:resetCatalog, storageInfo:storageInfo,
-      setSelection: setSelection, getSelection: getSelection,
+      init: init, sync: sync, startup:startup, auditStartup:auditStartup, resetCatalog:resetCatalog, storageInfo:storageInfo, enterMaintenance:enterMaintenance,
+      setSelection: mutation(setSelection), getSelection: getSelection,
       getStorageDiagnostics: function () {
         var o = driver.outcomes();
         return {nextWriteBatch:smallWrites?50:250,lastSync:lastSync && JSON.parse(JSON.stringify(lastSync)),lastRemoval:lastRemoval && {ms:lastRemoval.ms,batches:lastRemoval.batches,rows:lastRemoval.rows},failurePhase:storageReport.failurePhase || null,phase:storageReport.phase,code:storageReport.code,removedGenerations:storageReport.removedGenerations,removedRecords:storageReport.removedRecords,cleanupIncomplete:storageReport.cleanupIncomplete,quotaBytes:null,usedBytes:null,
@@ -1597,7 +1657,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
           });
         });
       },
-      claimBootstrap: function (callback) {
+      claimBootstrap: mutation(function (callback) {
         init(function (e) {
           if (e) { callback(e); return; }
           driver.run(['appState'],'readwrite',function (api) {
@@ -1612,8 +1672,8 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
             });
           },callback);
         });
-      },
-      setLiveGroup: function (groupId,callback) {
+      }),
+      setLiveGroup: mutation(function (groupId,callback) {
         ensureActive(function (e,s) {
           if (e) { callback(e); return; }
           driver.run(['appState','catalogMeta'],'readwrite',function (api) {
@@ -1625,7 +1685,7 @@ try { if (typeof window !== "undefined" && window.StreamXBoot) window.StreamXBoo
             });
           },callback);
         });
-      },
+      }),
       getLiveGroup: function (callback) {
         ensureActive(function (e,s) {
           if (e) { callback(e); return; }

@@ -123,9 +123,10 @@
           <section class="settings-panel hidden" data-settings-panel="storage" aria-label="Speicher und Diagnose">
             <div class="settings-section">
               <h2>Speicher &amp; Diagnose</h2>
-              <div class="settings-row settings-actions"><button id="storage-info" class="category">Speicherinformationen</button><button id="catalog-reset" class="category">Lokalen Katalog löschen</button><button id="clear-resume" class="category">Filmpositionen löschen</button><button id="metrics-btn" class="category">Performance / Messwerte</button></div>
+              <div class="settings-row settings-actions"><button id="storage-info" class="category">Speicherinformationen</button><button id="catalog-reset" class="category">Lokalen Katalog löschen</button><button id="full-reset" class="category">Experimentell: Datenbank vollständig löschen</button><button id="clear-resume" class="category">Filmpositionen löschen</button><button id="metrics-btn" class="category">Performance / Messwerte</button></div>
               <p id="storage-status" class="status" role="status" aria-live="polite" tabindex="0"></p>
               <div id="reset-dialog" class="reset-dialog hidden" role="alertdialog" aria-label="Katalog löschen"><p>Alle lokal gespeicherten Kataloginhalte gehen verloren. Scheitert der Neuimport, ist kein alter Katalog verfügbar.</p><button id="reset-no">Abbrechen</button><button id="reset-yes">Katalog endgültig löschen</button></div>
+              <div id="full-reset-dialog" class="reset-dialog hidden" role="alertdialog" aria-label="Experimentelle Datenbanklöschung"><p>Experimentell: Die gesamte lokale Katalogdatenbank einschließlich ihrer Einstellungen wird gelöscht. Die Playlist-Adresse wird vorab gesichert. Ein Import erfolgt nicht automatisch.</p><button id="full-reset-no">Abbrechen</button><button id="full-reset-yes">Datenbank endgültig löschen</button></div>
               <pre id="metrics-panel" class="hidden" tabindex="0" aria-label="Performancewerte: Pfeile scrollen, OK aktualisiert, Zurück schließt"></pre>
             </div>
           </section>
@@ -140,7 +141,7 @@
       </div>
     </section>
     <div id="operation-dialog" class="modal hidden" role="dialog" aria-modal="true" aria-label="Katalogoperation">
-      <div class="dialog dialog-compact"><p id="operation-message" tabindex="0" role="status" aria-live="polite"></p></div>
+      <div class="dialog dialog-compact"><p id="operation-message" tabindex="0" role="status" aria-live="polite"></p><button id="full-reset-restart" class="hidden">App neu starten</button></div>
     </div>
     <div id="toast" class="toast" role="status"></div>
   </div>
@@ -160,6 +161,8 @@
   <script src="js/idb-store.js"></script>
   <script>try { window.StreamXBoot.load("maintenance-source"); } catch (ignore) {}</script>
   <script src="js/maintenance-source.js"></script>
+  <script>try { window.StreamXBoot.load("maintenance-controller"); } catch (ignore) {}</script>
+  <script src="js/maintenance-controller.js"></script>
   <script>try { window.StreamXBoot.load("catalog-repository"); } catch (ignore) {}</script>
   <script src="js/catalog-repository.js"></script>
   <script>try { window.StreamXBoot.load("list-data"); } catch (ignore) {}</script>
