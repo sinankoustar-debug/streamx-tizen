@@ -172,6 +172,28 @@ test('post-commit mirror failure is warning and repair loads canonical URL',asyn
  const result=await h.sync(20,url('new'));assert.equal(result.warning,'REPO_MIRROR_WRITE_FAILED');assert.equal(h.values.get('streamx_playlist_url'),url('old'));
  h.mirror.fail=false;const config=await call(h.repo,'getConfiguration',{});assert.equal(config.activeUrl,url('new'));assert.equal(h.values.get('streamx_playlist_url'),url('new'));
 });
+test('reset and restart prefer committed reset source over stale or unreadable mirror',async()=>{
+ const h=harness();await h.sync(10,url('old'));h.mirror.fail=true;
+ assert.equal((await h.sync(20,url('new'))).warning,'REPO_MIRROR_WRITE_FAILED');
+ await call(h.repo,'resetCatalog');h.repo.close();
+ const next=h.another();try{
+  assert.equal((await call(next,'getConfiguration',{})).seedUrl,url('new'));
+  h.mirror.getItem=()=>{throw new Error('synthetic-sensitive-error');};
+  const config=await call(next,'getConfiguration',{});
+  assert.equal(config.seedUrl,url('new'));assert.equal(config.source,'reset');assert.equal(config.warning,'REPO_MIRROR_READ_FAILED');
+  assert.equal(await call(next,'claimBootstrap'),false);assert.equal(await call(next,'getActive'),null);
+ }finally{next.close();}
+});
+test('failed changed source followed by reset and restart retains last committed source',async()=>{
+ const h=harness();await h.sync(10,url('old'));
+ h.db.beforeCommit=tx=>published(tx)?'AbortError':null;
+ await assert.rejects(h.sync(20,url('new')),{code:'REPO_TRANSACTION_ABORTED'});h.db.beforeCommit=null;
+ await call(h.repo,'resetCatalog');h.repo.close();const next=h.another();
+ try{const config=await call(next,'getConfiguration',{});
+  assert.equal(config.source,'reset');assert.equal(config.seedUrl,url('old'));
+  assert.equal(h.values.get('streamx_playlist_url'),url('old'));assert.equal(await call(next,'claimBootstrap'),false);
+ }finally{next.close();}
+});
 for(const phase of ['downloading','staging','validating','publishing'])test('cancellation at '+phase+' prevents publication and ignores late callbacks',async()=>{
  const h=harness();const old=await h.sync(10,url('old'));let job,callbackCount=0;
  await assert.rejects(new Promise((resolve,reject)=>{job=h.repo.sync({sourceUrl:url('new'),text:makePlaylist(1000),onProgress(p){if(p.phase===phase)job.cancel();}},(e,v)=>{callbackCount++;e?reject(e):resolve(v);});}),{code:'REPO_CANCELLED'});

@@ -19,6 +19,48 @@ synthetischen Daten sind kein TV-Nachweis; eine physische Prüfung des Fixes
 steht aus und ist hier nicht beauftragt. Lösch- und Resetlogik bleiben
 unverändert.
 
+## 26.12.2026: Playlist-Quellerhalt und Spiegel
+
+Der Owner erlaubt die weitere Speicherung der Playlist-Adresse im bestehenden
+`streamx_playlist_url`-Local-Storage-Spiegel. Dieser kann Credentials enthalten;
+kein neuer Spiegel, kein URL-Logging und keine neue Klartextkopie sind damit
+freigegeben. Local Storage bleibt best effort, nicht atomar mit IndexedDB und
+nicht als dauerhaft oder crashfest garantiert.
+
+Der verbindliche Commit veröffentlicht Katalogmetadaten und `activePlaylistUrl`
+gemeinsam in einer IDB-Transaktion. Erst nach Commit wird der Spiegel
+geschrieben; bei Fehler bleibt der Commit bestehen und eine Warnung wird
+zurückgegeben. Ein späteres Konfigurationslesen mit aktivem Paar kann den
+Spiegel aus dem Paar reparieren. Ein fehlgeschlagener Import veröffentlicht die
+neue Adresse nicht. Nach bestätigtem Katalog-Store-Clear bewahrt `resetSource`
+die zuletzt committed Adresse transaktional in derselben DB; sie hat beim
+Start Vorrang vor einem alten oder nicht lesbaren Spiegel. Der Reset markiert
+Bootstrap als versucht und startet keinen automatischen Import.
+
+Ohne aktives Paar oder gültige `resetSource` fällt die Konfiguration auf den
+Legacy-Spiegel und danach einen eventuellen Seed zurück. Ein explizites,
+persistentes „Quelle entfernen“ mit Tombstone bietet die App derzeit nicht:
+ein leeres Eingabefeld ist kein Commit; Start einer Synchronisierung mit
+leerem Feld wird abgelehnt. Deshalb lässt sich nach einer hypothetischen
+externen DB-Löschung oder nur einer Spiegelentfernung nicht erkennen, ob eine
+alte Quelle bewusst entfernt wurde. Auch ein alter oder fehlender Spiegel
+kann nach einer solchen Löschung nicht zuverlässig als letzte committed
+Adresse gelten. Katalog-Store-Clear ist nicht `deleteDatabase`.
+
+Ein späterer Entwurf für explizites Entfernen oder Migration bräuchte eine
+eindeutig persistierte, versionsgebundene Tombstone-/Commit-Semantik,
+fail-closed Behandlung von Speicherfehlern und eine vorab geprüfte
+instanzübergreifende Reihenfolge. Schreiben vor dem IDB-Commit könnte eine
+fehlgeschlagene Quelle veröffentlichen; Schreiben danach kann ausfallen oder
+von einem verspäteten älteren Callback überschrieben werden. Ein pauschaler
+Spiegel-Repair beim Reset beweist deshalb weder die letzte Quelle noch
+Nicht-Wiederherstellung einer ausdrücklich entfernten Adresse. Bis ein
+solches Protokoll überprüft ist, wird keine produktive URL-Logik geändert.
+Einstellungen und Navigation verbleiben beim Store-Clear in `appState`,
+Resume ist separat in Local Storage; eine vollständige DB-Löschung würde
+`appState` verlieren, und keine Haltbarkeitsgarantie für Resume folgt daraus.
+Der separate Reset-Fence-STOP und der Produktionsguard bleiben unverändert.
+
 ## 26.12.2026: Tizen-4-Machbarkeit eines produktiven Reset-Fence
 
 **Ergebnis: STOP für produktives `deleteDatabase`.** Die kleinste fehlende
