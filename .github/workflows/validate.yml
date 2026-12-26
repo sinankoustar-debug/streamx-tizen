@@ -169,6 +169,10 @@ jobs:
         run: |
           git fetch --no-tags --depth=1 origin 16763e1d39093d71160e6436fb23c2f99b4c85fe
           node --expose-gc scripts/benchmark-series-progressive.js 16763e1d39093d71160e6436fb23c2f99b4c85fe 3
+      - name: Compare cold Series hierarchy opening (synthetic host only)
+        run: |
+          git fetch --no-tags --depth=1 origin 13f34aaa36dc284e341c071082d8c4f8eab3bc49
+          node scripts/benchmark-series-progressive.js --cold-open 13f34aaa36dc284e341c071082d8c4f8eab3bc49 1
       - name: Validate app structure and TV configuration
         run: python scripts/validate-project.py
       - name: Benchmark offline startup model (not native browser/TV)
