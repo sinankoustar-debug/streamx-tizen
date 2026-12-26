@@ -70,6 +70,12 @@ Freigabe. Eine spätere gesonderte Design- und Migrationsfreigabe wäre nötig.
 
 ## Experimenteller StreamX-Diagnosebuild
 
+Owner-Befund auf dem physischen TV mit `25a739a`: In-place-Installation
+gemeldet, Vorprüfung erfolgreich mit 0 Datensätzen und 0 Metadaten.
+Die Checkbox hatte gelben Fokus, ein kurzer OK-Druck setzte laut Owner keinen
+Haken; eine Löschung wurde nicht ausgelöst. Die nachfolgende JA/NEIN-Taste
+ist auf dem TV noch nicht geprüft.
+
 Owner-Freigabe für einen kontrollierten Gerätetest ist erteilt. Der
 experimentelle Einstieg liegt ausschließlich unter
 `tests/tizen4-delete-diagnostic/`; der normale `index.html`, `app.js`, die
@@ -166,7 +172,10 @@ Flow und Fail-closed Regeln:
    Zustand/Lease/Quarantäne, `bootstrap.attempted === true` und dieselben
    Schlüsselpfade und Indexdefinitionen wie der bestehende Adapter. Ein
    bestehender fremder Lease oder ein abweichender Zustand verweigert den Test.
-3. Checkbox plus separater Löschbutton ist die explizite Bestätigung. Vor dem
+3. Die JA/NEIN-Schaltfläche und ein separater Löschbutton erfordern zwei
+   getrennte OK-Betätigungen mit Loslassen dazwischen. Die experimentelle UI
+   verarbeitet bewusst ausschließlich Fernbedienungs-/Tastatur-OK; native
+   Klicks werden ignoriert, um Doppelaktivierung zu verhindern. Vor dem
    API-Aufruf wird ein nicht geheimes `pending`-Journal geschrieben und
    zurückgelesen. `blocked` und 60-s-UI-Timeout bleiben **pending**; es gibt
    keine Wiederholung und keinen DB-Open. Nur natives `onsuccess` darf
@@ -208,7 +217,7 @@ Vorprüfung hielten eine native Fremdverbindung und `blocked` die Neuanlage
 gesperrt. Nach deren Schließen folgte ein natives spätes `success`, danach
 explizite frische Schemaanlage und Schreib-/Leseprobe bis `complete`.
 Synthetisches Resume blieb erhalten, der alte Mirror wurde entfernt. Pfeile,
-Enter, Checkbox, Fokus und deaktivierte Schaltflächen wurden dabei im Browser
+Enter, damalige Checkbox, Fokus und deaktivierte Schaltflächen wurden dabei im Browser
 geprüft. Dieser manuelle Browserlauf ist kein CI-Test und beweist weder
 Tizen-Fernbedienung noch Verhalten nach Prozessabbruch oder Stromverlust.
 

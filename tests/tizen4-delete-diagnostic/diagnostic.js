@@ -4,7 +4,7 @@
   var STORES = ['catalogMeta', 'catalogEntries', 'appState'];
   var KEY = 'streamx_delete_diagnostic_probe';
   var factory = root.indexedDB;
-  var controller, enterHeld = false;
+  var controller, enterHeld = false, accepted = false;
   function byId(id) { return root.document.getElementById(id); }
   function close(db) { try { if (db) db.close(); } catch (ignore) {} }
   function report(state) {
@@ -12,7 +12,7 @@
     byId('detail').textContent = typeof state.detail === 'string' ? state.detail :
       (state.detail ? 'Datensätze: ' + state.detail.entries + ' · Metadaten: ' + state.detail.metadata : '');
     byId('preflight').disabled = state.phase !== 'idle';
-    byId('confirm').disabled = state.phase !== 'ready' || !byId('accept-loss').checked;
+    byId('confirm').disabled = state.phase !== 'ready' || !accepted;
     byId('recreate').disabled = state.phase !== 'deleted';
     byId('accept-loss').disabled = state.phase !== 'ready';
     if (root.document.activeElement && root.document.activeElement.disabled) {
@@ -130,14 +130,19 @@
           return root.StreamXDeleteDiagnosticController.clearLegacySource(storage);
         }, recreateAndProbe: recreateAndProbe }, onState: report
     });
-    byId('preflight').onclick = function () { controller.preflight(); };
-    byId('confirm').onclick = function () {
-      controller.deleteCatalog(byId('accept-loss').checked === true);
-    };
-    byId('accept-loss').onchange = function () {
-      byId('confirm').disabled = controller.state() !== 'ready' || !this.checked;
-    };
-    byId('recreate').onclick = function () { controller.recreateAndProbe(); };
+    function activate(id) {
+      if (id === 'preflight') controller.preflight();
+      else if (id === 'accept-loss' && controller.state() === 'ready') {
+        accepted = !accepted;
+        byId(id).setAttribute('aria-pressed', accepted ? 'true' : 'false');
+        byId(id).textContent = 'Verlust aller IndexedDB-Einstellungen akzeptieren: ' + (accepted ? 'JA' : 'NEIN');
+        byId('confirm').disabled = !accepted;
+      } else if (id === 'confirm') controller.deleteCatalog(accepted);
+      else if (id === 'recreate') controller.recreateAndProbe();
+    }
+    ['preflight', 'accept-loss', 'confirm', 'recreate'].forEach(function (id) {
+      byId(id).onclick = function (event) { event.preventDefault(); };
+    });
     root.document.addEventListener('keydown', function (event) {
       var key = event.keyCode, ids = ['preflight', 'accept-loss', 'confirm', 'recreate'];
       var current = ids.indexOf(root.document.activeElement && root.document.activeElement.id);
@@ -147,7 +152,7 @@
       else if (key === 13) {
         event.preventDefault();
         if (!enterHeld && !event.repeat && current >= 0 && !byId(ids[current]).disabled) {
-          byId(ids[current]).click();
+          activate(ids[current]);
         }
         enterHeld = true;
         return;

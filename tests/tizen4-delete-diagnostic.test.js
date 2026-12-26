@@ -103,25 +103,35 @@ test('browser adapter preflight and remote focus work against the existing IDB m
   const document={readyState:'complete',activeElement:null,
     getElementById:id=>elements[id],addEventListener:(name,fn)=>{handlers[name]=fn;}};
   for(const id of ['status','detail','preflight','accept-loss','confirm','recreate']){
-    const element=elements[id]={id,disabled:false,checked:false,textContent:''};
+    const element=elements[id]={id,disabled:false,textContent:'',attributes:{}};
     element.focus=()=>{document.activeElement=element;};
-    element.click=()=>{if(element.disabled)return;if(id==='accept-loss'){element.checked=!element.checked;if(element.onchange)element.onchange();}else if(element.onclick)element.onclick();};
+    element.setAttribute=(name,value)=>{element.attributes[name]=value;};
+    element.click=()=>{if(!element.disabled&&element.onclick)element.onclick({preventDefault(){}});};
   }
   const context={document,indexedDB:factory,localStorage:storage,StreamXIDBStore:Store,
-    StreamXDeleteDiagnosticController:Controller,setTimeout};
+    StreamXDeleteDiagnosticController:{create:function(options){
+      options.setTimeout=function(){return 1;};return Controller.create(options);
+    },clearLegacySource:Controller.clearLegacySource},setTimeout};
   vm.runInNewContext(fs.readFileSync(path.resolve('tests/tizen4-delete-diagnostic/diagnostic.js'),'utf8'),context);
   assert.equal(document.activeElement.id,'preflight');
-  elements.preflight.click();
+  function key(keyCode,repeat){handlers.keydown({keyCode,repeat,preventDefault(){}});}
+  function release(){handlers.keyup({keyCode:13});}
+  key(13);elements.preflight.click();release();
   for(let i=0;i<100&&elements['accept-loss'].disabled;i++)await new Promise(resolve=>setTimeout(resolve,1));
   assert.equal(elements['accept-loss'].disabled,false);
   assert.equal(elements.confirm.disabled,true);
-  function key(keyCode){handlers.keydown({keyCode,preventDefault(){}});}
   key(40);assert.equal(document.activeElement.id,'accept-loss');
-  key(13);key(13);assert.equal(elements['accept-loss'].checked,true);assert.equal(elements.confirm.disabled,false);
+  key(13);key(13,true);elements['accept-loss'].click();
+  assert.equal(elements['accept-loss'].attributes['aria-pressed'],'true');
+  assert.match(elements['accept-loss'].textContent,/JA$/);assert.equal(elements.confirm.disabled,false);
   key(40);assert.equal(document.activeElement.id,'confirm');
-  key(13);assert.equal(storage.getItem(Controller.key),null);
-  handlers.keyup({keyCode:13});
-  key(38);key(13);assert.equal(elements.confirm.disabled,true);
+  key(13,true);elements.confirm.click();assert.equal(storage.getItem(Controller.key),null);
+  release();elements.confirm.click();assert.equal(storage.getItem(Controller.key),null);
+  key(38);key(13);release();assert.equal(elements.confirm.disabled,true);
+  assert.equal(elements['accept-loss'].attributes['aria-pressed'],'false');
+  assert.match(elements['accept-loss'].textContent,/NEIN$/);
+  key(13);release();key(40);key(13);
+  assert.notEqual(storage.getItem(Controller.key),null);
 });
 
 test('blocked and timeout remain pending; only late native success enables manual recreate',()=>{
