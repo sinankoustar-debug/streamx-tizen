@@ -21,7 +21,73 @@ unverändert.
 
 ## 26.12.2026: Playlist-Quellerhalt und Spiegel
 
+### Getrennter Rohspiegel-Diagnosebuild (experimentell)
+
+Der neue opt-in Einstieg `tests/tizen4-source-diagnostic/` ersetzt weder die
+Produktions-App noch den alten Leer-Katalog-Diagnosebuild. Er prüft in einer
+nativen read-only Transaktion das aktive Paar, Metadaten und Indexzähler bzw.
+den leeren Zustand mit `resetSource`. Er liest keine Legacy-Quelle als
+Fallback und führt keine vollständige Prüfung aller Datensätze durch. Ein
+erfolgreicher Vorcheck belegt nur die dort geprüfte Übereinstimmung, keine
+vollständige Katalogintegrität.
+
+Der autoritative Wert wird nur im bestehenden Rohspiegel gespeichert, exakt
+zurückgelesen und unmittelbar vor der Löschung sowie nach nativem Erfolg im
+selben Prozess erneut verglichen. Die Anzeige enthält nur feste Statuscodes,
+keine Quelle. Nach Erfolg erfolgt kein erneutes DB-Open oder Recreate. Der
+eigene nichtgeheime Marker verhindert bei erhaltenem `pending` den erneuten
+Start; unsichere Marker des alten Builds sperren ebenfalls, `complete`
+nicht. Bei `blocked`, Timeout oder Neustart nach dem Löschauftrag bleibt
+der Ablauf bei erhaltenem Marker gesperrt; späte Callbacks entsperren ihn
+nicht. Geht der Marker verloren, kann ein unsicherer Zustand als Erststart
+erscheinen: nicht erneut öffnen oder installieren. Weder Marker noch
+Readback beweisen Crash-Dauerhaftigkeit oder gleiche Storage-Origin.
+
+**Noch keine TV-Freigabe:** nach grünem CI und expliziter separater
+Owner-Freigabe nur auf dem freigegebenen exakten SHA staging/signieren.
+Windows PowerShell (Node.js und Tizen CLI installiert, bestehendes
+Signaturprofil; Beispielpfad muss noch nicht existieren):
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$ExpectedHead = 'OWNER_APPROVED_EXACT_DIAGNOSTIC_COMMIT_SHA'
+if ((git rev-parse HEAD).Trim() -ne $ExpectedHead -or (git status --porcelain)) { throw 'Wrong SHA or dirty tree' }
+$Base = Join-Path ([IO.Path]::GetTempPath()) ('StreamX-SourceDiag-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $Base | Out-Null
+$Project = Join-Path $Base 'project'
+node scripts/build-streamx-source-diagnostic.js --stage "$Project"
+if ($LASTEXITCODE -ne 0) { throw 'Staging failed' }
+$Files = @('config.xml','icon.png','index.html','tests/helpers/diagnostic-source-mirror.js',
+  'tests/tizen4-source-diagnostic/preflight.js','tests/tizen4-source-diagnostic/controller.js',
+  'tests/tizen4-source-diagnostic/diagnostic.js')
+$Actual = @(Get-ChildItem -LiteralPath $Project -File -Recurse | ForEach-Object {
+  $_.FullName.Substring($Project.Length + 1).Replace('\','/')
+} | Sort-Object)
+if (Compare-Object ($Files | Sort-Object) $Actual) { throw 'Unexpected staged file set' }
+foreach ($File in $Files) { Get-FileHash -LiteralPath (Join-Path $Project $File) -Algorithm SHA256 }
+$Tizen = (Get-Command tizen.bat -ErrorAction Stop).Source
+& $Tizen build-web -- "$Project"
+if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+& $Tizen package -t wgt -s 'StreamX-Samsung' -- (Join-Path $Project '.buildResult')
+if ($LASTEXITCODE -ne 0) { throw 'Signing failed' }
+$Packages = @(Get-ChildItem -LiteralPath (Join-Path $Project '.buildResult') -Filter '*.wgt' -File)
+if ($Packages.Count -ne 1) { throw 'Expected exactly one WGT' }
+Get-FileHash -LiteralPath $Packages[0].FullName -Algorithm SHA256
+```
+
+Diese Hashausgabe ist keine Signaturprüfung. Vor einem separat freigegebenen
+Test App-/Package-ID, tatsächliche Origin, Zertifikatsidentität, Signaturen,
+gepackte Dateiliste und ihre Quell-Hashes unabhängig prüfen. Niemals bei
+Installationsfehler deinstallieren. Nur nach beobachtetem `complete` und
+gesonderter Owner-Freigabe RC in-place installieren, leeren Katalog und
+sichtbare Quelle ohne automatischen Sync prüfen, anschließend manuell
+synchronisieren; Wiederholung auf befülltem Katalog nur separat freigeben.
+Bei ungewissem Löschresultat nicht neu öffnen, wiederholen oder RC
+installieren. Keine physische Freigabe, Quota- oder Reclamation-Garantie.
+
 ### Rohspiegel-Versuch: isolierter Baustein, kein freigegebener Gerätebuild
+
+Historischer Stand vor dem getrennten Diagnosebuild oben:
 
 Für den Owner-Versuch ist der versionierte Prototyp **keine Voraussetzung**:
 Das vorhandene Format von `streamx_playlist_url` bleibt unverändert. Der

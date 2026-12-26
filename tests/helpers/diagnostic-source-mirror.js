@@ -1,6 +1,8 @@
-'use strict';
-
-/* Host-only: the caller must supply a previously validated authoritative source. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.StreamXDiagnosticSourceMirror = factory();
+}(this, function () {
+  'use strict';
 function create(storage) {
   var expected = null, attempted = false;
   function prepare(source) {
@@ -27,4 +29,5 @@ function create(storage) {
   }
   return { prepare: prepare, verify: verify };
 }
-module.exports = { create: create };
+return { create: create };
+}));

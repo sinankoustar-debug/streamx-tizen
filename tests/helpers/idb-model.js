@@ -5,6 +5,9 @@
 const clone = value => value === undefined ? undefined : structuredClone(value);
 const key = value => JSON.stringify(value);
 function cmp(a,b) {
+  const rank = v => typeof v === 'number' ? 0 : v instanceof Date ? 1 :
+    typeof v === 'string' ? 2 : Array.isArray(v) ? 4 : 3;
+  const difference=rank(a)-rank(b);if(difference)return difference;
   if (Array.isArray(a)) { for(let i=0;i<Math.min(a.length,b.length);i++){const c=cmp(a[i],b[i]);if(c)return c;} return a.length-b.length; }
   return a < b ? -1 : a > b ? 1 : 0;
 }
@@ -107,6 +110,7 @@ function model(options={}) {
         get(k){return enqueue(()=>{fault('get',k);let value;if(!spec)value=clone(read(name,k));else{const view=list(keyRange.only(k)),found=view.all[view.start];value=view.start<view.end?clone(read(name,found.pk)):undefined;}if(value!==undefined)metrics.readObjectsByStore[name]=(metrics.readObjectsByStore[name]||0)+1;return value;});},
         count(r){return enqueue(()=>{
           fault('count',r);
+          if(r!==undefined && (!r || r.lower===undefined))r=keyRange.only(r);
           if(indexName==='byIdentity'&&r&&r.lower[0]===r.upper[0]&&r.upper[1]===r.lower[1]+'\uffff'){
             const [id,prefix]=r.lower;let n=schema.identityCounts.get(key([id,prefix]))||0;
             for(const [k,v]of changes(name)){const old=schema.rows.get(k);if(old&&old.catalogId===id&&old.stableId.startsWith(prefix))n--;if(v&&v.catalogId===id&&v.stableId.startsWith(prefix))n++;}
