@@ -1,5 +1,116 @@
 # StreamX 1.4.4 RC2 — interne Build- und TV-Testvorbereitung
 
+## 26.12.2026: physische Diagnose-V2-Abnahme und Designreview
+
+Der Owner meldet folgenden Ablauf auf Samsung GQ55Q8FNG / Tizen 4.0; die
+Angaben und Screenshots wurden für diesen Bericht nicht unabhängig geprüft:
+
+- Diagnose V2 aus `daf2611bf80dfe5cc0fe2ba1bd74f4afa08316ed`: WGT
+  27.708 Bytes, SHA-256
+  `36A35FC2C32153BF9AD46A9C0DE8C5735B15D52C1F1DF4CBF5C1776895DFB1D0`.
+  Sechs von sechs gestagten Dateihashes stimmen laut Owner überein, das
+  Autorzertifikat stimmt überein und die In-place-Installation gelang.
+- C1: 7/7, read-only Vorprüfung meldete leeren Katalog und leere Metadaten;
+  die JA-Bestätigung ließ sich setzen. C2: Screenshot mit nativem Delete-
+  Success; laut Owner schnell, aber nicht gemessen. C3: Screenshot
+  „Diagnose vollständig bestätigt“; Schema- und Schreib-/Leseprobe bestanden.
+- Anschließend wurde das bestehende RC2-WGT aus
+  `f6bf06467f8a2e839ad39f42c929f3ceec00ec50`, SHA-256
+  `696E77C168F51ED83E237F90C7180D1580E330B0FC025D47E8C5230C8C194D8E`,
+  in place installiert: `cmd_ret:0`, 3.588 ms. D1: 6/6, manuelle
+  Neueingabe der Playlist-Adresse, keine automatische Synchronisierung.
+  D2: Screenshot mit erfolgreicher Synchronisierung von 76.155 Einträgen
+  am 26.12.2026 um 10:42:06. D3: Owner meldet 10/10 für Live-Wiedergabe
+  und Umschalten, Film-/Serienwiedergabe, Suche, Schließen/Neustart,
+  erhaltene URL und vollständigen Katalog ohne Auto-Sync.
+- Das laut Owner ausgewertete Video zeigt Suchnavigation über Kategorien, keine
+  Speicherdiagnose. Exakte Sync-Dauer und frische Speicherzähler liegen
+  nicht vor. Weder physische Quota/Belegung/Reclamation noch wiederholbare
+  Recovery sind belegt. Dieselbe Storage-Origin ist nicht unabhängig
+  nachgewiesen; Zertifikats-/Hashabgleich ist keine vollständige
+  kryptografische Signaturvalidierung.
+
+Der zuvor gemeldete `clear()`-Reset dauerte 86 s; die anschließende
+Acquire-Quota bestand nach erneutem Öffnen fort. Der neue Ablauf zeigt eine
+einmalige erfolgreiche manuelle Wiederaufnahme nach dem diagnostischen
+Delete-/Probe-Ablauf, beweist aber weder dessen Ursache noch, dass die
+DB-Löschung allein die Quota behoben hat. Die folgenden älteren Aussagen über
+noch ausstehende JA-Tasten-/Delete-TV-Prüfung beschreiben ihren damaligen
+Stand und werden durch diesen Befund zeitlich ergänzt, nicht allgemein
+aufgehoben. Es wurde für diesen Bericht keine TV-Aktion ausgeführt.
+
+### Produktintegration: begrenzter Entwurf, derzeit STOP
+
+Ziel wäre ein **separat bestätigter**, destruktiver Wartungsablauf mit
+demselben Katalognamen und Schema, genau einem Katalog und ausschließlich
+manuellem Reimport. Der Owner akzeptiert den Verlust von DB-internen
+Einstellungen und die manuelle URL-Neueingabe. Vor der Bestätigung müssten
+Katalog-/Einstellungs-/Quellenverlust und die Ungewissheit einer
+Speicherfreigabe deutlich angezeigt werden. Keine zusätzliche
+Credential-Kopie; der alte `streamx_playlist_url`-Mirror darf nicht als
+Quelle zurückkehren. `streamx_resume_v1` soll unangetastet bleiben;
+Erhalt ist bei Storage-Ausfällen nicht garantiert. Der bestehende manuelle
+Katalogreset mit Quellenerhalt bleibt davon getrennt und unverändert.
+
+**Kleinste fehlende Voraussetzung:** ein nachweislich dauerhafter,
+instanzübergreifend exklusiver Fence außerhalb der zu löschenden DB,
+einschließlich sicherer Erkennung fehlender/beschädigter Zustände und einer
+nach Neustart verlässlichen Klärung eines möglicherweise noch ausstehenden
+Löschauftrags. Alle ausführbaren Versionen und Einstiegspfade, auch
+Altversionen bzw. konkurrierende Instanzen, müssten ihn respektieren oder
+nachweislich ausgeschlossen sein. Für Tizen 4.0 ist ein solches primitives
+Koordinations-/Dauerhaftigkeitsversprechen hier nicht nachgewiesen. Ein
+Local-Storage-Readback ist weder atomarer Lock noch Crash-Dauerhaftigkeitsbeleg;
+ein mit der DB gelöschter Lease genügt nicht. Bis diese Voraussetzung
+nachgewiesen und unabhängig geprüft ist: **keine produktive Integration**.
+
+Ein möglicher Wartungs-Startmodus ist nur ein Designkandidat, kein Ersatz
+für diesen Fence:
+
+1. Vor *jedem* normalen DB-Zugriff und vor Bootstrap/Import ausschließlich
+   Wartung oder gesperrten Zustand auswählen; fehlender, unlesbarer oder
+   unklarer Fence-Zustand darf nicht als Erlaubnis gelten. Auch Rückkehr,
+   Update und ältere installierbare App-Versionen müssen berücksichtigt
+   werden. `app.js:941–945` öffnet heute beim normalen Start; die normale
+   App erzwingt den experimentellen Marker nicht.
+2. Unter exklusivem Fence keine neue lokale Operation zulassen; laufenden
+   Sync nicht abbrechen, fremden Lease respektieren, AVPlay sicher stoppen.
+   Alle bekannten Opens, Requests und Transaktionen einschließlich später
+   nativer `complete`/`abort`- bzw. Open-Terminalereignisse erfassen und
+   abschließen, Verbindungen schließen; `close()` allein ist kein Nachweis
+   (`js/idb-store.js:103–125,132–200,232–233`). Eine read-only Vorprüfung
+   ist lediglich eine Momentaufnahme: ohne Fence kann danach eine andere
+   Instanz öffnen oder synchronisieren.
+3. Nach expliziter Bestätigung den Löschauftrag genau einmal stellen.
+   `blocked` und Timeout sind nicht terminal; keine Wiederholung, kein
+   Open, Recreate oder Import. Spätes `success` darf nur dem tatsächlich
+   identifizierten Auftrag zugeordnet werden; nativer Fehler bleibt
+   gesperrt. Nach Crash/Neustart bei ungewissem Auftrag kein normaler
+   Start und keine erneute Löschung, bis ein nachgewiesenes Verfahren die
+   Unsicherheit auflöst. Beispiel: Ein `pending`-Marker geht verloren,
+   während ein geblockter Delete später erfolgreich wird; ein inzwischen
+   neu importierter Katalog könnte sonst gelöscht werden.
+4. Erst nach sicher zugeordnetem nativem Erfolg unter demselben Fence Schema
+   neu anlegen und eine minimale Schreib-/Lese-/Löschprobe bis zum nativen
+   Transaktionsabschluss durchführen. Vor normalem Startup muss ein
+   dauerhaft bestätigter Bootstrap-Schutz Auto-Import verhindern; die
+   Legacy-Quelle muss entfernt und die Entfernung geprüft sein
+   (`js/catalog-repository.js:1585–1612`). Bei Quota, Storagefehler,
+   fehlendem Terminal oder unklarer Marker-/Mirror-Entfernung gesperrt
+   bleiben. Erst danach ausdrücklich Wartung beenden und separat manuell
+   Quelle eingeben und synchronisieren; kein automatischer Retry.
+
+Das wäre eine spätere eigenständige Architekturänderung mit gesonderter
+Freigabe, nicht die heutige Implementierung. Vor einer Entscheidung wären
+Host- und native Browser-Tests für konkurrierende Instanzen, Fremd-Lease,
+ausstehende Opens/Transaktionen, `blocked`/Timeout/spätes Success, jeden
+Crash-/Restart-Übergang, Marker-Verlust, Quota, Bootstrap, Mirror und Resume
+nötig; sie beweisen keine Tizen-Crash-Dauerhaftigkeit. Zusätzlich wären
+plattformseitig belegte Garantien und separat autorisierte Geräteprüfungen
+erforderlich. Der Produktionsguard gegen `deleteDatabase` bleibt unverändert;
+eine spätere Änderung wäre gesondert zu prüfen, nicht still abzuschwächen.
+Keine Produktänderung, kein Merge oder Release aus diesem Review.
+
 ## Variante B: isoliertes Designreview nach STOP
 
 Stand des geprüften Produktcodes: `5cf8509501f9be9500e2812c22cc6057bda2af23`.
@@ -74,7 +185,8 @@ Owner-Befund auf dem physischen TV mit `25a739a`: In-place-Installation
 gemeldet, Vorprüfung erfolgreich mit 0 Datensätzen und 0 Metadaten.
 Die Checkbox hatte gelben Fokus, ein kurzer OK-Druck setzte laut Owner keinen
 Haken; eine Löschung wurde nicht ausgelöst. Die nachfolgende JA/NEIN-Taste
-ist auf dem TV noch nicht geprüft.
+war zu diesem Zeitpunkt auf dem TV noch nicht geprüft; den späteren
+V2-Befund siehe oben.
 
 Owner-Freigabe für einen kontrollierten Gerätetest ist erteilt. Der
 experimentelle Einstieg liegt ausschließlich unter
@@ -95,9 +207,10 @@ Zielverzeichnis:
 node scripts/build-streamx-delete-diagnostic.js --stage /tmp/streamx-delete-diagnostic
 ```
 
-Das ist **kein WGT-Build oder Signiervorgang**. Es wurde kein Artefakt erstellt,
-installiert oder am TV getestet. Gleiche App-/Package-ID allein beweisen weder
-ein mögliches In-place-Update noch dieselbe Storage-Origin. Der Owner muss vor
+Das ist **kein WGT-Build oder Signiervorgang**. Zum Zeitpunkt dieser
+Staging-Anleitung war noch kein Artefakt erstellt, installiert oder am TV
+getestet; zum späteren V2-Ablauf siehe oben. Gleiche App-/Package-ID allein
+beweisen weder ein mögliches In-place-Update noch dieselbe Storage-Origin. Der Owner muss vor
 einem späteren Test zusätzlich dieselbe vertrauenswürdige Autoridentität,
 Signaturen und Referenz-Digests sowie den Erhalt der Origin prüfen. Bei Update-,
 Identitäts- oder Signaturfehler: **STOP, niemals deinstallieren oder App-Daten
@@ -221,7 +334,8 @@ Enter, damalige Checkbox, Fokus und deaktivierte Schaltflächen wurden dabei im 
 geprüft. Dieser manuelle Browserlauf ist kein CI-Test und beweist weder
 Tizen-Fernbedienung noch Verhalten nach Prozessabbruch oder Stromverlust.
 
-Keine TV-Aktion, kein Merge und kein Release wurden ausgeführt.
+Im Rahmen der damaligen Implementierung wurden keine TV-Aktion, kein Merge
+und kein Release ausgeführt; den später gemeldeten Gerätetest siehe oben.
 
 ## Nachtrag: TV-Befund und offene Analyse
 
@@ -300,9 +414,10 @@ Guide](https://github.com/Samsung/tizen-docs/blob/master/docs/application/web/gu
 Das belegt, dass die API für die Plattformfamilie dokumentiert ist, nicht aber
 das konkrete Verhalten der unpräfixierten `window.indexedDB`-Variante, der
 `blocked`-/Verspätungsereignisse oder eines Prozessabbruchs auf dem 2018-TV.
-Die bestehende App nutzt `indexedDB.open()`; `deleteDatabase()` wurde auf dem
-Zielgerät nicht getestet. Die allgemeinen IndexedDB-Semantiken beschreiben
-asynchrone Löschung: offene Verbindungen erhalten `versionchange`; bleibt eine
+Die bestehende App nutzt `indexedDB.open()`; zum Zeitpunkt dieser Analyse war
+`deleteDatabase()` auf dem Zielgerät noch nicht getestet. Den späteren
+einmaligen Diagnoseablauf siehe oben. Die allgemeinen IndexedDB-Semantiken
+beschreiben asynchrone Löschung: offene Verbindungen erhalten `versionchange`; bleibt eine
 Verbindung offen, kann `blocked` auftreten und die Anfrage bleibt anhängig.
 `blocked` ist weder Abbruch noch terminaler Fehler; spätere Opens derselben
 Datenbank warten hinter der Löschung
